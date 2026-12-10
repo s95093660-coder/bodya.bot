@@ -237,6 +237,10 @@ function hero(t, x, y, p = {}) {
     thick([k * 30, 0, (k * 30 + fx) / 2, fy * 0.5, fx, fy], 46, '#8e959c');
     ell(fx + k * 10, fy + 14, 34, 18); ol('#2a2a33');
   });
+  // анимация тела: наклон корпуса, дыхание, подпрыгивание
+  ctx.rotate(p.lean || 0);
+  const br = Math.sin(t * 2.6 + (p.seed || 0)) * 2.2 + (p.bob || 0);
+  ctx.translate(0, -br); ctx.scale(1, 1 + Math.sin(t * 2.6 + (p.seed || 0)) * 0.008);
   // торс
   ctx.beginPath(); ctx.moveTo(-78, 10); ctx.lineTo(78, 10); ctx.lineTo(70, -150); ctx.quadraticCurveTo(0, -185, -70, -150); ctx.closePath(); ol(hood);
   rr(-48, -72, 96, 48, 14); ol(hoodD, 4);
@@ -249,8 +253,9 @@ function hero(t, x, y, p = {}) {
   const armsBehind = p.armsBehind;
   const drawHands = () => { L.forEach(h => { ell(h[0], h[1], 17, 17); ol(skin, 5); }); };
   if (armsBehind) { arm(-66, L[0], -1); arm(66, L[1], 1); drawHands(); }
-  // голова
+  // голова (поворот вокруг шеи)
   const hx = 0, hy = -245;
+  ctx.save(); ctx.translate(0, -170 + (p.headDY || 0)); ctx.rotate(p.headRot || 0); ctx.scale(p.headS || 1, p.headS || 1); ctx.translate(p.headDX || 0, 170);
   if (p.hood) {
     ell(hx, hy + 6, 86, 92); ol(hood);
     ell(hx, hy + 8, 50, 56); ol(skin, 4);
@@ -273,7 +278,8 @@ function hero(t, x, y, p = {}) {
   const ex = p.eyeX || 0, ey = p.eyeY || 0, big = p.eyeBig || 1;
   [-1, 1].forEach(k => {
     const cx = k * 24, cy = hy - 4;
-    if (p.blink || p.closed) { line([cx - 16, cy + 2, cx + 16, cy + 2], 6, INK); return; }
+    const autoBlink = !p.noBlink && (p.eyeBig || 1) < 1.2 && ((t + (p.seed || 0) * 1.7) % 3.1) < 0.11;
+    if (p.blink || p.closed || autoBlink) { line([cx - 16, cy + 2, cx + 16, cy + 2], 6, INK); return; }
     if (p.squint) { line([cx - 16, cy - 6, cx + 12, cy + 2, cx - 16, cy + 8], 6, INK); return; }
     ell(cx, cy, 21 * big, 23 * big); ol('#ffffff', 5);
     ell(cx + ex * 9, cy + ey * 9, 8, 8); ctx.fillStyle = INK; ctx.fill();
@@ -302,6 +308,7 @@ function hero(t, x, y, p = {}) {
   else if (m === 'shock') { ell(0, my + 14, 22, 30); ol('#5a1a1a', 5); ell(0, my + 30, 12, 8); ctx.fillStyle = '#e0605a'; ctx.fill(); }
   else if (m === 'teeth') { rr(-20, my - 8, 40, 18, 6); ol('#fff', 5); for (let i = -1; i <= 1; i++) line([i * 10, my - 8, i * 10, my + 10], 2.5, INK); line([-20, my + 1, 20, my + 1], 2.5, INK); }
   else line([-14, my, 14, my], 5, INK);
+  ctx.restore();
   if (!armsBehind) { arm(-66, L[0], -1); arm(66, L[1], 1); drawHands(); }
   ctx.restore();
   return { fx: x + sh + Math.sin(p.rot || 0) * 245 * s, fy: y + (hy) * s, mx: x + sh, my: y + (hy + 36) * s, s };

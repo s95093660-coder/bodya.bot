@@ -70,7 +70,7 @@ add(0.0, boom(), .9); add(0.0, whoosh(.4), .6)
 for tt in [0.45, 1.1, 1.75]: add(tt, slap(), .45)           # титр ударами
 add(2.4, zap(300, 1800, .4), .25)                              # молния VS
 add(3.0, cash(), .6, -.4); add(3.3, coin(), .7, .4)            # чемодан / копейка
-for tt in [4.2, 4.6, 5.0, 5.4]: add(tt, pop(), .5)             # ×2
+for tt in [4.4, 4.9, 5.4, 5.9]: add(tt, pop(), .5); add(tt, clink(), .25)   # ×2 монеты
 add(5.9, whoosh(.3), .5)
 # выбор
 add(7.0, whoosh(.35), .6); add(9.0, riser(.4), .3); add(9.4, coin(), .9); add(9.5, sparkle(), .3)
@@ -78,34 +78,41 @@ add(10.0, slap(), .4)
 add(11.5, whoosh(.35), .6); add(11.8, laugh(6), .55, .3); add(13.3, laugh(4), .4, .3); add(14.6, thud(), .8)
 add(15.0, whoosh(.6), .3, .5)
 # день 1
-add(16.5, whoosh(.35), .6); add(16.75, tick(), .8); add(17.3, coin(), .6); add(18.3, zap(800, 1000, .3), .15)
+add(16.5, whoosh(.35), .6); add(16.6, zap(1800, 900, .3), .12); add(16.92, coin(), .8); add(18.3, zap(800, 1000, .3), .15)
 add(19.6, thud(), .5); add(20.0, pop(), .5)
 # день 5
-add(21.5, whoosh(.35), .6); add(22.3, clink(), .7); add(23.6, thud(), .6); add(23.6, rain(3.4), .5); add(25.4, sad(), .35)
+add(21.5, whoosh(.35), .6)
+for i in range(16): add(22.12 + i * 0.09, coin(2400 + 300 * (i % 3)), .3, (i % 5 - 2) * .15)
+add(23.6, thud(), .6); add(23.6, rain(3.4), .5); add(25.4, sad(), .35)
 # день 10
-add(27.0, whoosh(.35), .6); add(27.8, clink(), .7); add(28.3, coin(1900), .6)
-for i, tt in enumerate([30.2, 30.6, 31.0, 31.4]): add(tt, pop(), .5, (-1)**i * .4)
-add(30.3, laugh(5), .35, -.3)
+add(27.0, whoosh(.35), .6)
+for i in range(30): add(27.62 + i * 0.045, coin(2000 + 1200 * rng.random()), .22, rng.uniform(-.5, .5))
+add(29.12, coin(1500), .9); add(29.2, sparkle(), .3)
+for i, tt in enumerate([29.6, 29.95, 30.3, 30.65]): add(tt, pop(), .5, (-1)**i * .4)
+add(29.4, laugh(6), .35, .3); add(30.6, laugh(4), .3, .4)
 # день 15
-add(33.0, whoosh(.35), .6); add(33.8, cash(), .7); add(36.3, pop(), .5); add(37.0, zap(1200, 600, 1.2) * .5, .25); add(38.0, sparkle(), .25)
+add(33.0, whoosh(.35), .6); add(33.4, whoosh(1.1), .25, -.3); add(33.6, whoosh(1.1), .2, .3); add(33.8, cash(), .7); add(36.3, pop(), .5); add(37.0, zap(1200, 600, 1.2) * .5, .25); add(38.0, sparkle(), .25)
 # день 20
 add(41.0, whoosh(.35), .6); add(41.8, cash(), .7); add(43.0, riser(2.4), .25); add(45.5, slap(), .9); add(45.55, thud(), .8)
-add(46.0, zap(1500, 300, .5), .3)
+add(46.0, zap(1500, 300, .5), .3); add(47.0, whoosh(.4), .5)
 # день 25
-add(49.0, whoosh(.35), .6); add(49.8, cash(), .8); add(50.3, clink(), .6); add(51.2, sparkle(), .3)
+add(49.0, whoosh(.35), .6); add(50.0, cash(), .8)
+for i in range(33): add(49.25 + i * 0.0227, tick(), .5)
+add(50.3, clink(), .6); add(51.2, sparkle(), .3)
 add(52.0, whoosh(.5), .4, .5); add(53.4, zap(500, 520, .5) * .5, .2)   # богач выглядывает, сглатывает
 # день 30 — барабанная дробь
 add(56.0, whoosh(.35), .6); add(57.2, drumroll(3.8), .8); add(60.6, riser(.4), .4)
 # финал
 add(61.0, boom(), 1.0); add(61.0, cymbal(), .7); add(61.0, cash(), .9)
 for i in range(14): add(61.4 + i*.45 + .1*rng.random(), clink(), .35, rng.uniform(-.6, .6))
-add(65.2, slap(), .6); add(65.25, sparkle(), .4); add(67.5, thud(), .6); add(67.6, zap(600, 100, .8), .3)   # богач падает
+add(61.0, whoosh(1.0), .6); add(64.6, sparkle(), .5); add(64.6, cash(), .5); add(66.5, whoosh(.4), .5)
+add(67.0, slap(), .6); add(67.05, sparkle(), .4); add(67.4, zap(600, 100, .5), .3); add(67.82, thud(), .9)   # богач падает
 # твист
 add(71.0, zap(300, 60, .8), .4); add(73.0, riser(.6), .4); add(73.6, boom(), 1.0); add(74.0, cash(), .8)
 for i in range(5): add(74.6 + i*.17, whoosh(.25), .5, (-1)**i * .5)
 add(75.5, slap(), 1.0); add(75.5, shatter(), .9); add(75.5, boom(), .5)
 # аутро
-add(78.0, whoosh(.4), .6); add(78.6, pop(), .5); add(79.4, pop(), .5); add(80.0, pop(), .5); add(81.2, coin(), .6); add(81.2, sparkle(), .3)
+add(78.0, whoosh(.4), .6); add(78.6, pop(), .5); add(78.9, pop(), .5); add(79.3, coin(), .5); add(80.0, cash(), .4); add(81.2, coin(), .6); add(81.2, sparkle(), .3)
 # fade out
 out *= np.interp(t, [0, 84.0, 85], [1, 1, 0])[:, None]
 out /= np.max(np.abs(out)) * 1.05
