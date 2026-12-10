@@ -1,5 +1,6 @@
 # Синтез фона и звуковых эффектов (numpy) -> sfx.wav, 85 с, 44.1 кГц, стерео
-import numpy as np, wave, sys
+import numpy as np, wave, sys, os
+MUSIC = os.environ.get('NOMUSIC') != '1'  # NOMUSIC=1 — без встроенной подложки (когда есть своя песня)
 SR = 44100; N = SR * 85; rng = np.random.default_rng(1)
 out = np.zeros((N, 2))
 def lp(x, a):  # однополюсный ФНЧ
@@ -29,14 +30,14 @@ def pluck(f, d=0.35):
 notes = [196, 233, 262, 233, 196, 175, 196, 147]
 beat = 60 / 100
 k = 0
-for bt in np.arange(0.4, 84.5, beat):
+for bt in (np.arange(0.4, 84.5, beat) if MUSIC else []):
     g = 0.11 if bt < 60 or bt > 76 else 0.05
     add(bt, pluck(notes[k % 8] * (0.5 if k % 2 else 1)), g, 0.2 * np.sin(k)); k += 1
 # колокольчик-лёд
 def bell(f, d=1.2):
     n = int(d * SR); x = np.arange(n) / SR
     return (np.sin(2*np.pi*f*x) + .5*np.sin(2*np.pi*f*2.76*x) + .25*np.sin(2*np.pi*f*5.4*x)) * np.exp(-x*4)
-for bt in np.arange(0.4 + beat * 4, 84, beat * 8): add(bt, bell(1568 if int(bt) % 2 else 1318), 0.05, -0.3)
+for bt in (np.arange(0.4 + beat * 4, 84, beat * 8) if MUSIC else []): add(bt, bell(1568 if int(bt) % 2 else 1318), 0.05, -0.3)
 # эффекты
 def whoosh(d=0.5):
     n = int(d*SR); x = np.linspace(0,1,n); return lp(rng.standard_normal(n), 0.15) * np.sin(np.pi*x)**2
