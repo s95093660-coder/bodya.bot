@@ -1,5 +1,6 @@
 # Музыка + звуковые эффекты для «1 копейка или 1 000 000 ₽?» (numpy) -> wav, 85 с, 44.1 кГц, стерео
-import numpy as np, wave, sys
+import numpy as np, wave, sys, os
+MUSIC = os.environ.get('NOMUSIC') != '1'  # NOMUSIC=1 — без встроенной музыки (когда подкладываем свою песню)
 SR = 44100; DUR = 85; N = SR * DUR; rng = np.random.default_rng(7)
 out = np.zeros((N, 2)); t = np.arange(N) / SR
 def lp(x, k): return np.convolve(x, np.ones(k) / k, 'same')
@@ -20,7 +21,7 @@ def inten(tt):  # 0..1
     return float(np.interp(tt, [0, 7, 16.5, 21.5, 33, 41, 49, 56, 60.6, 61, 71, 71.3, 74.6, 78, 84, 85],
                                [.8, .7, .45, .35, .5, .65, .8, .9, .3, 1, .9, .15, 1, .7, .7, 0]))
 step = 0
-for k, st in enumerate(np.arange(0.0, 84.6, b / 2)):   # восьмые
+for k, st in enumerate(np.arange(0.0, 84.6, b / 2) if MUSIC else []):   # восьмые
     ib = inten(st); bar = int(st / (4 * b)) % 4; root, ch = CH[bar]
     if 56.0 < st < 61.0 or 71.0 < st < 74.6: continue    # тишина под барабанную дробь и шёпот
     if k % 2 == 0:
