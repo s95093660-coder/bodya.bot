@@ -137,7 +137,6 @@ function cupObj(t, x, yb, h, o = {}) {
   // логотип-зерно
   ctx.save(); ctx.translate(x, yb - h * 0.46); ctx.rotate(0.35); ell(0, 0, h * 0.075, h * 0.105); ol('#6b3b1c', L * 0.8);
   ctx.beginPath(); ctx.moveTo(0, -h * 0.085); ctx.bezierCurveTo(h * 0.04, -h * 0.03, -h * 0.04, h * 0.03, 0, h * 0.085); ctx.lineWidth = Math.max(1, h * 0.014); ctx.strokeStyle = '#e8c79a'; ctx.stroke(); ctx.restore();
-  if (h > 110) text('ЗЁРНЫШКО', x, yb - h * 0.17, h * 0.062, '#6b3b1c', 'rgba(0,0,0,0)', 'center', 0.01);
   // крышка (может съехать)
   const lid = o.lid || 0;
   if (lid > 0) { // кофе с пенкой виден на срезе
@@ -180,7 +179,7 @@ function phoneObj(t, x, y, s, o = {}) {
     if (!o.off) {
       ctx.save(); rr(-70, -156, 140, 312, 18); ctx.clip(); ctx.globalAlpha = 0.25; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(-70, -60); ctx.lineTo(70, -156); ctx.lineTo(70, -110); ctx.lineTo(-70, -10); ctx.fill(); ctx.restore();
       if (o.clock) text(o.clock, 0, -96, 44, '#ffffff', 'rgba(0,0,0,.25)', 'center', 4);
-      (o.notes || []).forEach((n, i) => { const a = clamp(n[1]); if (a <= 0) return; ctx.save(); ctx.globalAlpha = a; ctx.translate(0, -30 + i * 62); ctx.scale(0.9 + a * 0.1, 0.9 + a * 0.1); rr(-62, -24, 124, 50, 12); ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fill(); text(n[0], -52, -8, 11, '#6a6f7c', 'rgba(0,0,0,0)', 'left', 0.01); text(n[2], -52, 10, 13, INK, 'rgba(0,0,0,0)', 'left', 0.01); ctx.restore(); });
+      (o.notes || []).forEach((n, i) => { const a = clamp(n[1]); if (a <= 0) return; ctx.save(); ctx.globalAlpha = a; ctx.translate(0, -30 + i * 62); ctx.scale(0.9 + a * 0.1, 0.9 + a * 0.1); rr(-62, -24, 124, 50, 12); ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fill(); text(n[0], -52, -8, 11, '#6a6f7c', 'rgba(0,0,0,0)', 'left', 0.01); text(n[2], -52, 10, 10.5, INK, 'rgba(0,0,0,0)', 'left', 0.01); ctx.restore(); });
     }
     rr(-22, -148, 44, 12, 6); ctx.fillStyle = '#0a0a0e'; ctx.fill();
     line([38, -150, 66, -122], 2.5, 'rgba(255,255,255,.85)'); line([46, -150, 66, -132], 1.2, 'rgba(255,255,255,.6)'); // царапина

@@ -84,7 +84,7 @@ function mProp(t, name, h, p = {}) {
   const [x, y] = h;
   if (name === 'cup') cupSmall(x + 4, y + 10, 1.0);
   else if (name === 'card') { ctx.save(); ctx.translate(x + 10, y - 20); ctx.rotate(-0.3); rr(-34, -22, 68, 44, 6); ol('#1f2b4a', 4); rr(-26, -10, 16, 12, 2); ctx.fillStyle = '#ffd23a'; ctx.fill(); ctx.restore(); }
-  else if (name === 'phone') { ctx.save(); ctx.translate(x + 8, y - 30); ctx.rotate(-0.15); phoneObj(t, 0, 0, 0.42, {}); ctx.restore(); }
+  else if (name === 'phone') { ctx.save(); ctx.translate(x + 8, y - 30); ctx.rotate(-0.15); phoneObj(t, 0, 0, 0.42, { back: p.phoneBack }); ctx.restore(); }
   else if (name === 'broom') { broomObj(t, x, y + 120, 0.55, 0); }
   else if (name === 'key') { ctx.save(); ctx.translate(x + 6, y - 14); rr(-14, -20, 28, 36, 10); ol('#ff7a1a', 4); line([0, 16, 0, 40], 6, '#999'); ctx.restore(); }
 }
