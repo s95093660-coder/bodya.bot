@@ -17,15 +17,13 @@ const { chromium } = require('playwright'); const path = require('path');
     shadowPx(170, 1140, 140);
     misha(t, 170, 1140 - 226 * 0.66, { s: 0.66, prop: 'cup', mouth: 'scream', jaw: 0.15, eyeBig: 1.4, eyeX: 0.9, eyeY: -0.6, raise: 1.2, hairUp: 1, noBlink: true, sweat: true, headRot: -0.12, hands: [[-170, -320], [120, -150]] });
     // подписи «до/после»
-    plate('300 ₽', 262, 990, 30, '#ffffff', INK, -0.06);
     ctx.save(); ctx.lineWidth = 12; ctx.strokeStyle = INK; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(300, 860); ctx.quadraticCurveTo(330, 760, 410, 760); ctx.stroke();
     ctx.lineWidth = 6; ctx.strokeStyle = '#ffd23a'; ctx.stroke(); ctx.restore();
     ctx.beginPath(); ctx.moveTo(432, 760); ctx.lineTo(404, 776); ctx.lineTo(404, 744); ctx.closePath(); ol('#ffd23a', 5);
     plate('×100', 560, 560, 70, '#ffd23a', INK, 0.06);
     // заголовок
-    plate('КУПИЛ КОФЕ…', W / 2, 210, 52, '#ffffff', INK, -0.02);
-    plate('ЧЕРЕЗ 5 СЕКУНД', W / 2, 315, 48, '#e3352a', '#ffffff', 0.02);
-    bigNum('1 000 000 ₽', W / 2, 440, 64, 0, '#ffe14d', 520);
+    plate('КУПИЛ КОФЕ…', W / 2, 250, 56, '#ffffff', INK, -0.02);
+    plate('ЧЕРЕЗ 5 СЕКУНД', W / 2, 365, 52, '#e3352a', '#ffffff', 0.02);
   });
   await p.screenshot({ path: path.join(__dirname, 'oblozhka_tiktok_2.png') });
   console.log(errs.join('\n') || 'no errors'); await b.close();
