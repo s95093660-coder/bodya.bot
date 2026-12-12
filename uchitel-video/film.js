@@ -404,7 +404,7 @@ window.frame = function (t, q = 0.92) {
   octx.globalAlpha = 0.045; octx.globalCompositeOperation = 'overlay'; const gx = Math.floor(R(Math.floor(t * 30)) * 256), gy = Math.floor(R(Math.floor(t * 30) + 7) * 256);
   for (let x = -gx; x < GW; x += 256) for (let y = -gy; y < GH; y += 256) octx.drawImage(grain, x, y);
   octx.globalAlpha = 1; octx.globalCompositeOperation = 'source-over';
-  subtitle(t);
+  if (!window.NOSUB) subtitle(t);
   return out.toDataURL('image/jpeg', q);
 };
 window.SHOTS = SHOTS;

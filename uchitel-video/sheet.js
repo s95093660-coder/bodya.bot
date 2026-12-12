@@ -8,7 +8,7 @@ const srv = http.createServer((q, s) => { const f = path.join(__dirname, decodeU
   const p = await b.newPage({ viewport: { width: 720, height: 1280 } }); const errs = [];
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
   await p.goto(`http://localhost:${port}/index.html`); await p.waitForFunction('window.ready', null, { timeout: 120000 });
-  const imgs = []; for (const t of ts) imgs.push(await p.evaluate(t => frame(+t, 0.85), t));
+  if (process.env.NOSUB) await p.evaluate(() => window.NOSUB = 1); const imgs = []; for (const t of ts) imgs.push(await p.evaluate(t => frame(+t, 0.85), t));
   const cols = Math.min(6, ts.length), html = `<body style="margin:0;background:#222;display:flex;flex-wrap:wrap;width:${270 * cols}px">` + imgs.map((s, i) => `<div style="position:relative"><img src="${s}" width=270 height=480><b style="position:absolute;left:4px;top:2px;color:#0f0;font:16px sans-serif">${ts[i]}</b></div>`).join('') + '</body>';
   const q = await b.newPage({ viewport: { width: 270 * cols, height: 480 * Math.ceil(ts.length / cols) } }); await q.setContent(html); await q.screenshot({ path: out });
   console.log(errs.join('\n') || 'no errors'); await b.close(); srv.close();
