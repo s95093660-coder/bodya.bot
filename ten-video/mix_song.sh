@@ -5,7 +5,7 @@ SONG=/root/.claude/uploads/5324b213-fe4a-5dec-8c35-bdf7f8296afc/ac20b721-v26044g
 D=79.5
 ffmpeg -y -v error -i $SONG -i t_voice.wav -i t_sfx.wav -filter_complex "\
 [0:a]atrim=start=10.8,asetpts=PTS-STARTPTS,aresample=48000,loudnorm=I=-26:TP=-2,atrim=0:$D,\
-volume='if(between(t,64.6,65.8),0,if(between(t,65.8,69.2),0.25,if(between(t,33.0,38.8),0.55,1)))':eval=frame,afade=t=in:st=0:d=0.3,afade=t=out:st=78.0:d=1.5[m];\
+volume='if(lt(t,4.9),2.2,if(between(t,64.6,65.8),0,if(between(t,65.8,69.2),0.25,if(between(t,33.0,38.8),0.55,1))))':eval=frame,afade=t=in:st=0:d=0.3,afade=t=out:st=78.0:d=1.5[m];\
 [1:a]asplit=3[vo][sc1][sc2];\
 [m][sc1]sidechaincompress=threshold=0.02:ratio=12:attack=20:release=350[md];\
 [2:a]volume=0.75[sx];[sx][sc2]sidechaincompress=threshold=0.05:ratio=3:attack=10:release=250[sd];\
