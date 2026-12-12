@@ -69,6 +69,9 @@ function drawProf(c, p) {
   } else { // профиль
     P_line(c, [hx + d * 12, -102, hx + d * 15, -40], lw * 0.6); c.beginPath(); c.rect(hx + d * 2 - 7, -63, 14, 14); P_fillStroke(c, '#7c4f27', lw * 0.6);
   }
+  // поднятые руки — за головой (выходят из-за неё, как в референсе)
+  const upR = armR[1] < -112, upL = armL[1] < -112;
+  if (v !== 'back') { if (upL) P_arm(c, ...shL, ...armL, lw, p.bendL || 0, !!p.chalkL); if (upR) P_arm(c, ...shR, ...armR, lw, p.bendR || 0, !p.chalkL && p.chalk); }
   // шея
   P_line(c, [hx, -104, hx, -110], lw * 1.4);
   // волосы-шипы (за головой)
@@ -115,7 +118,7 @@ function drawProf(c, p) {
     c.beginPath(); blobs.forEach(([x, y, r]) => { c.moveTo(x + r - 1, y); c.arc(x, y, r - 1.1, 0, Math.PI * 2); }); c.fillStyle = '#fbfaf7'; c.fill();
     c.beginPath(); blobs.forEach(([x, y, r], i) => { if (i % 2) { c.moveTo(x - 2, y + 2.5); c.quadraticCurveTo(x, y + 4, x + 2, y + 2.5); } }); c.lineWidth = 0.8; c.strokeStyle = 'rgba(120,115,108,.8)'; c.stroke();
   }
-  if (v !== 'back') { P_arm(c, ...shL, ...armL, lw, p.bendL || 0, false); P_arm(c, ...shR, ...armR, lw, p.bendR || 0, p.chalk); }
+  if (v !== 'back') { if (!upR) P_arm(c, ...shR, ...armR, lw, p.bendR || 0, !p.chalkL && p.chalk); if (!upL) P_arm(c, ...shL, ...armL, lw, p.bendL || 0, !!p.chalkL); }
   c.restore();
 }
 
@@ -162,9 +165,10 @@ function drawStudent(c, s, p) {
     c.beginPath(); c.roundRect(hx - R - 3, hy - 8, 2 * R + 6, 7, 3); P_fillStroke(c, '#7b7e84', lw * 0.8);
     for (let i = -3; i <= 3; i++) P_line(c, [hx + i * 6, hy - 7, hx + i * 6, hy - 2], 0.8, 'rgba(0,0,0,.4)');
   } else if (s.hair === 'tosha') {
-    c.beginPath(); c.moveTo(hx - R - 1, hy - 2); c.arc(hx, hy, R + 1.5, Math.PI * 1.02, Math.PI * 1.98); c.closePath(); P_fillStroke(c, hc, lw);
-    [[0, 0, 19, 7], [1, -7, 14, 6.5], [2, -13, 9, 6]].forEach(([k, dy, w, h]) => { c.beginPath(); c.ellipse(hx + k * 1.5, hy - R - 2 + dy, w, h, 0, 0, Math.PI * 2); P_fillStroke(c, hc, lw); });
-    c.beginPath(); c.moveTo(hx + 5, hy - R - 20); c.quadraticCurveTo(hx + 8, hy - R - 28, hx + 1, hy - R - 29); P_fillStroke(c, null, lw);
+    c.beginPath(); c.moveTo(hx - R - 2, hy + 2); c.quadraticCurveTo(hx - R - 4, hy - R - 14, hx - 2, hy - R - 12); c.quadraticCurveTo(hx + R + 4, hy - R - 12, hx + R + 2, hy + 2);
+    c.lineTo(hx + R * 0.7, hy - 7); c.lineTo(hx - R * 0.7, hy - 7); c.closePath(); P_fillStroke(c, hc, lw);
+    c.beginPath(); c.moveTo(hx - 4, hy - R - 11); c.quadraticCurveTo(hx + 2, hy - R - 26, hx + 12, hy - R - 20); c.quadraticCurveTo(hx + 4, hy - R - 18, hx + 3, hy - R - 11); c.closePath(); P_fillStroke(c, hc, lw);
+    c.beginPath(); c.arc(hx - 8, hy - R - 3, 7, Math.PI * 1.1, Math.PI * 1.5); c.lineWidth = 1.6; c.strokeStyle = 'rgba(255,255,255,.4)'; c.stroke();
   } else if (s.hair === 'gosha') {
     P_line(c, [hx - R + 1, hy - 4, hx - R + 2, hy + 4], 3.2, '#1b1b20'); P_line(c, [hx + R - 1, hy - 4, hx + R - 2, hy + 4], 3.2, '#1b1b20');
     c.beginPath(); c.ellipse(hx, hy - 11, R + 6, 10, 0, Math.PI, 0); c.lineTo(hx + R + 6, hy - 10); c.quadraticCurveTo(hx, hy - 4, hx - R - 6, hy - 10); c.closePath(); P_fillStroke(c, '#6b7340', lw);
@@ -229,7 +233,7 @@ function drawStudentBackHair(c, s, hx, hy, R, lw) {
   P_line(c, [hx - R * 0.93, hy + R * cover, hx + R * 0.93, hy + R * cover], lw);
   if (s.hair === 'knit') { c.beginPath(); c.moveTo(hx - R - 2, hy - 4); c.arc(hx, hy - 4, R + 2, Math.PI, 0); c.closePath(); P_fillStroke(c, s.hc, lw); c.beginPath(); c.roundRect(hx - R - 3, hy - 8, 2 * R + 6, 7, 3); P_fillStroke(c, '#7b7e84', lw * 0.8); }
   if (s.hair === 'bun') { P_circ(c, hx, hy - R - 5, 8); P_fillStroke(c, s.hc, lw); }
-  if (s.hair === 'tosha') [[0, 19, 7], [-7, 14, 6.5], [-13, 9, 6]].forEach(([dy, w, h]) => { c.beginPath(); c.ellipse(hx, hy - R - 2 + dy, w, h, 0, 0, Math.PI * 2); P_fillStroke(c, s.hc, lw); });
+  if (s.hair === 'tosha') { c.beginPath(); c.moveTo(hx - R - 2, hy); c.quadraticCurveTo(hx - R - 4, hy - R - 14, hx, hy - R - 12); c.quadraticCurveTo(hx + R + 4, hy - R - 12, hx + R + 2, hy); c.closePath(); P_fillStroke(c, s.hc, lw); }
   if (s.hair === 'gosha') { c.beginPath(); c.ellipse(hx, hy - 11, R + 6, 10, 0, Math.PI, 0); c.lineTo(hx + R + 6, hy - 10); c.quadraticCurveTo(hx, hy - 4, hx - R - 6, hy - 10); c.closePath(); P_fillStroke(c, '#6b7340', lw); }
 }
 

@@ -4,7 +4,7 @@ import * as THREE from './vendor/three.module.min.js';
 export const ROWS = 6, Z0 = 3.4, RD = 1.1, RH = 0.42, XS = [-4.2, -3.2, -2.2, -1.2, 1.2, 2.2, 3.2, 4.2];
 export const rowY = r => RH * r, rowZ = r => Z0 + r * RD;
 export const seat = (r, s) => new THREE.Vector3(XS[s], rowY(r) + 0.45, rowZ(r) + 0.86);
-export const BOARD = { x0: -3.9, x1: 3.9, y0: 0.92, y1: 2.78, z: 0.035 };
+export const BOARD = { x0: -3.9, x1: 3.9, y0: 0.7, y1: 2.86, z: 0.035 };
 
 const R = i => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
 function cv(w, h, fn) { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); return c; }
@@ -122,17 +122,17 @@ export function buildRoom(scene) {
   for (let i = 0; i < 7; i++) box(2 * W2, 0.22, 0.25, M.dark, 0, CEIL - 0.11, 0.6 + i * 1.55, false);
   for (let i = 0; i < 4; i++) box(0.22, 0.2, BACK, M.dark, -3.9 + i * 2.6, CEIL - 0.1, BACK / 2, false);
   // панели (wainscot) вдоль стен у передней зоны
-  box(2 * W2, 0.9, 0.04, M.wainscot, 0, 0.45, 0.02, false);
+  box(2 * W2, 0.74, 0.04, M.wainscot, 0, 0.37, 0.02, false);
   // доска
   box(BOARD.x1 - BOARD.x0 + 0.24, BOARD.y1 - BOARD.y0 + 0.24, 0.05, M.dark, 0, (BOARD.y0 + BOARD.y1) / 2, 0.03);
-  plane(BOARD.x1 - BOARD.x0, BOARD.y1 - BOARD.y0, M.board, 0, (BOARD.y0 + BOARD.y1) / 2, BOARD.z + 0.026);
+  plane(BOARD.x1 - BOARD.x0, BOARD.y1 - BOARD.y0, M.board, 0, (BOARD.y0 + BOARD.y1) / 2, BOARD.z + 0.03);
   box(BOARD.x1 - BOARD.x0 + 0.1, 0.05, 0.14, M.wood, 0, BOARD.y0 - 0.06, 0.1);
   const chalkM = new THREE.MeshStandardMaterial({ color: 0xf3f1ea, roughness: 0.9 });
   [[-1.2, 0], [-0.9, 0.3], [1.4, 0.1]].forEach(([x, r]) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.08, 8), chalkM); m.rotation.set(0, r, Math.PI / 2); m.position.set(x, BOARD.y0 - 0.025, 0.12); scene.add(m); });
   box(0.16, 0.05, 0.07, new THREE.MeshStandardMaterial({ color: 0x3b3b40, roughness: 1 }), 0.6, BOARD.y0 - 0.01, 0.11);
   // часы над доской
   const clk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 40), new THREE.MeshStandardMaterial({ map: tex(cv(256, 256, (c) => { c.fillStyle = '#f4ecd8'; c.beginPath(); c.arc(128, 128, 126, 0, 7); c.fill(); c.strokeStyle = '#3a2a18'; c.lineWidth = 14; c.stroke(); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; c.lineWidth = 6; c.beginPath(); c.moveTo(128 + Math.cos(a) * 100, 128 + Math.sin(a) * 100); c.lineTo(128 + Math.cos(a) * 115, 128 + Math.sin(a) * 115); c.stroke(); } c.lineWidth = 8; c.beginPath(); c.moveTo(128, 128); c.lineTo(128, 60); c.moveTo(128, 128); c.lineTo(180, 140); c.stroke(); })), roughness: 0.4 }));
-  clk.rotation.x = Math.PI / 2; clk.position.set(0, 3.35, 0.05); scene.add(clk);
+  clk.rotation.x = Math.PI / 2; clk.position.set(0.9, 3.55, 0.05); scene.add(clk);
   // стол учителя
   box(1.6, 0.06, 0.75, M.deskTop, 2.75, 0.78, 1.25); box(1.6, 0.72, 0.05, M.panel, 2.75, 0.39, 1.6); box(0.05, 0.72, 0.7, M.wood, 1.98, 0.39, 1.25); box(0.05, 0.72, 0.7, M.wood, 3.52, 0.39, 1.25);
   const book = (x, z, c, h) => box(0.28, h, 0.2, new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }), x, 0.81 + h / 2, z);
@@ -197,7 +197,7 @@ export function buildRoom(scene) {
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 30 }); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02; scene.add(sun);
   const p1 = new THREE.PointLight(0xffc27a, 9, 9, 1.6); p1.position.set(0, 4.8, 2.4); scene.add(p1);
   const p2 = new THREE.PointLight(0xffc27a, 7, 9, 1.6); p2.position.set(0, 4.8, 6.6); scene.add(p2);
-  const front = new THREE.PointLight(0xffe0b0, 5, 7, 1.5); front.position.set(1.0, 2.6, 2.8); scene.add(front);
+  const front = new THREE.PointLight(0xffe0b0, 7, 7, 1.4); front.position.set(-1.6, 2.4, 2.4); scene.add(front);
   // лучи солнца: аддитивные полупрозрачные плоскости
   const beamTex = tex(gradCanvas([[0, 'rgba(255,225,160,0.0)'], [0.15, 'rgba(255,225,160,0.55)'], [1, 'rgba(255,225,160,0)']], 32, 256), 1, 1);
   const beamTexX = tex(cv(256, 32, (c, w, h) => { const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h); }));
@@ -221,5 +221,6 @@ export function buildRoom(scene) {
   // ореолы ламп (спрайты)
   const haloTex = tex(gradCanvas([[0, 'rgba(255,214,140,0.95)'], [0.25, 'rgba(255,190,110,0.35)'], [1, 'rgba(255,170,90,0)']], 128, 128, true));
   lampGlow.forEach(p => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0.85 })); s.position.copy(p); s.scale.set(1.3, 1.3, 1); scene.add(s); });
+  scene.traverse(o => { if (o.isLight) o.layers.enableAll(); });
   return { M, rows, beams, updDust, sun, posters, BACK, CEIL, W2 };
 }
