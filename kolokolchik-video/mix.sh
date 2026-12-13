@@ -5,9 +5,9 @@ SONG=/root/.claude/uploads/5324b213-fe4a-5dec-8c35-bdf7f8296afc/da7b6d2c-v12044g
 D=$(python3 -c "import json;print(json.load(open('timeline.json'))['dur'])")
 FO=$(python3 -c "print($D-2.0)")
 ffmpeg -y -v error -i $SONG -i $S/voice.wav -i $S/sfx.wav -filter_complex "\
-[0:a]atrim=start=13.8,asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-26:TP=-2,atrim=0:$D,afade=t=in:st=0:d=0.4,afade=t=out:st=$FO:d=2.0[m];\
+[0:a]atrim=start=13.8,asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-19:TP=-2,atrim=0:$D,afade=t=in:st=0:d=0.4,afade=t=out:st=$FO:d=2.0[m];\
 [1:a]apad=whole_dur=$D,aformat=channel_layouts=stereo,asplit=3[vo][sc1][sc2];\
-[m][sc1]sidechaincompress=threshold=0.015:ratio=10:attack=15:release=350[md];\
+[m][sc1]sidechaincompress=threshold=0.03:ratio=3:attack=20:release=400[md];\
 [2:a]aformat=channel_layouts=stereo,volume=1.0[sx];[sx][sc2]sidechaincompress=threshold=0.05:ratio=2.5:attack=10:release=250[sd];\
 [vo]volume=1.8[vv];[vv][md][sd]amix=inputs=3:normalize=0,atrim=0:$D,loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.84:level=false" -ar 48000 -ac 2 $S/mix.wav
 printf "file '%s'\n" $S/p1.mp4 $S/p2.mp4 $S/p3.mp4 > $S/list.txt
