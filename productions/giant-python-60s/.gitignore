@@ -1,0 +1,7 @@
+node_modules/
+out/
+# regenerable audio (score.py, sfx.mjs, mix.mjs); vo.wav and the source takes stay in git
+reel/audio/music.wav
+reel/audio/sfx.wav
+reel/audio/mix.wav
+reel/audio/vo_src/*.wav
