@@ -636,7 +636,7 @@ M.film({
     M.fill(ctx, '#000');
     const shot = SHOTS.find((s) => t >= s[0] && t < s[1]) || SHOTS[SHOTS.length - 1];
     shot[2](ctx, t, t - shot[0], shot[1] - shot[0]);
-    if (t < 85.0) I.subtitles(ctx, BRK ? VT - 0.06 : VT, TL.words, t >= 81.7 && t < 84.5 ? 1740 : 1365);
+    if (t < 85.0 && !window.NOSUBS) I.subtitles(ctx, BRK ? VT - 0.06 : VT, TL.words, t >= 81.7 && t < 84.5 ? 1740 : 1365);
   },
   post(ctx) {
     // warm grade + soft vignette (after the blur accumulation so it never smears)
