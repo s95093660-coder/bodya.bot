@@ -29,7 +29,8 @@ EV = {  # голос, скорость, высота
 ET = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'etts.py')
 def synth(v, text, path):
     vo, rate, pitch = EV[v]; mp = path.replace('.wav', '.mp3')
-    subprocess.run(['python3', ET, vo, text, mp, rate, pitch], check=True, capture_output=True)
+    if not (os.path.exists(mp) and os.path.getsize(mp) > 1000):
+        subprocess.run(['python3', ET, vo, text, mp, rate, pitch], check=True, capture_output=True)
     f = f'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,aresample={SR},highpass=f=60,acompressor=threshold=0.12:ratio=2.5:attack=5:release=80'
     raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', mp, '-af', f, '-ac', '1', '-ar', str(SR), '-f', 's16le', '-'], capture_output=True, check=True).stdout
     a = np.frombuffer(raw, '<i2').astype(float) / 32768
