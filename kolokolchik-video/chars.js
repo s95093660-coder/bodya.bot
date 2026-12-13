@@ -192,7 +192,7 @@ export function person(x, id, px, py, sc = 1, P = {}) {
   drawBody(x, d, t2, b2, P);
   const aL = P.armL || [0.22, -0.1], aR = P.armR || [0.22, -0.1];
   const hl = arm(x, -d.w * 0.36, t2 + 16, -1, aL[0], aL[1]), hr = arm(x, d.w * 0.36, t2 + 16, 1, aR[0], aR[1]);
-  if (P.prop) P.prop(x, hl, hr);
+  if (P.prop) { const f = typeof P.prop === 'string' ? (globalThis.PROPS || {})[P.prop] : P.prop; if (f) f(x, hl, hr, P); }
   head(x, id, 0, t2 - R + 10, P);
   x.restore(); x.restore();
 }

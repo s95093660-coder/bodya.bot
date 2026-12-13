@@ -1,4 +1,4 @@
-# Озвучка «Колокольчик» локально через Piper (ElevenLabs недоступен). python3 voice.py <dir с моделями> <out dir>
+# Озвучка «Колокольчик» нейроголосами Microsoft (edge-tts через etts.py; ElevenLabs недоступен). python3 voice.py <не используется> <out dir>
 import subprocess, sys, json, wave, numpy as np
 MD, OUT = sys.argv[1], sys.argv[2]; SR = 48000
 L = [  # id, голос, текст, пауза перед, темп
@@ -22,12 +22,16 @@ L = [  # id, голос, текст, пауза перед, темп
  ('N14', 'ruslan', 'Ведь с ним в земле все долги были похоронены вместе с ним.', 0.45),
  ('N15', 'ruslan', 'А дом достался только ей.', 0.3),
 ]
-TEMPO = {'doc': 1.05, 'ruslan': 1.12, 'irina': 1.15, 'denis': 1.2, 'dmitri': 1.1}
-PITCH = {'doc': 0.94, 'ruslan': 1.0, 'irina': 1.0, 'denis': 1.0, 'dmitri': 0.97}
+import os
+EV = {  # голос, скорость, высота
+ 'ruslan': ('ru-RU-DmitryNeural', '+8%', '-4Hz'), 'irina': ('ru-RU-SvetlanaNeural', '+12%', '+0Hz'),
+ 'denis': ('ru-RU-DmitryNeural', '+22%', '+14Hz'), 'doc': ('ru-RU-DmitryNeural', '+0%', '-16Hz'), 'dmitri': ('ru-RU-DmitryNeural', '+10%', '+10Hz')}
+ET = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'etts.py')
 def synth(v, text, path):
-    subprocess.run(['python3', '-m', 'piper', '-m', f'{MD}/ru_RU-{"ruslan" if v == "doc" else v}-medium.onnx', '-f', path, '--sentence-silence', '0.25'], input=text.encode(), check=True, capture_output=True)
-    f = f'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,asetrate=22050*{PITCH[v]},aresample={SR},atempo={TEMPO[v]/PITCH[v]:.4f},highpass=f=70,acompressor=threshold=0.1:ratio=3:attack=5:release=80'
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-af', f, '-ac', '1', '-ar', str(SR), '-f', 's16le', '-'], capture_output=True, check=True).stdout
+    vo, rate, pitch = EV[v]; mp = path.replace('.wav', '.mp3')
+    subprocess.run(['python3', ET, vo, text, mp, rate, pitch], check=True, capture_output=True)
+    f = f'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,aresample={SR},highpass=f=60,acompressor=threshold=0.12:ratio=2.5:attack=5:release=80'
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', mp, '-af', f, '-ac', '1', '-ar', str(SR), '-f', 's16le', '-'], capture_output=True, check=True).stdout
     a = np.frombuffer(raw, '<i2').astype(float) / 32768
     return a / (np.sqrt(np.mean(a[np.abs(a) > 0.02] ** 2)) + 1e-9) * 0.15
 t = 0.0; parts = []; segs = []

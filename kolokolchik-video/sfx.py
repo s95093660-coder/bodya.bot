@@ -1,8 +1,10 @@
 # Шумы «Колокольчика» → sfx.wav (48 кГц, стерео). Всё синтезируется. python3 sfx.py <outdir>
 import numpy as np, sys, wave
-SR = 48000; DUR = 60.4
+SR = 48000
 OUT = sys.argv[1] if len(sys.argv) > 1 else '.'
 rng = np.random.default_rng(5)
+import json as _j, os as _o
+DUR = _j.load(open(_o.path.join(_o.path.dirname(_o.path.abspath(__file__)), 'timeline.json')))['dur']
 o = np.zeros((int(SR * (DUR + 1)), 2))
 def put(x, t, g=1.0, pan=0.0):
     i = int(t * SR); x = x[:max(0, len(o) - i)]
@@ -44,30 +46,36 @@ def scrape(d): t = tt(d); return norm(band(noise(d), 300, 4000) * (0.6 + 0.4 * n
 def paper(d=0.35): t = tt(d); x = band(noise(d), 1500, 9000) * (rng.random(len(t)) > 0.5) * np.sin(np.pi * t / d); return norm(x)
 def fade(x, a=0.5, b=0.8): n = len(x); e = np.ones(n); ia, ib = int(a * SR), int(b * SR); e[:ia] = np.linspace(0, 1, ia); e[n - ib:] = np.linspace(1, 0, ib); return x * e
 def stretch(a, b): return a, b
+# --- привязка к репликам из timeline.json ---
+import json, os
+TL = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'timeline.json'))); LN = {l['id']: l for l in TL['lines']}
+S = lambda i: LN[i]['start']; E = lambda i: LN[i]['end']
+CUTS = [S('N1') + 0.95, S('N2'), S('N2') + 1.9, S('N3'), S('N3') + 2.3, S('N4'), S('N4') + 1.3, S('N5'), S('D1'), S('N6'), S('N7'), S('N7') + 1.6, S('N8'), S('Q1'), S('N9'), S('N10'), S('N10') + 1.5, S('N11'), S('N11') + 2.3, S('N12'), S('N12') + 2.5, S('N13'), S('N14')]
 # --- эмбиенты ---
-put(fade(crickets(9.1), 0.3, 0.4), 0, 0.05); put(fade(wind(9.1, 300, 1500)), 0, 0.05)
-put(fade(wind(16.0), 0.2, 0.3), 9.1, 0.16, -0.2); put(fade(wind(11.3, 120, 700)), 25.3, 0.12, 0.2)   # ночь снаружи
-put(fade(wind(10.1, 100, 500), 0.3, 0.5), 36.6 - 11.3, 0.0)
-put(fade(birds(10.4), 0.2, 0.3), 36.6, 0.07, 0.3); put(fade(murmur(1.6), 0.1, 0.2), 38.7, 0.18)
-put(fade(wind(7.8, 100, 600)), 47.0, 0.10); put(fade(wind(8.0, 200, 1200), 0.4, 2.0), 52.4, 0.08)
+put(fade(crickets(S('N3')), 0.3, 0.4), 0, 0.05); put(fade(wind(S('N3'), 300, 1500)), 0, 0.05)
+put(fade(wind(S('N6') - S('N3')), 0.2, 0.3), S('N3'), 0.16, -0.2); put(fade(wind(S('N9') - S('N6'), 120, 700)), S('N6'), 0.12, 0.2)
+put(fade(birds(S('N12') - S('N9')), 0.2, 0.3), S('N9'), 0.07, 0.3); put(fade(murmur(1.6), 0.1, 0.2), S('N10'), 0.18)
+put(fade(wind(S('N13') - S('N12'), 100, 600)), S('N12'), 0.10); put(fade(wind(DUR - S('N13'), 200, 1200), 0.4, 2.0), S('N13'), 0.08)
 # --- колокол на могиле ---
-put(bell(860, 3.0, 1.3), 3.05, 0.16, -0.3)                                    # лёгкий звон на закате
-for i, tm in enumerate([9.2, 9.52, 9.84, 10.2, 10.9, 11.15]): put(bell(860, 2.2 if i == 3 else 1.0, 1.2 if i == 3 else 2.4), tm, 0.42, -0.25)
-for tm in np.arange(11.5, 16.2, 0.3): put(band(bell(860, 0.7, 3), 300, 3000), tm, 0.10 * (1 - (tm - 11.5) / 6), 0.4)   # приглушённо, всё быстрее
+put(bell(860, 3.0, 1.3), S('N2') + 0.2, 0.16, -0.3)
+b0 = S('N3') + 0.05
+for i, h in enumerate([0, 0.32, 0.64, 1.0, 1.7, 1.95]): put(bell(860, 2.2 if i == 3 else 1.0, 1.2 if i == 3 else 2.4), b0 + h, 0.42, -0.25)
+m0, m1 = b0 + 2.3, S('N4') + 2.8
+for tm in np.arange(m0, m1, 0.3): put(band(bell(860, 0.7, 3), 300, 3000), tm, 0.10 * max(0.2, 1 - (tm - m0) / (m1 - m0 + 1)), 0.4)
 # --- колокольчик на стене: три коротких, один длинный ---
-for i, h in enumerate([0, 0.32, 0.64, 1.0]): put(bell(1560, 2.0 if i == 3 else 0.5, 1.4 if i == 3 else 6), 31.25 + h, 0.32, -0.15)
+for i, h in enumerate([0, 0.32, 0.64, 1.0]): put(bell(1560, 2.0 if i == 3 else 0.5, 1.4 if i == 3 else 6), S('N8') + 0.2 + h, 0.32, -0.15)
 # --- ручной колокольчик в гробу ---
-for tm in np.arange(36.75, 38.6, 0.225): put(bell(2100, 0.35, 8, 0.6), tm, 0.13, 0.2)
+for tm in np.arange(S('N9') + 0.1, S('N10') - 0.1, 0.225): put(bell(2100, 0.35, 8, 0.6), tm, 0.13, 0.2)
 # --- ночь: то быстрый, то медленный, то раз в несколько минут ---
-for tm in [47.2, 47.45, 47.7, 47.95, 48.2, 48.9, 49.6, 50.4, 51.6]: put(band(bell(860, 1.0, 2.6), 300, 3500), tm, 0.16 * (1 - (tm - 47.2) / 6), 0.5)
+n0 = S('N12') + 0.15
+for h in [0, 0.25, 0.5, 0.75, 1.0, 1.7, 2.4, 3.2, 4.4]: put(band(bell(860, 1.0, 2.6), 300, 3500), n0 + h, 0.16 * (1 - h / 6), 0.5)
 # --- шаги, сани, лопата, кресло, бумага ---
-put(scrape(2.3), 19.05, 0.1, 0.2); [put(crunch(), tm, 0.16, 0.3) for tm in np.arange(19.1, 21.3, 0.35)]
-put(paper(), 21.8, 0.2); put(paper(0.3), 40.3, 0.18)
-[put(creak(0.8, 150), tm, 0.09, -0.1) for tm in [29.6, 30.6, 49.9, 51.6]]
-[put(dig(), tm, 0.26) for tm in [44.55, 45.45, 46.35]]
-[put(pat(), tm, 0.3, 0.2) for tm in [55.1, 56.36, 57.62]]
-put(crunch(0.25), 25.9, 0.0)
-for tm in [1.0, 2.75, 4.7, 9.1, 13.3, 14.6, 19.0, 25.85, 27.5, 31.0, 36.6, 38.7, 41.8, 47.0, 52.5, 54.8]: put(whoosh(0.35), tm - 0.18, 0.05)
+put(scrape(S('D1') - S('N5')), S('N5'), 0.1, 0.2); [put(crunch(), tm, 0.16, 0.3) for tm in np.arange(S('N5') + 0.05, S('D1'), 0.35)]
+put(paper(), S('D1') + 0.35, 0.2); put(paper(0.3), S('N10') + 1.6, 0.18)
+[put(creak(0.8, 150), tm, 0.09, -0.1) for tm in [S('N7') + 2.0, S('N7') + 3.0, S('N12') + 2.8, S('N12') + 4.5]]
+[put(dig(), tm, 0.26) for tm in [S('N11') + 2.75, S('N11') + 3.65, S('N11') + 4.55]]
+[put(pat(), S('N14') + 0.2 + k * 1.26, 0.3, 0.2) for k in range(3)]
+for tm in CUTS: put(whoosh(0.35), tm - 0.18, 0.05)
 o = o[:int(SR * DUR)]; o = o / max(1.0, np.abs(o).max() / 0.9)
 with wave.open(f'{OUT}/sfx.wav', 'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((o * 32767).astype('<i2').tobytes())
 print('sfx ok')

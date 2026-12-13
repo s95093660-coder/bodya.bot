@@ -1,11 +1,12 @@
-# Баннер RubUP: один, на середине ролика (60,4 с → 30,85 с: пауза между фразами), стоп-кадр под баннером
+# Баннер RubUP: один, на середине ролика (B1 — пауза между фразами около середины), стоп-кадр под баннером
 set -e
 cd /tmp/claude-0/s/310509396446/scratchpad
 MOV=/root/.claude/uploads/5324b213-fe4a-5dec-8c35-bdf7f8296afc/39bb60ae-RubUP-Gifts-hevc-alpha-sound_2_2.mov
 SRC=/home/user/bodya.bot/kolokolchik-video/kolokolchik.mp4
 OUT=/home/user/bodya.bot/kolokolchik-video/kolokolchik_banner.mp4
-B1=30.85; BD=6.1
-ffmpeg -y -v error -ss 30.82 -i $SRC -frames:v 1 kfz1.png
+B1=${B1:?}; BD=6.1
+FZ=$(python3 -c "print($B1-0.03)")
+ffmpeg -y -v error -ss $FZ -i $SRC -frames:v 1 kfz1.png
 ffmpeg -y -v error -i $SRC -loop 1 -framerate 60 -t $BD -i kfz1.png -i $MOV -i banner60.mkv -filter_complex "\
 [2:v]fps=60,scale=1242:-2,crop=1080:ih,format=rgba,colorkey=0x000000:0.025:0.02,trim=0:$BD,setpts=PTS-STARTPTS[bn1];\
 [3:a]aresample=48000,aformat=channel_layouts=stereo,apad=whole_dur=$BD,atrim=0:$BD[ba1];\
