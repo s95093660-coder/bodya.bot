@@ -26,3 +26,21 @@ Scores: hook 8 · readability 8 · motion 8 · variety 8 · fidelity 8 · sound 
 Fixed: celebration subtitles moved under the faces.
 Remaining (next pass): orange pipe reads pink in far fog at NOON; geyser columns read a little like trees in the wide;
 race tags can cross the subtitle line for a few frames; the cable drum on the truck is a plain cylinder.
+
+## Round 4 (client notes: "the visual doesn't feel alive like the original"; real banner + supplied song)
+Characters kept exactly as designed. What changed is the staging around them:
+- Every figure now stands IN the 3-D desert: projected from a world position each frame, so the dolly, the
+  handheld drift and the depth all act on them (no more 2-D cut-outs pasted over a backplate).
+- Depth of field: the world renders to its own layer and is blurred behind medium close-ups (8 px); props on
+  three.js layer 1 (drums, crates) sit right at the lens edge, blurred, as in the original.
+- Life in the set (sets/life.js): gravel and stones, oil drums, a line-pressure gauge, physical DAY/LEAKS boards
+  (the yellow one for "the condition", the teal one flips to 30), pipe stacks, windsocks and flags in the wind,
+  sidebooms lowering a slung joint with crews and welding sparks, a supply truck with a dust plume, blowing sand.
+- Idle motion on everyone (breathing, head drift, blinks) and a low, always-moving camera.
+- Two ad breaks for the RubUP banner (6.1 s each) after «...ни одной петли.» and «...песок.»: the narration
+  pauses, the shot keeps playing slower, the camera tilts down so the face stays above the banner strip.
+- Music: the client's song, edited to picture (breakdown under the BAH build-up, the loud section back for
+  the board / party / title), ducked 12 dB under the banner's own audio.
+Spot-checked every shot (≈45 stills); fixed: props swallowing the engineer on orbiting moves, camera inside
+the truck / pipe stack, foremen and the party off the frame edges, the 0-leak stamp under the subtitle.
+Scores: hook 8 · readability 8 · motion 8 · variety 8 · fidelity to the original 8 · sound sync 8

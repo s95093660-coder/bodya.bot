@@ -1,7 +1,12 @@
 node_modules/
 out/
-# regenerable audio (score.py, sfx.mjs, mix.mjs); vo.wav and the source takes stay in git
+# regenerable audio (build_audio.py, sfx.mjs, mix.mjs); vo_story.wav and the source takes stay in git
+reel/audio/vo.wav
+reel/audio/music_edit.json
 reel/audio/music.wav
 reel/audio/sfx.wav
 reel/audio/mix.wav
 reel/audio/vo_src/*.wav
+# third-party media supplied by the client (the song, the RubUP banner): never committed
+*.mov
+reel/audio/src/

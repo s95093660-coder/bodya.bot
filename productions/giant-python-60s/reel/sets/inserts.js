@@ -115,7 +115,7 @@ export function leakBoard(c, t, o) {
   const k = sp(t, o.t0, SPRING.bouncy);
   c.save(); c.translate(o.x ?? W / 2, (o.y ?? 760) + (1 - Math.min(1, k)) * -1100); c.scale(o.scale || 1, o.scale || 1); c.rotate((1 - Math.min(1, k)) * 0.15);
   // post + gauge on top
-  c.fillStyle = '#6B4A2E'; c.fillRect(-26, 200, 52, 700);
+  if (!o.noPost) { c.fillStyle = '#6B4A2E'; c.fillRect(-26, 200, 52, 700); }
   const w = 760, h = 430;
   shadowed(c, 40, 18, () => { rr(c, -w / 2, -h / 2, w, h, 30); c.fillStyle = o.color; c.fill(); });
   c.lineWidth = 10; c.strokeStyle = 'rgba(0,0,0,0.25)'; rr(c, -w / 2 + 14, -h / 2 + 14, w - 28, h - 28, 22); c.stroke();

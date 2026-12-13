@@ -352,7 +352,6 @@ export function worldSet() {
   const truck = truckMesh(['ПРЯМАЯ —', 'КОРОЧЕ ВСЕГО']); truck.position.set(6, 0, 14); scene.add(truck);
   const crates = [];
   for (let i = 0; i < 5; i++) { const c = crateMesh('SHARPEDGE', '#E9B98A'); c.position.set(17 + (i % 3) * 1.15, 0.55 + Math.floor(i / 3) * 1.1, 12.0); scene.add(c); crates.push(c); }
-  for (let i = 0; i < 4; i++) { const c = crateMesh('TRAILBLAZER'); c.position.set(-6 + (i % 2) * 1.15 + 4, 0.55 + Math.floor(i / 2) * 1.1, ZT + 9); scene.add(c); crates.push(c); }
 
   // extra hero objects scenes switch on
   const extras = new THREE.Group(); scene.add(extras);
@@ -421,7 +420,7 @@ export function worldSet() {
   }
 
   const set = {
-    scene, camera: cam, sun, hemi, amb, sky, teal, orange, truck, extras, env, tealMat, orangeMat, clouds, seams, anchors,
+    scene, camera: cam, sun, hemi, amb, sky, teal, orange, truck, extras, env, tealMat, orangeMat, clouds, seams, anchors, crates,
     // view: { cam:[x,y,z], at:[x,y,z], fov, roll, tod, bow, tight, breath, shadowAt:[x,z] }
     update(t, u, o = {}) {
       const tod = o.tod || DAY;
