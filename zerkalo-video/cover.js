@@ -3,12 +3,12 @@ const { chromium } = require('playwright'); const http = require('http'), fs = r
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.woff2': 'font/woff2', '.json': 'application/json' };
 const srv = http.createServer((q, s) => { const f = path.join(__dirname, decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { if (e) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'Content-Type': mime[path.extname(f)] || 'application/octet-stream' }); s.end(d); }); }).listen(0);
 const COVERS = [
-  { out: 'oblozhka_tiktok.png', t: 3.6, plates: [
+  { out: 'oblozhka_tiktok.png', t: 3.86, plates: [
     ['ОНА 10 ЛЕТ', 330, 110, '#ffffff', '#d8352a', -0.03],
     ['НЕ СМЫВАЛА МАКИЯЖ…', 465, 84, '#FFE14A', '#17120e', 0.02],
     ['А КАМЕРА', 1430, 100, '#ffffff', '#17120e', -0.02],
     ['СНЯЛА ЭТО 😨', 1560, 100, '#3FE6FF', '#17120e', 0.02]] },
-  { out: 'oblozhka_shorts.png', t: 46.5, plates: [
+  { out: 'oblozhka_shorts.png', t: 50.84, plates: [
     ['ЕЁ ОТРАЖЕНИЕ', 190, 100, '#ffffff', '#d8352a', -0.03],
     ['КРАСИЛОСЬ ПО НОЧАМ', 320, 80, '#FFE14A', '#17120e', 0.02],
     ['В 03:14 😨', 1620, 110, '#3FE6FF', '#17120e', -0.02]] },

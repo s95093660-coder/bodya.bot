@@ -28,7 +28,7 @@ L = [  # id, голос, текст, пауза перед
  ('N23', 'nar', 'и начало стучать изнутри.', 0.3),
 ]
 import os
-EV = {'nar': ('ru-RU-DmitryNeural', '+6%', '-6Hz'), 'refl': ('ru-RU-SvetlanaNeural', '-12%', '-18Hz')}
+EV = {'nar': ('ru-RU-DmitryNeural', '+0%', '+0Hz'), 'refl': ('ru-RU-DmitryNeural', '-12%', '-8Hz')}
 ET = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'etts.py')
 def synth(v, text, path):
     vo, rate, pitch = EV[v]; mp = path.replace('.wav', '.mp3')
