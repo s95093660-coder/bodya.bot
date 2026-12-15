@@ -10,3 +10,4 @@ reel/audio/vo_src/*.wav
 # third-party media supplied by the client (the song, the RubUP banner): never committed
 *.mov
 reel/audio/src/
+reel/audio/vo_story.wav

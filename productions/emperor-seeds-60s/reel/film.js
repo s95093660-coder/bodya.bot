@@ -23,6 +23,37 @@ let FT = 0;   // film time of the frame being drawn (ambient motion runs on it)
 const hit = (t, label, sfx, o = {}) => [t * 2, label, sfx, o];
 const HITS = [];
 
+// ---------------------------------------------------------------- clocks (two RubUP ad breaks)
+// The story (VO, shots, hits) runs on a 60 s story clock. Two ad breaks of BREAK s (the client's
+// RubUP banner, overlaid after the render at rows 746-1313) pause the narration after two punchlines:
+// «…в истории.» (28.18) and «…ценники.» (44.18). The picture keeps living through them: the story
+// window w0..w1 around each pause plays slower (picT), subtitles follow the voice (voT), ambient motion
+// (blinks, walk cycles, handheld camera) runs on film time FT.
+const BREAK = 6.1;
+const INS = [{ a: 28.18, w0: 27.4, w1: 28.45 }, { a: 44.18, w0: 43.5, w1: 44.6 }];
+const BREAKS = INS.map((b, i) => b.a + i * BREAK);   // film times the banners start: 28.18, 50.28
+const inBreak = (T) => BREAKS.some((s) => T >= s && T < s + BREAK);
+function voT(T) { let off = 0; for (const b of INS) { const s = b.a + off; if (T < s) return T - off; if (T < s + BREAK) return b.a; off += BREAK; } return T - off; }
+function picT(T) {
+  let off = 0;
+  for (const b of INS) {
+    const f0 = b.w0 + off, f1 = b.w1 + off + BREAK;
+    if (T < f0) return T - off;
+    if (T < f1) return b.w0 + ((T - f0) * (b.w1 - b.w0)) / (f1 - f0);
+    off += BREAK;
+  }
+  return T - off;
+}
+function filmT(s) {   // story time -> film time (for the hit list)
+  let off = 0;
+  for (const b of INS) {
+    if (s < b.w0) return s + off;
+    if (s < b.w1) return b.w0 + off + ((s - b.w0) * (b.w1 - b.w0 + BREAK)) / (b.w1 - b.w0);
+    off += BREAK;
+  }
+  return s + off;
+}
+
 // ---------------------------------------------------------------- helpers
 const ease = E.inOutCubic;
 const camLerp = (k, a, b) => a.map((v, i) => lerp(v, b[i], k));
@@ -650,7 +681,7 @@ shot(1752, 1799, (ctx, t, l, d) => {
   ]);
 });
 // ---------------------------------------------------------------- sound accents (sfx.mjs voices them on their frames)
-const hx = (t, label, sfx, o = {}) => HITS.push([t * 2, label, sfx, o]);
+const hx = (t, label, sfx, o = {}) => HITS.push([filmT(t) * 2, label, sfx, o]);
 hx(0.02, 'seed sparkle', 'bell', { pitch: 'D6', gain: 0.16, verb: 0.4 });
 hx(0.13, 'throne', 'whoosh', { gain: 0.12, len: 0.4 });
 hx(1.57, 'heir chair', 'tok', { pitch: 'E4', gain: 0.22 });
@@ -736,9 +767,10 @@ M.film({
   draw(ctx, u, T) {
     FT = T;
     M.fill(ctx, '#000');
-    const s = SHOTS.find((x) => T >= x[0] && T < x[1]) || SHOTS[SHOTS.length - 1];
-    s[2](ctx, T, T - s[0], s[1] - s[0]);
-    if (!window.NOSUBS) captions(ctx, T);
+    const st = picT(T);
+    const s = SHOTS.find((x) => st >= x[0] && st < x[1]) || SHOTS[SHOTS.length - 1];
+    s[2](ctx, st, st - s[0], s[1] - s[0]);
+    if (!window.NOSUBS && !inBreak(T)) captions(ctx, voT(T));
   },
   post(ctx) {
     const g = ctx.createRadialGradient(W / 2, H * 0.45, H * 0.4, W / 2, H * 0.5, H * 0.8);

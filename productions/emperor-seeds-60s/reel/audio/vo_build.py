@@ -1,4 +1,4 @@
-# Builds audio/vo.wav (60 s, 48 kHz mono) from one ElevenLabs take: cut into the 19 phrases of the
+# Builds audio/vo_story.wav (60 s, 48 kHz mono) from one ElevenLabs take: cut into the 19 phrases of the
 # production package, shrink inner pauses, time-stretch (rubberband) only where a phrase overruns its
 # slot, place each on its planned time. Writes audio/vo_timeline.json: phrases + every word in film time
 # (drives the one-word captions and the mouths).
@@ -112,6 +112,6 @@ for j, p in enumerate(PH):
     s0, s1 = SLOTS[j]
     print(f"{j+1:2d} src {t0:6.2f}-{t1:6.2f} sq {LEN[j]:5.2f} tempo {tempo:4.2f} -> {start:6.2f}-{end:6.2f}  slot {s0:6.2f}-{s1:6.2f}  late {start-s0:+.2f}")
 pk = np.max(np.abs(mix)); mix *= 0.89/pk
-subprocess.run(['ffmpeg','-loglevel','error','-y','-f','f32le','-ar',str(SR),'-ac','1','-i','-','-c:a','pcm_s16le',os.path.join(HERE,'vo.wav')], input=mix.tobytes(), check=True)
+subprocess.run(['ffmpeg','-loglevel','error','-y','-f','f32le','-ar',str(SR),'-ac','1','-i','-','-c:a','pcm_s16le',os.path.join(HERE,'vo_story.wav')], input=mix.tobytes(), check=True)
 json.dump(timeline, open(os.path.join(HERE,'vo_timeline.json'),'w'), ensure_ascii=False, indent=1)
-print('peak', pk, 'written vo.wav + vo_timeline.json')
+print('peak', pk, 'written vo_story.wav + vo_timeline.json')
