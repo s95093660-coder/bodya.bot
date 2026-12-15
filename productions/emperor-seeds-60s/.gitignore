@@ -1,0 +1,12 @@
+node_modules/
+out/
+# regenerable audio (vo_build.py, score.py, sfx.mjs, mix.mjs); the ElevenLabs source takes (mp3) stay in git
+reel/audio/vo.wav
+reel/audio/music_edit.json
+reel/audio/music.wav
+reel/audio/sfx.wav
+reel/audio/mix.wav
+reel/audio/vo_src/*.wav
+# third-party media supplied by the client (the song, the RubUP banner): never committed
+*.mov
+reel/audio/src/

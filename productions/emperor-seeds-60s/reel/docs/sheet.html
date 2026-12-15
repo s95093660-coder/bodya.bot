@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="/node_modules/@fontsource/noto-serif-sc/900.css">
+<style>body{margin:0;background:#ddd}</style></head><body><canvas id="c" width="1800" height="1500"></canvas>
+<script type="module">
+import { drawChar, porcelainPot, richPot, clayPot, seed, sparkle, KID_ROBES } from '../sets/chars.js';
+await document.fonts.load('900 40px "Noto Serif SC"', '富');
+const c = document.getElementById('c').getContext('2d');
+c.fillStyle = '#F4EBD8'; c.fillRect(0, 0, 1800, 1500);
+const row1 = [['boy', {expr:'dot'}], ['boy', {expr:'spiral', t:0.3}], ['boy', {expr:'happy'}], ['boy', {expr:'strain'}], ['boy', {expr:'sad', tear:0.5}], ['boy', {expr:'sob', tears:1, t:0.2}], ['boy', {expr:'talk', strands:1, t:0.1}], ['boy', {expr:'smile', blush:true, back:false, walk:1.0}], ['boy', {back:true}]];
+row1.forEach(([k, P], i) => drawChar(c, k, { x: 100 + i * 190, y: 440, s: 150, t: 0.2, ...P }));
+const row2 = [['emperor', {}], ['emperor', {expr:'shout', armR:[0.3,-0.9]}], ['emperor', {expr:'sly', armL:[0.2,0.3], armR:[-0.2,0.3]}], ['minister', {}], ['minister', {expr:'laugh'}], ['guard', {sweat:1}], ['mom', {armL:[0.2,-0.3], armR:[-0.2,-0.3]}], ['dad', {}], ['cook', {}]];
+row2.forEach(([k, P], i) => drawChar(c, k, { x: 110 + i * 195, y: 950, s: 140, t: 0.2, ...P }));
+const row3 = [['neighbour', {expr:'smug'}], ['neighbour', {expr:'smuglaugh'}], ['kid', {robe:KID_ROBES[0], expr:'grit'}], ['kid', {robe:KID_ROBES[1], expr:'spiral', hair:'twin'}], ['kid', {robe:KID_ROBES[2], expr:'glow'}], ['kid', {robe:KID_ROBES[4], expr:'laugh'}], ['cat', {}], ['cat', {expr:'sleepy'}]];
+row3.forEach(([k, P], i) => drawChar(c, k, { x: 100 + i * 190, y: 1400, s: 130, t: 0.2, ...P }));
+porcelainPot(c, 1650, 420, 200); richPot(c, 1650, 900, 220); clayPot(c, 1580, 1400, 120); seed(c, 1700, 1300, 80, 0.3); sparkle(c, 1740, 1240, 30);
+document.title = 'done';
+</script></body></html>
