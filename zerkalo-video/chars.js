@@ -157,7 +157,7 @@ function drawHairFront(x, d, c, P) {
     x.restore(); }
 }
 // лицо: eyes half|dot|closed|wide|wink|sleepy ; mouth line|smirk|grin|o|open|frown|talk ; brow -1..1
-function drawFace(x, d, c, P) {
+export function drawFace(x, d, c, P) {
   const f = P.face || {}, fx = c[0] + (f.lx || 0) * 9, fy = c[1] + (f.ly || 0) * 6, e = f.eyes || 'dot', ex = 18, ey = fy - 2, mk = P.mk || 0;
   if (mk > 0) { for (const s of [-1, 1]) { x.fillStyle = `rgba(150,60,170,${0.55 * mk})`; x.beginPath(); x.ellipse(fx + s * ex, ey - 7, 12, 7, 0, PI, 0); x.fill(); }
     x.fillStyle = `rgba(240,110,140,${0.5 * mk})`; [-1, 1].forEach(s => { x.beginPath(); x.ellipse(fx + s * 31, fy + 12, 10, 6, 0, 0, 7); x.fill(); }); }
