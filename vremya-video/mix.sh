@@ -3,9 +3,9 @@ set -e
 S=/tmp/claude-0/s/310509396446/scratchpad/vr
 SONG=/root/.claude/uploads/5324b213-fe4a-5dec-8c35-bdf7f8296afc/da7b6d2c-v12044gd0000d58c74nog65mv7onfkb0.mp4
 D=$(python3 -c "import json;print(json.load(open('timeline.json'))['dur'])")
-FO=$(python3 -c "print($D-2.0)")
+FO=$(python3 -c "import json,numpy as n;K=json.load(open('timeline.json')).get('map',[[0,0],[60,60]]);print(round(float(n.interp(55.9,[a for a,b in K],[b for a,b in K])),2))")
 ffmpeg -y -v error -i $SONG -i $S/voice.wav -i $S/sfx.wav -filter_complex "\
-[0:a]atrim=start=13.8,asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-24:TP=-2,atrim=0:$D,afade=t=in:st=0:d=0.4,afade=t=out:st=55.9:d=0.4[m];\
+[0:a]atrim=start=13.8,asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-24:TP=-2,atrim=0:$D,afade=t=in:st=0:d=0.4,afade=t=out:st=$FO:d=0.4[m];\
 [1:a]apad=whole_dur=$D,aformat=channel_layouts=stereo,asplit=3[vo][sc1][sc2];\
 [m][sc1]sidechaincompress=threshold=0.02:ratio=6:attack=15:release=400[md];\
 [2:a]aformat=channel_layouts=stereo,volume=0.7[sx];[sx][sc2]sidechaincompress=threshold=0.05:ratio=2.5:attack=10:release=250[sd];\

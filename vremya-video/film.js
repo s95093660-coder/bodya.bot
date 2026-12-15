@@ -303,8 +303,11 @@ function hookText(T) { // 0–3 с: текст-хук сверху
 const SM = document.createElement('canvas'); SM.width = 180; SM.height = 320; const SMX = SM.getContext('2d');
 const TMP = document.createElement('canvas'); TMP.width = 1080; TMP.height = 1920; const TX = TMP.getContext('2d');
 const GR = document.createElement('canvas'); GR.width = 360; GR.height = 640; { const g = GR.getContext('2d'), im = g.createImageData(360, 640); let s = 7; for (let i = 0; i < im.data.length; i += 4) { s = (s * 16807) % 2147483647; const v = 128 + ((s / 2147483647) - 0.5) * 90; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; } g.putImageData(im, 0, 0); }
+// карта времени: новый таймлайн (голос ElevenLabs) -> исходные тайминги планов
+const MAPK = TL.map || [[0, 0], [TL.dur, TL.dur]];
+const MAPT = T => { for (let k = 1; k < MAPK.length; k++) { const [o0, n0] = MAPK[k - 1], [o1, n1] = MAPK[k]; if (T <= n1) return o0 + (o1 - o0) * clamp((T - n0) / (n1 - n0)); } return MAPK[MAPK.length - 1][0]; };
 const resolve = v => typeof v === 'function' ? v() : v;
-window.frame = (T, q = 0.92) => {
+window.frame = (TN, q = 0.92) => { const T = MAPT(TN);
   let i = SHOT.findIndex(s => T >= s.a && T < s.b); if (i < 0) i = SHOT.length - 1; const s = SHOT[i], t = T - s.a, d = s.b - s.a;
   X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1; X.globalCompositeOperation = 'source-over'; X.filter = 'none';
   const o = s.f(t, d, T);
@@ -324,7 +327,7 @@ window.frame = (T, q = 0.92) => {
   const v = X.createRadialGradient(540, 900, 560, 540, 960, 1350); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(8,10,30,0.42)'); X.fillStyle = v; X.fillRect(0, 0, 1080, 1920);
   if (i > 0 && t < 0.06) { X.fillStyle = `rgba(255,255,255,${0.22 * (1 - t / 0.06)})`; X.fillRect(0, 0, 1080, 1920); }
   if (o.hook && !window.NOSUB) hookText(T);
-  if (!window.NOSUB) subs(T);
+  if (!window.NOSUB) subs(TN);
   return out.toDataURL('image/jpeg', q);
 };
 window.SETS = SETS; window.CAM = cam;
