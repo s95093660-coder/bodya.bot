@@ -128,7 +128,7 @@ function captions(c, t) {
   let size = 92 * (KEY.has(str) ? 1.15 : 1);
   c.font = `900 ${size}px Display`;
   const wd = c.measureText(str).width; if (wd > 940) size *= 940 / wd;
-  c.save(); c.translate(W / 2, 1315); c.scale(sc, sc);
+  c.save(); c.translate(W / 2, 1420); c.scale(sc, sc);
   c.shadowColor = 'rgba(0,0,0,0.4)'; c.shadowBlur = 0; c.shadowOffsetY = 4;
   outlined(c, str, 0, 0, size);
   c.restore();
@@ -262,16 +262,16 @@ shot(230, 239, (ctx, t, l, d) => {
 //       red wall; heads and flowers of the children in the foreground
 const TER = PAL.terraceY;
 function terrace(ctx, t, l, rise = 0) {
-  const cam = [0.4, 2.3 + rise * 9, -18.2 + rise * 2], at = [-0.3, 5.0 + rise * 2, -25];
+  const cam = [0.0, 2.0 + rise * 9, -14.2 + rise * 2], at = [-0.2, 5.3 + rise * 2, -25];
   stage(ctx, PL, t, { cam, at, fov: 42, blur: 1.2, shadow: 30, table: false,
     after: (c, cam2) => {
-      const g = at2(cam2, [-2.75 + 0.45, TER + 1.05, -24.6]);
+      const g = at2(cam2, [-2.1 + 0.45, TER + 1.05, -24.6]);
       c.save(); c.translate(g.x, g.y); c.rotate(-0.06 + 0.03 * Math.sin(FT * 4)); I.signboard(c, 0, 0, g.s * 1.35, g.s * 0.62, '一年', 'ONE YEAR', { bg: '#FFFDF6', fg: '#D8262A', frame: '#8E5A32' }); c.restore();
     } }, [
-    { n: 'guard', at: [-2.75, TER, -24.7], seed: 4, P: { turn: 0.2, expr: 'sad', armR: [0.3, -0.25], halberd: false } },
-    { n: 'emperor', at: [-0.5, TER, -24.75], seed: 3, P: { expr: 'shout', armR: [0.35, -1.0 + 0.05 * Math.sin(FT * 7)], armL: [-0.2, 0.3] } },
-    { n: 'minister', at: [1.9, TER, -24.6], seed: 8, P: { expr: 'laugh', turn: -0.3, bob: Math.abs(Math.sin(FT * 12)) * 0.05, tablet: true } },
-    ...[[-1.3, -16.9, 0], [0.2, -16.7, 2], [1.5, -17.0, 4], [-0.6, -16.2, 6], [1.0, -16.1, 1]].map(([x, z, i]) => ({ n: 'kidf', at: [x, 0, z], seed: 40 + i, P: { robe: KID_ROBES[i], back: true, col: FLOWER_COLS[i % 6], kind: ['round', 'peony', 'tulip'][i % 3], lean: (i % 2 ? 1 : -1) * 0.5 } })),
+    { n: 'guard', at: [-2.1, TER, -24.7], seed: 4, P: { turn: 0.2, expr: 'sad', armR: [0.3, -0.25], halberd: false } },
+    { n: 'emperor', at: [-0.25, TER, -24.75], seed: 3, P: { expr: 'shout', armR: [0.35, -1.0 + 0.05 * Math.sin(FT * 7)], armL: [-0.2, 0.3] } },
+    { n: 'minister', at: [1.55, TER, -24.6], seed: 8, P: { expr: 'laugh', turn: -0.3, bob: Math.abs(Math.sin(FT * 12)) * 0.05, tablet: true } },
+    ...[[-1.5, -17.9, 0], [0.1, -17.6, 2], [1.4, -17.9, 4], [-0.7, -17.0, 6], [0.8, -16.9, 1]].map(([x, z, i]) => ({ n: 'kidf', at: [x, 0, z], seed: 40 + i, P: { robe: KID_ROBES[i], back: true, col: FLOWER_COLS[i % 6], kind: ['round', 'peony', 'tulip'][i % 3], lean: (i % 2 ? 1 : -1) * 0.5 } })),
   ]);
 }
 shot(240, 296, (ctx, t, l, d) => terrace(ctx, t, l, ease(clamp((l - (d - 0.35)) / 0.35)) * 0.4));
@@ -297,7 +297,7 @@ const BOY_RUN = (k) => [lerp(-13, -1.2, k), 0, 10.3 - k * 0.3];
 // C06a  the boy runs down the street past the rice shop 米店 and the notice board; chickens, a farmer
 shot(357, 377, (ctx, t, l, d) => {
   const k = l / d, b = BOY_RUN(k);
-  stage(ctx, VL, t, { cam: [b[0] + 1.6 + k * 0.8, 1.0, 7.9], at: [b[0] - 0.3, 1.25, 14], fov: 44, blur: 1.2, shadow: 16 }, [
+  stage(ctx, VL, t, { cam: [b[0] + 0.7 - k * 0.3, 0.72, 7.2], at: [b[0] - 0.9, 1.2, 14], fov: 44, blur: 1.2, shadow: 16 }, [
     { n: 'boy', at: b, seed: 1, P: { expr: 'happy', walk: FT * 20, lean: -0.12, turn: -0.4, flip: true, armL: [0.25, 0.1], armR: [-0.3, 0.15] } },
     { n: 'dad', at: [-7.5, 0, 13.6], seed: 11, P: { expr: 'smile', turn: 0.3 } },
     { n: 'cat', at: [-4.2, 0, 13.2], seed: 12, k: 0.6, P: {} },
@@ -375,13 +375,13 @@ shot(525, 533, (ctx, t, l, d) => I.antClose(ctx, t, l / d));
 shot(534, 623, (ctx, t, l, d) => {
   if (l < 2.2) {   // he hauls the sacks in, one by one
     const n = Math.min(4, 1 + Math.floor(l / 0.55)), ph = (l % 0.55) / 0.55;
-    stage(ctx, VL, t, { cam: [2.2, 1.7, 5.4], at: [0.2, 0.6, 0.2], fov: 44, blur: 1.5, shadow: 12, redPot: false,
+    stage(ctx, VL, t, { cam: [2.4, 1.6, 5.2], at: [0.7, 0.6, 0.2], fov: 44, blur: 1.5, shadow: 12, redPot: false,
       after: (c, cam) => {
         const pot = at2(cam, POT_ON_STOOL); porcelainPot(c, pot.x, pot.y, pot.s * 0.95, { soil: 0.6 + n * 0.12 });
         for (let i = 0; i < n - 1; i++) { const p = at2(cam, [0.4 + i * 0.5, 0, 0.0 - i * 0.2]); I.sack(c, p.x, p.y, p.s * 1.2, { torn: 0.8, rot: 0.1 }); }
-        const bx = lerp(-3.2, 0.4 + (n - 1) * 0.5, ease(ph)), sp = at2(cam, [bx - 0.7, 0, 0.5]); I.sack(c, sp.x, sp.y, sp.s * 1.3, { rot: -0.25 });
+        if (ph < 0.8) { const bx = lerp(-0.05, 0.35 + (n - 1) * 0.5, ease(ph / 0.8)), sp = at2(cam, [bx + 0.05, 1.32, 0.7]); I.sack(c, sp.x, sp.y, sp.s * 1.1, { rot: -0.2 + 0.1 * Math.sin(FT * 14) }); }
       } }, [
-      { n: 'boy', at: [lerp(-2.6, 1.0 + (n - 1) * 0.5, ease(ph)), 0, 0.7], seed: 1, P: { expr: 'strain', walk: FT * 14, lean: 0.12, armL: [-0.45, 0.15], armR: [-0.4, 0.25], flip: false } },
+      { n: 'boy', at: [lerp(-0.05, 0.35 + (n - 1) * 0.5, ease(Math.min(1, ph / 0.8))) - 0.05, 0, 0.7], seed: 1, P: { expr: 'strain', walk: FT * 14, lean: 0.12, armL: [-0.45, 0.15], armR: [-0.4, 0.25], flip: false } },
     ]);
   } else if (l < 2.6) {   // the soil erupts out of the pot
     const k = (l - 2.2) / 0.4;
@@ -389,9 +389,9 @@ shot(534, 623, (ctx, t, l, d) => {
       after: (c, cam) => { const pot = at2(cam, POT_ON_STOOL); porcelainPot(c, pot.x, pot.y, pot.s * 0.95, { soil: 1.2 }); I.soilBurst(c, pot.x, pot.y - pot.s * 1.1, pot.s * 1.6, k); for (let i = 0; i < 4; i++) { const p = at2(cam, [0.2 + i * 0.4, 0, -0.1 - i * 0.15]); I.sack(c, p.x, p.y, p.s * 1.2, { torn: 1, rot: 0.2 * i }); } } });
     shakeCtx(ctx, t, t - (l - 2.2), 14);
   } else {   // the sad face beside the pot
-    stage(ctx, VL, t, { cam: [2.0, 0.95, 2.0], at: [1.1, 0.8, 0.4], fov: 40, blur: 4, shadow: 8, redPot: false,
+    stage(ctx, VL, t, { cam: [1.6, 1.0, 3.0], at: [1.1, 0.8, 0.4], fov: 50, blur: 4, shadow: 8, redPot: false,
       after: (c, cam) => { const pot = at2(cam, POT_ON_STOOL); porcelainPot(c, pot.x, pot.y, pot.s * 0.95, { soil: 1.0 }); } }, [
-      { n: 'boy', at: [0.75, 0, 0.75], seed: 1, P: { expr: 'sad', turn: 0.3, tear: clamp((l - 2.6) / 0.2) } },
+      { n: 'boy', at: [0.95, 0, 1.0], seed: 1, P: { expr: 'sad', turn: 0.3, tear: clamp((l - 2.6) / 0.2) } },
     ]);
   }
 });
@@ -649,6 +649,72 @@ shot(1752, 1799, (ctx, t, l, d) => {
     { n: 'boy', at: [-1.72, 0.66, HALL.daisZ + 0.5], seed: 1, P: { expr: l < 0.7 ? 'O' : 'happy', blush: l > 0.7, turn: -0.4 } },
   ]);
 });
+// ---------------------------------------------------------------- sound accents (sfx.mjs voices them on their frames)
+const hx = (t, label, sfx, o = {}) => HITS.push([t * 2, label, sfx, o]);
+hx(0.02, 'seed sparkle', 'bell', { pitch: 'D6', gain: 0.16, verb: 0.4 });
+hx(0.13, 'throne', 'whoosh', { gain: 0.12, len: 0.4 });
+hx(1.57, 'heir chair', 'tok', { pitch: 'E4', gain: 0.22 });
+hx(1.9, 'guard gulp', 'boing', { pitch: 300, to: 180, gain: 0.12 });
+hx(2.4, 'gate', 'whoosh', { gain: 0.18, len: 0.5 });
+hx(2.87, 'queue crane', 'whoosh', { gain: 0.16, len: 0.6, from: 300, to: 2400 });
+hx(3.5, 'cut to the boy', 'click', { gain: 0.2 });
+hx(3.82, 'pouch', 'pop', { pitch: 520, to: 700, gain: 0.25 });
+hx(4.23, 'spiral eyes', 'boing', { pitch: 260, to: 620, gain: 0.2 });
+hx(4.6, 'ancestors', 'swell', { gain: 0.14, len: 0.5 });
+hx(7.2, 'pinch the seed', 'bell', { pitch: 'B6', gain: 0.16 });
+hx(7.67, 'low angle', 'whoosh', { gain: 0.14, len: 0.35 });
+hx(8.0, 'ONE YEAR sign', 'thud', { gain: 0.3 });
+hx(9.9, 'sea of children', 'whoosh', { gain: 0.2, len: 0.6, from: 400, to: 3000 });
+hx(10.4, 'steam wipe', 'whoosh', { gain: 0.16, len: 0.7, from: 2000, to: 500 });
+hx(11.9, 'run', 'pop', { pitch: 600, to: 900, gain: 0.2 });
+hx(12.6, 'moon gate puff', 'thud', { pitch: 120, to: 60, gain: 0.25 });
+hx(13.05, 'poke', 'tok', { pitch: 'G5', gain: 0.2 });
+hx(13.25, 'poke 2', 'tok', { pitch: 'A5', gain: 0.18 });
+hx(13.5, 'seed in the soil', 'pop', { pitch: 300, to: 180, gain: 0.25 });
+hx(14.0, 'porcelain pot', 'bell+coins', { pitch: 'E6', gain: 0.2 });
+hx(14.1, 'spiral eyes', 'boing', { pitch: 300, to: 700, gain: 0.16 });
+hx(15.57, 'water by day', 'pop', { pitch: 420, to: 260, gain: 0.2 });
+hx(16.07, 'water by night', 'pop', { pitch: 380, to: 240, gain: 0.18 });
+for (let i = 0; i < 9; i++) hx(16.67 + i * 0.087, 'calendar page', 'tick', { gain: 0.14, pan: 0.3 });
+hx(17.5, 'stupor ding', 'bell', { pitch: 'E5', gain: 0.22 });
+for (let i = 0; i < 4; i++) hx(17.8 + 0.55 * i + 0.44, 'sack drop', 'thud', { pitch: 90, to: 50, gain: 0.35 });
+hx(20.0, 'soil burst', 'impact', { gain: 0.35 });
+hx(20.8, 'carry', 'whoosh', { gain: 0.1, len: 0.3 });
+hx(21.4, 'the sunny window', 'bell', { pitch: 'G6', gain: 0.14, verb: 0.5 });
+hx(23.5, 'months pass', 'whoosh', { gain: 0.14, len: 0.6 });
+hx(28.0, 'dawn, wrecked', 'boing', { pitch: 420, to: 200, gain: 0.16 });
+hx(28.5, 'ridge glide', 'whoosh', { gain: 0.16, len: 0.6 });
+hx(29.6, 'sprout', 'pop', { pitch: 400, to: 1200, gain: 0.3 });
+hx(30.4, 'bush', 'boing', { pitch: 200, to: 500, gain: 0.25 });
+hx(31.5, 'giant flower', 'boing+sub', { pitch: 150, to: 600, gain: 0.3, len: 0.6 });
+hx(32.6, 'taller than the roofs', 'whoosh', { gain: 0.14, len: 0.5 });
+hx(33.2, 'cart', 'thud', { pitch: 110, to: 70, gain: 0.25 });
+hx(34.0, 'pops up over the wall', 'boing', { pitch: 250, to: 520, gain: 0.25 });
+hx(35.2, 'whip down', 'whoosh', { gain: 0.24, len: 0.4, from: 3000, to: 300 });
+[35.4, 35.67, 35.93, 36.2, 36.47, 36.73].forEach((t) => hx(t, 'calendar', 'tick', { gain: 0.16 }));
+hx(37.0, 'he walks out', 'pop', { pitch: 500, to: 700, gain: 0.15 });
+hx(37.5, 'fly to the palace', 'whoosh', { gain: 0.24, len: 0.9, from: 300, to: 3000 });
+hx(37.93, 'doors', 'thud', { pitch: 80, to: 45, gain: 0.3 });
+hx(38.35, 'the jungle hall', 'crash+bell', { pitch: 'G6', gain: 0.22, len: 1.4 });
+hx(39.1, 'crowd glide', 'whoosh', { gain: 0.1, len: 0.5 });
+hx(40.9, 'price tag', 'coins', { gain: 0.22 });
+hx(42.9, 'the boy in the corner', 'tok', { pitch: 'E4', gain: 0.14 });
+for (let i = 0; i < 4; i++) hx(44.95 + i * 0.5, 'step', 'thud', { pitch: 70, to: 45, gain: 0.18 });
+hx(46.87, 'pots up', 'pop', { pitch: 600, to: 800, gain: 0.18 });
+hx(47.4, 'robe past the lens', 'whoosh', { gain: 0.26, len: 0.45, from: 200, to: 1200 });
+hx(48.2, 'boots stop', 'thud', { pitch: 90, to: 50, gain: 0.4 });
+[48.53, 48.87, 49.2].forEach((t, i) => hx(t, 'punch-in ' + (i + 1), 'thud+sub', { pitch: 100 - i * 10, to: 50, gain: 0.35 + i * 0.08, len: 0.4 }));
+hx(49.95, 'Этот', 'bell', { pitch: 'B5', gain: 0.2 });
+hx(50.5, 'the heir: lift', 'impact', { gain: 0.45 });
+hx(51.5, 'top-down', 'whoosh', { gain: 0.12, len: 0.4 });
+hx(52.37, 'laughter', 'boing', { pitch: 300, to: 150, gain: 0.2 });
+for (let i = 0; i < 6; i++) hx(53.0 + i * 0.1, 'bubbles', 'blip', { pitch: 600 + 120 * ((i * 3) % 5), gain: 0.08 });
+hx(53.67, 'sepia flashback', 'whoosh', { gain: 0.14, len: 0.5, from: 1200, to: 300 });
+hx(54.5, 'cross-section', 'sub', { gain: 0.25, len: 0.8 });
+hx(56.0, 'glow / x-ray', 'swell+bell', { pitch: 'E6', gain: 0.16, len: 0.6 });
+hx(57.0, 'fakes wilt', 'boing', { pitch: 500, to: 160, gain: 0.2, len: 0.6 });
+hx(58.4, 'by the throne', 'bell', { pitch: 'G5', gain: 0.18, verb: 0.6 });
+hx(59.0, 'he smiles', 'bell', { pitch: 'D6', gain: 0.14, verb: 0.6 });
 SHOTS.sort((a, b) => a[0] - b[0]);
 
 M.film({

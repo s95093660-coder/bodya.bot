@@ -162,14 +162,14 @@
  "sections": {
   "hook": [
    0,
-   11.9
+   9.9
   ],
   "home": [
-   11.9,
-   20.8
+   9.9,
+   17.5
   ],
   "nights": [
-   20.8,
+   17.5,
    28.0
   ],
   "neighbour": [
@@ -182,10 +182,10 @@
   ],
   "verdict": [
    44.9,
-   51.5
+   53.0
   ],
   "truth": [
-   51.5,
+   53.0,
    57.0
   ],
   "end": [
@@ -193,6 +193,6 @@
    60.0
   ]
  },
- "bar_energy": 0,
- "source": "120 BPM designed grid (offset 0) over the film clock; score synthesized in audio/score.py"
+ "bar_energy": [],
+ "source": "120 BPM designed grid (offset 0); score synthesized in reel/audio/score.py"
 }
