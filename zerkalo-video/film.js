@@ -3,6 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { canvasTex } from './tex.js';
 import { SPRITES, toon, box, cyl, outline, planks, wallpaper, quiltTex, ringsTex, textTex, glowSprite, sprite, INKC } from './world.js';
 import { person, head, ol, dot, INK } from './chars.js';
+import { char3d } from './char3d.js';
 const GW = 720, GH = 1280, PI = Math.PI;
 const glc = document.getElementById('g'); glc.width = GW; glc.height = GH;
 const out = document.getElementById('c'); out.width = 1080; out.height = 1920; const X = out.getContext('2d');
@@ -50,8 +51,8 @@ function buildBedroom(day) {
   const bm = toon(day ? 0xF2E6EE : 0xC8B8D8); sc.add(box(1.6, 0.3, 2.1, toon(0x6A3A4A), -1.2, 0.15, -1.4, 0.012)); sc.add(box(1.5, 0.15, 2.0, bm, -1.2, 0.37, -1.4, 0.01));
   sc.add(box(1.7, 1.1, 0.1, toon(0xB86A9A), -1.2, 0.55, MZ + 0.06, 0.014)); const hb = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.1, 24, 1, false, -PI / 2, PI), toon(0xB86A9A)); hb.rotation.x = PI / 2; hb.position.set(-1.2, 1.1, MZ + 0.06); outline(hb, 0.014); sc.add(hb);
   const pil = box(1.0, 0.12, 0.38, toon(0xFFF4F8), -1.2, 0.5, -2.2, 0.01); sc.add(pil);
-  const girl = sprite('GIRL', 1.5); girl.g.position.set(-1.2, 0.6, -0.85); girl.m.rotation.set(-PI / 2, 0, 0); girl.set({ lie: 1 }); girl.sh.visible = false; sc.add(girl.g);
-  const blanket = box(1.62, 0.12, 1.15, toon(0xffffff, plaid('#E890B8', '#FFF0F6')), -1.2, 0.62, -0.95, 0.012); sc.add(blanket);
+  const girl = char3d('GIRL', 1.5); girl.g.position.set(-1.2, 0.62, -1.05); girl.m.rotation.set(-PI / 2, 0, 0); girl.set({ lie: 1 }); girl.sh.visible = false; sc.add(girl.g);
+  const blanket = box(1.62, 0.2, 1.4, toon(0xffffff, plaid('#E890B8', '#FFF0F6')), -1.2, 0.68, -1.05, 0.012); sc.add(blanket);
   // тумбочка и ночник
   sc.add(box(0.5, 0.55, 0.42, toon(0x8A4A6A), -2.4, 0.275, -2.2, 0.01)); const lb = cyl(0.12, 0.16, 0.2, toon(0xFFD0E0, null, { emissive: day ? 0 : 0x6A3A2A }), 14, 0.008); lb.position.set(-2.4, 0.78, -2.2); sc.add(lb); const lst = cyl(0.02, 0.02, 0.2, toon(0x3A2A30), 6, 0); lst.position.set(-2.4, 0.62, -2.2); sc.add(lst);
   const lamp = new THREE.PointLight(0xFF9A6A, day ? 0 : 2.2, 3.5, 1.6); lamp.position.set(-2.3, 0.85, -2.0); sc.add(lamp); const lgl = glowSprite(0xFF9A6A, 0.9); lgl.position.set(-2.4, 0.8, -2.15); lgl.visible = !day; sc.add(lgl);
@@ -94,15 +95,15 @@ function buildBedroom(day) {
   const dk = toon(0xffffff, wallpaper(day ? '#C8B0C8' : '#22183E', day ? '#B86A90' : '#6A3A7A', [3, 2])), mz0 = MZ - 0.1;
   sc.add(box(4.2, 0.1, 4.2, toon(0xffffff, planks(day ? '#9A7A6A' : '#3A2634', [3, 1], 10)), 0.8, -0.05, mz0 - 2.1, 0)); sc.add(box(4.2, 3, 0.1, dk, 0.8, 1.5, mz0 - 4.2, 0)); sc.add(box(0.1, 3, 4.2, dk, -1.3, 1.5, mz0 - 2.1, 0)); sc.add(box(0.1, 3, 4.2, dk, 2.9, 1.5, mz0 - 2.1, 0)); sc.add(box(4.2, 0.1, 4.2, dk, 0.8, 3, mz0 - 2.1, 0));
   sc.add(box(1.4, 0.3, 2.0, toon(0x4A2A3A), 1.35, 0.15, -4.85, 0.012)); sc.add(box(1.3, 0.12, 1.9, toon(day ? 0xC8B8C8 : 0x6A6088), 1.35, 0.36, -4.85, 0.01)); sc.add(box(1.4, 1.0, 0.1, toon(0x7A3A6A), 1.35, 0.5, -5.9, 0.012)); sc.add(box(0.9, 0.12, 0.34, toon(0xB8B0D0), 1.35, 0.46, -5.62, 0.01));
-  const mblanket = box(1.36, 0.14, 1.2, toon(0xffffff, quiltTex()), 1.35, 0.5, -4.4, 0.012); mblanket.material.map.repeat.set(0.6, 0.6); mblanket.material.color.set(0x8A80A8); sc.add(mblanket);
+  const mblanket = box(1.36, 0.2, 1.3, toon(0xffffff, quiltTex()), 1.35, 0.56, -4.35, 0.012); mblanket.material.map.repeat.set(0.6, 0.6); mblanket.material.color.set(0x8A80A8); sc.add(mblanket);
   sc.add(box(1.4, 0.06, 0.4, toon(0x8A7A90), MCX, 0.6, MZ - 0.35, 0.01));
   const mlamp = new THREE.PointLight(0x7A6AFF, day ? 1.5 : 1.2, 5, 1.4); mlamp.position.set(0.8, 2.0, -3.6); sc.add(mlamp);
-  const refl = sprite('REFL', 1.5); refl.sh.visible = false; sc.add(refl.g); const reflLie = sprite('REFL', 1.5); reflLie.g.position.set(1.35, 0.44, -3.95); reflLie.m.rotation.set(-PI / 2, 0, PI); reflLie.set({ lie: 1 }); reflLie.sh.visible = false; sc.add(reflLie.g);
+  const refl = char3d('REFL', 1.5); refl.sh.visible = false; sc.add(refl.g); const reflLie = char3d('REFL', 1.5); reflLie.g.position.set(1.35, 0.52, -4.55); reflLie.m.rotation.set(-PI / 2, 0, 0); reflLie.set({ lie: 1 }); reflLie.sh.visible = false; sc.add(reflLie.g);
   // свет
   if (day) { sc.add(new THREE.HemisphereLight(0xFFF4FA, 0xC89A8A, 1.5)); sunLight(sc, 0xFFF0E0, 2.0, V(-6, 5, 2), V(0, 0, -1), 5); }
   else { sc.add(new THREE.HemisphereLight(0x5A5AD0, 0x2A1A3A, 0.95)); sunLight(sc, 0x8AA0FF, 1.4, V(-6, 4, 1.2), V(0, 0, -1), 5); }
   // друзья, телефон на штативе, комод
-  const fr1 = sprite('FR1', 1.5), fr2 = sprite('FR2', 1.5), girlUp = sprite('GIRL', 1.5); sc.add(fr1.g, fr2.g, girlUp.g); fr1.g.visible = fr2.g.visible = girlUp.g.visible = false;
+  const fr1 = char3d('FR1', 1.5), fr2 = char3d('FR2', 1.5), girlUp = char3d('GIRL', 1.5); sc.add(fr1.g, fr2.g, girlUp.g); fr1.g.visible = fr2.g.visible = girlUp.g.visible = false;
   const dresser = box(1.0, 0.9, 0.5, toon(0xB87A9A), 0.9, 0.45, 1.6, 0.012); sc.add(dresser); const ph = phone3d(); ph.position.set(0.85, 1.12, 1.45); sc.add(ph); const tri = cyl(0.008, 0.008, 0.2, toon(0x2A2A2A), 6, 0); tri.position.set(0.85, 1.0, 1.47); sc.add(tri);
   return { sc, girl, girlUp, blanket, refl, reflLie, bulbs: setBulbs, glass, glint, setWriting, setCloth, cloth, hand, lip, cap, fr1, fr2, ph, lamp, lgl, dresser, tri, mlamp };
 }
@@ -119,7 +120,7 @@ function buildBath() {
   const towT = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#F4A8C4'; x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(255,255,255,0.3)'; for (let j = 0; j < h; j += 6) x.fillRect(0, j, w, 2); x.fillStyle = '#E888A8'; x.fillRect(0, h * 0.8, w, 20); });
   const towel = box(0.6, 0.7, 0.03, toon(0xffffff, towT), -0.9, 0.98, 2.18, 0.008); sc.add(towel);
   const shelf = box(0.5, 0.04, 0.16, toon(0xF8F8FF), 0.9, 1.25, 2.15, 0.006); sc.add(shelf); for (let i = 0; i < 3; i++) { const b = cyl(0.04, 0.04, 0.14, toon([0xF0A8C8, 0x8AD0E0, 0xF8E08A][i]), 10, 0.005); b.position.set(0.75 + i * 0.15, 1.34, 2.15); sc.add(b); }
-  const girl = sprite('GIRL', 1.5); girl.g.position.set(0, 0, 1.12); girl.g.rotation.y = 0; girl.sh.visible = false; sc.add(girl.g);
+  const girl = char3d('GIRL', 1.5); girl.g.position.set(0, 0, 1.12); girl.g.rotation.y = 0; girl.sh.visible = false; sc.add(girl.g);
   sc.add(new THREE.HemisphereLight(0xF8FFFF, 0xA8C8D8, 1.5)); sunLight(sc, 0xFFFFFF, 1.6, V(1, 4, -2), V(0, 0.8, 1.6), 3); const fl = new THREE.PointLight(0xFFFFFF, 2, 4, 1.5); fl.position.set(0, 2.2, 0); sc.add(fl);
   const drops = []; for (let i = 0; i < 14; i++) { const d = glowSprite(0xCFF0FF, 0.05); sc.add(d); drops.push(d); }
   return { sc, girl, water, drops };
@@ -142,38 +143,38 @@ function towel2d(t, d) {
 const SHOT = []; const sh = (a, b, f) => SHOT.push({ a, b, f });
 const tk = T => Math.abs(Math.sin(T * 17));
 const N = SETS.night, D = SETS.day, B = SETS.bath;
-const RESET = (S) => { S.girlUp.g.visible = S.fr1.g.visible = S.fr2.g.visible = false; S.refl.g.visible = false; S.reflLie.g.visible = true; S.girl.g.visible = true; S.blanket.visible = true; S.setWriting(0); S.setCloth(0); S.hand.visible = false; S.bulbs(0); S.ph.draw(0); S.ph.visible = true; S.tri.visible = true; S.ph.position.set(0.85, 1.12, 1.45); S.ph.rotation.set(0, 0, 0); S.blanket.position.z = -0.95; };
+const RESET = (S) => { S.girlUp.g.visible = S.fr1.g.visible = S.fr2.g.visible = false; S.refl.g.visible = false; S.reflLie.g.visible = true; S.girl.g.visible = true; S.blanket.visible = true; S.setWriting(0); S.setCloth(0); S.hand.visible = false; S.bulbs(0); S.ph.draw(0); S.ph.visible = true; S.tri.visible = true; S.ph.position.set(0.85, 1.12, 1.45); S.ph.rotation.set(0, 0, 0); S.blanket.position.z = -1.05; };
 const sleepP = (mk = 1) => ({ mk, face: { eyes: 'closed', mouth: 'smirk' }, armL: [0.3, 0.2], armR: [0.3, 0.2], lie: 1 });
 const REC = (cpos, tgt, fov) => look(cpos, tgt, fov);
 const RECCAM = (k = 0) => look(lerpV(V(1.9, 2.3, 2.3), V(1.0, 1.5, 0.3), k), lerpV(V(-0.2, 0.6, -2.0), V(MCX, 1.2, -3.0), k), lerp(66, 44, k));
 // 01 крупно: спит накрашенная
-sh(0, () => WT('N1', 'но'), (t, d, T) => { RESET(N); N.girl.set(sleepP(1), cam, 0xF0E0FF); look(lerpV(V(-1.2, 1.75, -0.95), V(-1.2, 1.45, -1.2), ease(t / d)), V(-1.2, 0.6, -1.85), 38); return { set: 'night', bloom: 0.45 }; });
+sh(0, () => WT('N1', 'но'), (t, d, T) => { RESET(N); N.girl.set(sleepP(1), cam, 0xF0E0FF); look(lerpV(V(-1.2, 1.65, -1.35), V(-1.2, 1.35, -1.55), ease(t / d)), V(-1.2, 0.72, -2.1), 38); return { set: 'night', bloom: 0.45 }; });
 // 02 запись: в зеркале открытые глаза
 sh(() => WT('N1', 'но'), () => LS('N2'), (t, d, T) => { RESET(N); N.girl.set(sleepP(1), cam, 0xD8D8F0); N.reflLie.g.visible = false; N.refl.g.visible = true; N.refl.g.position.set(MCX, 0, -3.0); N.refl.set({ mk: 1, face: { eyes: 'void', mouth: 'grin' }, armL: [0.2, 0], armR: [0.2, 0] }, cam, 0xA8B0E0);
-  look(lerpV(V(MCX, 1.15, -0.4), V(MCX, 1.15, -1.0), ease(t / d)), V(MCX, 1.0, -3.0), 40); return { set: 'night', bloom: 0.4, rec: '03:14:07', glitch: 0.25 + 0.5 * (Math.sin(T * 30) > 0.8) }; });
+  look(lerpV(V(MCX, 1.12, 0.15), V(MCX, 1.12, -0.4), ease(t / d)), V(MCX, 1.0, -3.0), 40); return { set: 'night', bloom: 0.4, rec: '03:14:07', glitch: 0.25 + 0.5 * (Math.sin(T * 30) > 0.8) }; });
 // 03 спит всю ночь — и просыпается накрашенной
 sh(() => LS('N2'), () => WT('N2', 'и'), (t, d, T) => { RESET(N); N.girl.set(sleepP(1), cam, 0xF0E0FF); look(lerpV(V(0.2, 1.9, 0.9), V(0.0, 1.75, 0.5), ease(t / d)), V(-1.2, 0.5, -1.6), 44); return { set: 'night', bloom: 0.45, streaks: 0.12 }; });
-sh(() => WT('N2', 'и'), () => LS('N3'), (t, d, T) => { RESET(D); D.girl.g.visible = false; D.blanket.position.z = -0.85; const up = io(t, 0.1, 0.7); D.girlUp.g.visible = true; D.girlUp.g.position.set(-1.2, 0.3, -1.65); D.girlUp.set({ mk: 1, face: { eyes: up > 0.6 ? 'half' : 'closed', mouth: 'smirk', brow: -0.2, blush: 1 }, armL: [lerp(0.3, 2.8, up), 0.3], armR: [lerp(0.3, 2.8, up), 0.3] }, cam);
+sh(() => WT('N2', 'и'), () => LS('N3'), (t, d, T) => { RESET(D); D.girl.g.visible = false; D.blanket.position.z = -0.8; const up = io(t, 0.1, 0.7); D.girlUp.g.visible = true; D.girlUp.g.position.set(-1.2, 0.3, -1.65); D.girlUp.set({ mk: 1, face: { eyes: up > 0.6 ? 'half' : 'closed', mouth: 'smirk', brow: -0.2, blush: 1 }, armL: [lerp(0.3, 2.8, up), 0.3], armR: [lerp(0.3, 2.8, up), 0.3] }, cam);
   look(lerpV(V(-0.7, 1.35, 1.2), V(-0.85, 1.3, 0.8), ease(t / d)), V(-1.2, 1.05, -1.6), 40); return { set: 'day', bloom: 0.35 }; });
 // 04 подруги смеются: «готова к фотосессии»
-sh(() => LS('N3'), () => LS('N4'), (t, d, T) => { RESET(D); D.blanket.position.z = -0.95; D.girl.set({ ...sleepP(1), face: { eyes: 'closed', mouth: 'smirk', blush: 1 } }, cam); D.fr1.g.visible = D.fr2.g.visible = true; D.fr1.g.position.set(-0.15, 0, -1.25); D.fr2.g.position.set(0.15, 0, -0.45);
+sh(() => LS('N3'), () => LS('N4'), (t, d, T) => { RESET(D);  D.girl.set({ ...sleepP(1), face: { eyes: 'closed', mouth: 'smirk', blush: 1 } }, cam); D.fr1.g.visible = D.fr2.g.visible = true; D.fr1.g.position.set(-0.15, 0, -1.25); D.fr2.g.position.set(0.15, 0, -0.45);
   const fl = (t % 1.1) < 0.12; D.fr1.set({ face: { eyes: 'half', mouth: 'grin', brow: 0.3, lx: -0.6 }, armR: [1.6, 0.9], armL: [1.4, 1.0], prop: 'phone', flash: fl }, cam); D.fr2.set({ face: { eyes: 'closed', mouth: 'open', brow: 0.6 }, armL: [2.4, 0.4], armR: [0.6, 1.6], bob: Math.abs(Math.sin(T * 12)) * -6 }, cam);
   look(lerpV(V(0.7, 2.4, 0.9), V(0.6, 2.3, 0.6), ease(t / d)), V(-0.9, 0.6, -1.5), 46); return { set: 'day', bloom: 0.35, flash: fl ? 0.55 : 0 }; });
 // 05 никто не знал причину — наезд на тёмное зеркало
 sh(() => LS('N4'), () => LS('N5'), (t, d, T) => { RESET(N); N.girl.set(sleepP(1), cam, 0xD8D0F0); N.reflLie.g.visible = false; look(lerpV(V(MCX + 0.2, 1.35, 1.6), V(MCX + 0.05, 1.35, 0.3), ease(t / d)), V(MCX, 1.3, -2.5), 40); return { set: 'night', bloom: 0.3, dark: 0.25 }; });
 // 06 утро: открытая помада, ящик заперт
-sh(() => LS('N5'), () => LS('N6'), (t, d, T) => { RESET(D); D.girl.g.visible = false; D.blanket.position.z = -0.95; const k = ease(t / d); look(lerpV(V(MCX - 0.45, 0.88, -1.55), V(MCX + 0.4, 0.82, -1.6), k), lerpV(V(MCX - 0.2, 0.64, -2.25), V(MCX + 0.35, 0.5, -2.2), io(t, d * 0.45, d * 0.85)), 34); return { set: 'day', bloom: 0.35 }; });
+sh(() => LS('N5'), () => LS('N6'), (t, d, T) => { RESET(D); D.girl.g.visible = false;  const k = ease(t / d); look(lerpV(V(MCX - 0.45, 0.88, -1.55), V(MCX + 0.4, 0.82, -1.6), k), lerpV(V(MCX - 0.2, 0.64, -2.25), V(MCX + 0.35, 0.5, -2.2), io(t, d * 0.45, d * 0.85)), 34); return { set: 'day', bloom: 0.35 }; });
 // 07 надпись на зеркале
-sh(() => LS('N6'), () => LS('N8'), (t, d, T) => { RESET(D); D.girl.g.visible = false; D.blanket.position.z = -0.95; D.reflLie.g.visible = false; D.setWriting(io(T, LS('N7') - 0.1, LE('N7') + 0.2)); look(lerpV(V(MCX, 1.45, 1.1), V(MCX, 1.45, 0.6), ease(t / d)), V(MCX, 1.42, -2.5), 46); return { set: 'day', bloom: 0.3 }; });
+sh(() => LS('N6'), () => LS('N8'), (t, d, T) => { RESET(D); D.girl.g.visible = false;  D.reflLie.g.visible = false; D.setWriting(io(T, LS('N7') - 0.1, LE('N7') + 0.2)); look(lerpV(V(MCX, 1.45, 1.1), V(MCX, 1.45, 0.6), ease(t / d)), V(MCX, 1.42, -2.5), 46); return { set: 'day', bloom: 0.3 }; });
 // 08 «глупая шутка»
-sh(() => LS('N8'), () => LS('N9'), (t, d, T) => { RESET(D); D.girl.g.visible = false; D.blanket.position.z = -0.95; D.reflLie.g.visible = false; D.setWriting(1); D.girlUp.g.visible = true; D.girlUp.g.position.set(MX1 + 0.15, 0, -1.55); const sh = io(t, 0.4, 0.8);
+sh(() => LS('N8'), () => LS('N9'), (t, d, T) => { RESET(D); D.girl.g.visible = false;  D.reflLie.g.visible = false; D.setWriting(1); D.girlUp.g.visible = true; D.girlUp.g.position.set(MX1 + 0.15, 0, -1.55); const sh = io(t, 0.4, 0.8);
   D.girlUp.set({ mk: 1, face: { eyes: 'half', mouth: 'smirk', brow: -0.4, lx: -0.5 }, armL: [lerp(0.3, 1.9, sh), lerp(0, 1.4, sh)], armR: [lerp(0.3, 1.9, sh), lerp(0, 1.4, sh)], flip: 1 }, cam); D.refl.g.visible = true; D.refl.g.position.set(MX1 - 0.3, 0, -3.3); D.refl.set({ mk: 1, face: { eyes: 'half', mouth: 'line', lx: 0.5 }, armL: [0.2, 0], armR: [0.2, 0] }, cam, 0xC8C8E8);
   look(lerpV(V(0.7, 1.3, 1.0), V(0.75, 1.25, 0.6), ease(t / d)), V(1.15, 1.05, -2.0), 44); return { set: 'day', bloom: 0.3 }; });
 // 09 ночь: телефон на запись
 sh(() => LS('N9'), () => LS('N10'), (t, d, T) => { RESET(N); N.girl.set(sleepP(1), cam, 0xE8E0FF); N.ph.draw(1, t > 1.2, (T * 2 % 1) < 0.6); look(lerpV(V(1.0, 1.3, 2.35), V(0.95, 1.25, 2.05), ease(t / d)), V(0.2, 0.9, -1.0), 44); return { set: 'night', bloom: 0.5 }; });
 // 10 утро: смотрит видео
-sh(() => LS('N10'), () => WT('N10', 'всю'), (t, d, T) => { RESET(D); D.girl.g.visible = false; D.blanket.position.z = -0.95; D.girlUp.g.visible = true; D.girlUp.g.position.set(-1.2, 0.3, -1.0); D.girlUp.set({ mk: 1, face: { eyes: 'dot', mouth: 'line', ly: 0.5, lx: 0.4 }, armL: [1.2, 1.4], armR: [1.2, 1.4], prop: 'phone' }, cam);
-  look(lerpV(V(-0.5, 1.45, 0.6), V(-0.6, 1.42, 0.3), ease(t / d)), V(-1.2, 1.05, -1.0), 40); return { set: 'day', bloom: 0.35 }; });
+sh(() => LS('N10'), () => WT('N10', 'всю'), (t, d, T) => { RESET(D); D.girl.g.visible = false;  D.girlUp.g.visible = true; D.girlUp.g.position.set(-1.2, 0.3, -1.0); D.girlUp.set({ mk: 1, face: { eyes: 'dot', mouth: 'line', ly: 0.5, lx: 0.4 }, armL: [1.2, 1.4], armR: [1.2, 1.4], prop: 'phone' }, cam);
+  look(lerpV(V(-0.4, 1.4, 1.0), V(-0.5, 1.38, 0.7), ease(t / d)), V(-1.2, 1.05, -1.0), 40); return { set: 'day', bloom: 0.35 }; });
 // 11 запись: перемотка всей ночи
 sh(() => WT('N10', 'всю'), () => LS('N11'), (t, d, T) => { RESET(N); N.girl.set(sleepP(1), cam, 0xE0E0F0); RECCAM(0); const m = Math.floor(lerp(23 * 60 + 41, 27 * 60 + 13, ease(t / d))) % 1440; return { set: 'night', bloom: 0.3, rec: `${String(m / 60 | 0).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:${String((T * 47 | 0) % 60).padStart(2, '0')}`, ff: 1 }; });
 // 12 ровно в 03:14
@@ -182,49 +183,49 @@ sh(() => LS('N11'), () => LS('N12'), (t, d, T) => { RESET(N); N.girl.set(sleepP(
 sh(() => LS('N12'), () => LS('N13'), (t, d, T) => { RESET(N); N.girl.set(sleepP(1), cam, 0xE0E0F0); N.bulbs(0.7); const ph1 = d * 0.3, ph2 = d * 0.5; const k = ease(t / d);
   look(lerpV(V(0.95, 1.2, 0.9), V(0.9, 1.25, 0.1), k), lerpV(V(0.75, 1.0, -3.0), V(MCX + 0.05, 1.05, -3.6), k), lerp(55, 42, k));
   if (t < ph1) { N.reflLie.set({ mk: 1, face: { eyes: t > ph1 * 0.4 ? 'void' : 'closed', mouth: 'smirk' }, armL: [0.3, 0.2], armR: [0.3, 0.2], lie: 1 }, cam, 0xA8B0E0); N.refl.g.visible = false; }
-  else { N.reflLie.g.visible = false; N.refl.g.visible = true; const w = io(t, ph2, d - 0.2); N.refl.g.position.set(lerp(1.6, MCX, w), 0, lerp(-4.5, -2.95, w)); const st = Math.sin(t * 9) * (w > 0 && w < 1 ? 1 : 0); N.refl.set({ mk: 0.4, face: { eyes: 'void', mouth: 'line' }, armL: [0.1 + st * 0.2, 0], armR: [0.1 - st * 0.2, 0], bob: -Math.abs(st) * 6 }, cam, 0xA8B0E0); }
+  else { N.reflLie.g.visible = false; N.refl.g.visible = true; const w = io(t, ph2, d - 0.2); N.refl.g.position.set(lerp(1.6, MCX, w), 0, lerp(-4.5, -2.95, w)); const st = Math.sin(t * 9) * (w > 0 && w < 1 ? 1 : 0); N.refl.set({ mk: 0.4, face: { eyes: 'void', mouth: 'line' }, armL: [0.1 + st * 0.2, 0], armR: [0.1 - st * 0.2, 0], bob: -Math.abs(st) * 6, walk: w > 0 && w < 1 ? t * 9 : null }, cam, 0xA8B0E0); }
   return { set: 'night', bloom: 0.45, rec: `03:14:${String(10 + Math.floor(t * 3)).padStart(2, '0')}`, glitch: 0.12 }; });
 // 14 отражение красится
 sh(() => LS('N13'), () => LS('N14'), (t, d, T) => { RESET(N); N.girl.set(sleepP(1), cam, 0xE0E0F0); N.bulbs(0.8); N.reflLie.g.visible = false; N.refl.g.visible = true; N.refl.g.position.set(MCX, 0, -2.95); const br = Math.sin(T * 7);
   N.refl.set({ mk: lerp(0.4, 1, ease(t / d)), face: { eyes: 'void', mouth: 'smirk', lx: 0.2 }, armR: [2.3 + br * 0.15, 1.6 + br * 0.2], armL: [0.3, 0.1], prop: 'brush' }, cam, 0xA8B0E0);
-  look(lerpV(V(MCX + 0.1, 1.15, -0.6), V(MCX + 0.05, 1.12, -1.3), ease(t / d)), V(MCX, 1.0, -3.0), 40); return { set: 'night', bloom: 0.5, rec: `03:15:${String(Math.floor(t * 4) % 60).padStart(2, '0')}`, glitch: 0.08 }; });
+  look(lerpV(V(MCX + 0.1, 1.12, 0.0), V(MCX + 0.05, 1.1, -0.6), ease(t / d)), V(MCX, 1.0, -3.0), 40); return { set: 'night', bloom: 0.5, rec: `03:15:${String(Math.floor(t * 4) % 60).padStart(2, '0')}`, glitch: 0.08 }; });
 // 15 перемотка назад: каждую ночь
 sh(() => LS('N14'), () => LS('N15'), (t, d, T) => { RESET(N); N.girl.set(sleepP(1), cam, 0xE0E0F0); N.bulbs(0.8); N.reflLie.g.visible = false; N.refl.g.visible = true; const n = Math.floor(t * 2.2); N.refl.g.position.set(MCX + (n % 2 ? 0.08 : -0.06), 0, -2.95); const br = Math.sin(T * 9 + n);
-  N.refl.set({ mk: 0.8, face: { eyes: 'void', mouth: n % 2 ? 'grin' : 'smirk' }, armR: [2.3 + br * 0.15, 1.6 + br * 0.2], armL: [0.3, 0.1], prop: 'brush' }, cam, 0xA8B0E0); look(V(MCX + 0.12, 1.15, -0.9 - (n % 3) * 0.12), V(MCX, 1.0, -3.0), 40);
+  N.refl.set({ mk: 0.8, face: { eyes: 'void', mouth: n % 2 ? 'grin' : 'smirk' }, armR: [2.3 + br * 0.15, 1.6 + br * 0.2], armL: [0.3, 0.1], prop: 'brush' }, cam, 0xA8B0E0); look(V(MCX + 0.12, 1.12, -0.35 - (n % 3) * 0.15), V(MCX, 1.0, -3.0), 40);
   return { set: 'night', bloom: 0.45, rec: '03:14:22', rw: 1, date: `${String(12 - n).padStart(2, '0')}.12`, glitch: 0.2 }; });
 // 16 самое страшное впереди
-sh(() => LS('N15'), () => LS('N16'), (t, d, T) => { RESET(D); D.girl.g.visible = false; D.blanket.position.z = -0.95; D.girlUp.g.visible = true; D.girlUp.g.position.set(-1.2, 0.3, -1.0); D.girlUp.set({ mk: 1, face: { eyes: 'wide', mouth: 'o', brow: 0.8, sweat: 1 }, armL: [1.2, 1.4], armR: [1.2, 1.4], prop: 'phone' }, cam, 0xD8D0F0);
-  look(lerpV(V(-1.05, 1.4, -0.05), V(-1.12, 1.35, -0.3), ease(t / d)), V(-1.2, 1.28, -1.0), 38); return { set: 'day', bloom: 0.3, dark: 0.35, red: 0.12 }; });
+sh(() => LS('N15'), () => LS('N16'), (t, d, T) => { RESET(D); D.girl.g.visible = false;  D.girlUp.g.visible = true; D.girlUp.g.position.set(-1.2, 0.3, -1.0); D.girlUp.set({ mk: 1, face: { eyes: 'wide', mouth: 'o', brow: 0.8, sweat: 1 }, armL: [1.2, 1.4], armR: [1.2, 1.4], prop: 'phone' }, cam, 0xD8D0F0);
+  look(lerpV(V(-0.95, 1.35, 0.8), V(-1.02, 1.32, 0.5), ease(t / d)), V(-1.2, 1.28, -1.0), 38); return { set: 'day', bloom: 0.3, dark: 0.35, red: 0.12 }; });
 // 17 отражение смотрит в камеру
 sh(() => LS('N16'), () => LS('R1'), (t, d, T) => { RESET(N); N.girl.set(sleepP(1), cam, 0xE0E0F0); N.bulbs(0.8); N.reflLie.g.visible = false; N.refl.g.visible = true; N.refl.g.position.set(MCX, 0, -2.95); const turn = io(t, 0.4, 1.0);
   N.refl.set({ mk: 1, face: { eyes: 'void', mouth: 'smirk', lx: lerp(0.2, 0, turn) }, armR: [lerp(2.3, 0.3, turn), lerp(1.6, 0.1, turn)], armL: [0.3, 0.1] }, cam, 0xA8B0E0);
-  look(lerpV(V(MCX + 0.05, 1.12, -1.1), V(MCX, 1.05, -2.05), io(t, d * 0.5, d)), V(MCX, 1.0, -3.0), 40); return { set: 'night', bloom: 0.45, rec: '03:21:40', glitch: 0.1 + io(t, d * 0.7, d) * 0.3 }; });
+  look(lerpV(V(MCX + 0.05, 1.1, -0.5), V(MCX, 1.05, -1.5), io(t, d * 0.5, d)), V(MCX, 1.0, -3.0), 40); return { set: 'night', bloom: 0.45, rec: '03:21:40', glitch: 0.1 + io(t, d * 0.7, d) * 0.3 }; });
 // 18 «Она не должна проснуться без меня»
 sh(() => LS('R1'), () => LS('N17'), (t, d, T) => { RESET(N); N.bulbs((i) => (Math.sin(T * 23 + i * 1.7) > -0.2 ? 0.9 : 0)); N.reflLie.g.visible = false; N.refl.g.visible = true; N.refl.g.position.set(MCX, 0, -2.95); const talking = T < LE('R1');
   N.refl.set({ mk: 1, face: { eyes: 'glow', mouth: talking ? 'talk' : 'grin' }, talk: Math.abs(Math.sin(T * 9)), armR: [0.3, 0.1], armL: [0.3, 0.1] }, cam, 0xB8B8E8);
-  look(lerpV(V(MCX, 1.02, -2.2), V(MCX, 1.0, -2.42), ease(t / d)).add(V(Math.sin(T * 41) * 0.004, Math.sin(T * 37) * 0.004, 0)), V(MCX, 1.0, -3.0), 34); return { set: 'night', bloom: 0.55, rec: '03:21:44', glitch: 0.35 + 0.4 * (Math.sin(T * 13) > 0.7), red: 0.15 }; });
+  look(lerpV(V(MCX, 1.02, -1.85), V(MCX, 1.0, -2.15), ease(t / d)).add(V(Math.sin(T * 41) * 0.004, Math.sin(T * 37) * 0.004, 0)), V(MCX, 1.0, -3.0), 34); return { set: 'night', bloom: 0.55, rec: '03:21:44', glitch: 0.35 + 0.4 * (Math.sin(T * 13) > 0.7), red: 0.15 }; });
 // 19 закрывает зеркало покрывалом
-sh(() => LS('N17'), () => LS('N18'), (t, d, T) => { RESET(D); D.girl.g.visible = false; D.blanket.position.z = -0.95; D.reflLie.g.visible = false; D.setWriting(1); D.girlUp.g.visible = true; const run = io(t, 0, 0.8), thr = io(t, 0.7, 1.6);
-  D.girlUp.g.position.set(lerp(2.0, MX1 + 0.25, run), 0, lerp(-0.2, -1.7, run)); D.girlUp.set({ mk: 1, face: { eyes: 'wide', mouth: 'open', brow: 0.9, sweat: 1, lx: -0.6 }, armL: [lerp(0.6, 2.9, thr), 0.2], armR: [lerp(0.6, 2.9, thr), 0.2], flip: 1, bob: run < 1 ? -Math.abs(Math.sin(t * 14)) * 10 : 0 }, cam, 0xE8E0F0);
+sh(() => LS('N17'), () => LS('N18'), (t, d, T) => { RESET(D); D.girl.g.visible = false;  D.reflLie.g.visible = false; D.setWriting(1); D.girlUp.g.visible = true; const run = io(t, 0, 0.8), thr = io(t, 0.7, 1.6);
+  D.girlUp.g.position.set(lerp(2.0, MX1 + 0.25, run), 0, lerp(-0.2, -1.7, run)); D.girlUp.set({ mk: 1, face: { eyes: 'wide', mouth: 'open', brow: 0.9, sweat: 1, lx: -0.6 }, armL: [lerp(0.6, 2.9, thr), 0.2], armR: [lerp(0.6, 2.9, thr), 0.2], flip: 1, bob: run < 1 ? -Math.abs(Math.sin(t * 14)) * 10 : 0, walk: run < 1 ? t * 14 : null }, cam, 0xE8E0F0);
   D.setCloth(io(t, 0.9, 1.7)); look(lerpV(V(MCX + 0.6, 1.4, 1.3), V(MCX + 0.5, 1.35, 0.9), ease(t / d)), V(MCX + 0.4, 1.15, -2.3), 46); return { set: 'day', bloom: 0.3 }; });
 // 20 смывает макияж
 sh(() => LS('N18'), () => LS('N19'), (t, d, T) => { const S = B; const sc = Math.sin(T * 10); S.girl.set({ mk: 1 - io(t, 0.3, d - 0.2), face: { eyes: 'closed', mouth: 'line', brow: 0.2 }, armL: [2.6 + sc * 0.1, 2.2], armR: [2.6 - sc * 0.1, 2.2] }, cam);
   S.water.visible = true; S.drops.forEach((p, i) => { const ph = (T * 1.7 + i * 0.37) % 1; p.position.set(Math.sin(i * 2.3) * 0.12 * ph, 0.82 + Math.sin(ph * PI) * 0.12, 1.65 - Math.cos(i * 1.7) * 0.1); p.visible = true; });
-  look(lerpV(V(0, 1.2, -0.1), V(0, 1.15, 0.2), ease(t / d)), V(0, 0.95, 1.4), 40); return { set: 'bath', bloom: 0.4 }; });
+  look(lerpV(V(0, 1.2, -0.55), V(0, 1.15, -0.3), ease(t / d)), V(0, 0.95, 1.4), 40); return { set: 'bath', bloom: 0.4 }; });
 // 21 лицо чистое
 sh(() => LS('N19'), () => LS('N20'), (t, d, T) => { const S = B; S.drops.forEach(p => p.visible = false); S.water.visible = false; const op = io(t, 0.3, 0.7); S.girl.set({ mk: 0, face: { eyes: op > 0.5 ? 'dot' : 'closed', mouth: op > 0.5 ? 'smirk' : 'line', blush: 1 }, armL: [1.0, 1.4], armR: [1.0, 1.4], prop: 'towel' }, cam);
-  look(lerpV(V(0, 1.12, -0.15), V(0, 1.1, 0.0), ease(t / d)), V(0, 0.95, 1.12), 40); return { set: 'bath', bloom: 0.4 }; });
+  look(lerpV(V(0, 1.12, -0.55), V(0, 1.1, -0.4), ease(t / d)), V(0, 0.95, 1.12), 40); return { set: 'bath', bloom: 0.4 }; });
 // 22 отпечаток ладони на полотенце (2D)
 sh(() => LS('N20'), () => LS('N21'), (t, d) => { towel2d(t, d); return { flat: 1, red: io(t, d * 0.5, d) * 0.15 }; });
 // 23 телефон сам включил запись
-sh(() => LS('N21'), () => LS('N22'), (t, d, T) => { RESET(N); N.girl.g.visible = false; N.blanket.position.z = -0.95; N.setCloth(1); N.tri.visible = false; N.ph.position.set(MCX - 0.25, 0.64, MZ + 0.35); N.ph.rotation.set(-PI / 2, 0, 0.4); const on = t > 0.7; N.ph.draw(on, on, (T * 2 % 1) < 0.6);
+sh(() => LS('N21'), () => LS('N22'), (t, d, T) => { RESET(N); N.girl.g.visible = false;  N.setCloth(1); N.tri.visible = false; N.ph.position.set(MCX - 0.25, 0.64, MZ + 0.35); N.ph.rotation.set(-PI / 2, 0, 0.4); const on = t > 0.7; N.ph.draw(on, on, (T * 2 % 1) < 0.6);
   look(lerpV(V(MCX - 0.05, 0.95, -1.75), V(MCX - 0.15, 0.85, -1.9), ease(t / d)), V(MCX - 0.25, 0.64, MZ + 0.35), 38); return { set: 'night', bloom: 0.55, dark: 0.2 }; });
 // 24 рука из-под покрывала
-sh(() => LS('N22'), () => LS('N23'), (t, d, T) => { RESET(N); N.girl.g.visible = false; N.blanket.position.z = -0.95; const k = io(t, 0.4, d); N.setCloth(1, [[0.15, -0.35 + k * 0.25, 0.08 * k, 0.12]]); N.hand.visible = true; N.hand.position.set(MCX + 0.12, lerp(0.78, 1.12, k), MZ + 0.24); N.hand.rotation.z = lerp(0.3, 0.05, k); N.hand.material.color.set(0xD8D8F0);
+sh(() => LS('N22'), () => LS('N23'), (t, d, T) => { RESET(N); N.girl.g.visible = false;  const k = io(t, 0.4, d); N.setCloth(1, [[0.15, -0.35 + k * 0.25, 0.08 * k, 0.12]]); N.hand.visible = true; N.hand.position.set(MCX + 0.12, lerp(0.78, 1.12, k), MZ + 0.24); N.hand.rotation.z = lerp(0.3, 0.05, k); N.hand.material.color.set(0xD8D8F0);
   look(lerpV(V(MCX + 0.2, 0.95, -0.5), V(MCX + 0.15, 0.9, -0.9), ease(t / d)), V(MCX + 0.1, 0.95, -2.4), 44); return { set: 'night', bloom: 0.4, rec: '03:14:00', glitch: 0.1 }; });
 // 25 стучит изнутри
 const KN = () => [0.35, 0.95, 1.5, 2.0, 2.45, 2.85].map(h => LS('N23') + h);
-sh(() => LS('N23'), () => TL.dur + 1, (t, d, T) => { RESET(N); N.girl.g.visible = false; N.blanket.position.z = -0.95; let hit = 0; for (const k of KN()) { const u = T - k; if (u > 0 && u < 0.35) hit = Math.max(hit, Math.exp(-u * 10)); }
+sh(() => LS('N23'), () => TL.dur + 1, (t, d, T) => { RESET(N); N.girl.g.visible = false;  let hit = 0; for (const k of KN()) { const u = T - k; if (u > 0 && u < 0.35) hit = Math.max(hit, Math.exp(-u * 10)); }
   N.setCloth(1, [[0.0 + Math.sin(T * 3) * 0.1, 0.05, 0.12 * hit + 0.02, 0.14]]); N.hand.visible = true; N.hand.position.set(MCX + 0.12, 1.12, MZ + 0.24); N.hand.rotation.z = 0.05; N.bulbs(hit > 0.3 ? 0.9 : 0);
   look(V(MCX + 0.1 + (Math.random() - 0.5) * 0.02 * hit, 1.15 + (Math.random() - 0.5) * 0.02 * hit, -0.8 + hit * 0.05), V(MCX, 1.2, -2.4), 44); const end = TL.dur - 0.5;
   return { set: 'night', bloom: 0.4 + hit * 0.1, rec: '03:14:00', glitch: 0.15 + hit * 0.5, black: io(T, end - 0.3, end) }; });
