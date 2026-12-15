@@ -1,7 +1,7 @@
 # Сборка voice.wav из дубля ElevenLabs + новый timeline.json с картой времени old->new
 import json, subprocess, numpy as np, wave
 E = '/tmp/claude-0/s/310509396446/scratchpad/el'; V = '/tmp/claude-0/s/310509396446/scratchpad/vr'; TLP = '/home/user/bodya.bot/vremya-video/timeline.json'
-SR = 48000; F = 1.12; GAP = 0.22; MAXP = 0.28
+SR = 48000; F = 1.0; GAP = 0.32; MAXP = 0.28
 def load(f): return np.frombuffer(subprocess.run(['ffmpeg','-v','error','-i',f,'-ac','1','-ar',str(SR),'-f','f32le','-'],capture_output=True).stdout, np.float32).copy()
 def tempo(x, f):
     if abs(f-1) < 1e-3: return x
