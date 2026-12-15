@@ -145,10 +145,11 @@ function outlined(c, str, x, y, size, fill = '#fff') {
   c.lineJoin = 'round'; c.miterLimit = 2; c.lineWidth = size * 0.2; c.strokeStyle = '#111111'; c.strokeText(str, x, y);
   c.fillStyle = fill; c.fillText(str, x, y);
 }
-function captions(c, t) {
+function captions(c, t, cut = -1) {   // cut: words that ended before an ad break already played
   let w = null;
   for (let i = 0; i < WORDS.length; i++) {
     const a = WORDS[i], nx = WORDS[i + 1];
+    if (a.e <= cut) continue;
     if (t >= a.s - 0.03 && (!nx || t < nx.s - 0.03) && t < a.e + 0.45) { w = a; break; }
   }
   if (!w) return;
@@ -770,7 +771,7 @@ M.film({
     const st = picT(T);
     const s = SHOTS.find((x) => st >= x[0] && st < x[1]) || SHOTS[SHOTS.length - 1];
     s[2](ctx, st, st - s[0], s[1] - s[0]);
-    if (!window.NOSUBS && !inBreak(T)) captions(ctx, voT(T));
+    if (!window.NOSUBS && !inBreak(T)) captions(ctx, voT(T), INS.reduce((c, b, i) => (T >= BREAKS[i] + BREAK ? b.a : c), -1));
   },
   post(ctx) {
     const g = ctx.createRadialGradient(W / 2, H * 0.45, H * 0.4, W / 2, H * 0.5, H * 0.8);
