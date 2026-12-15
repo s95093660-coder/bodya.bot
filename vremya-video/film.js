@@ -62,7 +62,7 @@ function buildCourt() {
   const noLaugh = sign('НЕ СМЕЯТЬСЯ', 0.9, 0.24, '#F4EEDC', '#16110d', '900 66px sans-serif', { border: '#16110d' }); noLaugh.position.set(1.45, 2.25, -2.79); sc.add(noLaugh);
   const rules = sign('ПРАВИЛА\nСУДА', 0.5, 0.55, '#F4EEDC', '#16110d', '900 70px sans-serif', { border: '#6A3818', lh: 86 }); rules.position.set(-2.99, 1.75, -1.2); rules.rotation.y = PI / 2; sc.add(rules);
   // скамья подсудимого
-  const dock = new THREE.Group(); const dm = toon(0xffffff, woodT('#7A4424', [1, 1])); dock.add(box(1.0, 0.8, 0.06, dm, 0, 0.4, 0.42, 0.008)); dock.add(box(0.06, 0.8, 0.9, dm, -0.5, 0.4, 0, 0.008)); dock.add(box(0.06, 0.8, 0.9, dm, 0.5, 0.4, 0, 0.008)); dock.add(box(1.06, 0.04, 0.08, toon(0xD8A830), 0, 0.82, 0.42, 0.004)); dock.position.set(1.35, 0, -0.55); dock.rotation.y = -0.5; sc.add(dock);
+  const dock = new THREE.Group(); const dm = toon(0xffffff, woodT('#7A4424', [1, 1])); dock.add(box(1.0, 0.5, 0.06, dm, 0, 0.25, 0.42, 0.008)); dock.add(box(0.06, 0.5, 0.9, dm, -0.5, 0.25, 0, 0.008)); dock.add(box(0.06, 0.5, 0.9, dm, 0.5, 0.25, 0, 0.008)); dock.add(box(1.06, 0.04, 0.08, toon(0xD8A830), 0, 0.52, 0.42, 0.004)); dock.position.set(1.35, 0, -0.55); dock.rotation.y = -0.5; sc.add(dock);
   // скамьи для публики
   for (const z of [0.95, 1.7]) { const b = new THREE.Group(); b.add(box(3.2, 0.06, 0.4, toon(0x6A3818), 0, 0.42, 0, 0.01)); b.add(box(3.2, 0.5, 0.06, toon(0x6A3818), 0, 0.72, -0.2, 0.01)); for (const x of [-1.5, 1.5]) b.add(box(0.06, 0.42, 0.36, toon(0x4A2410), x, 0.21, 0, 0.006)); b.position.set(-0.4, 0, z); sc.add(b); }
   // решётчатая дверь камеры ожидания (справа)
@@ -82,7 +82,7 @@ function buildCourt() {
   sc.add(leva.g, judge.g, guard.g, old.g, sp1.g, sp2.g, sp3.g);
   const hemi = new THREE.HemisphereLight(0xFFE8C0, 0x5A3418, 1.5); sc.add(hemi); sunLight(sc, 0xFFD89A, 2.0, V(2.5, 4.5, 3), V(0, 0.6, -1), 4); const warm = new THREE.PointLight(0xFFB060, 2.4, 5, 1.4); warm.position.set(-1.5, 2.4, -0.5); sc.add(warm);
   const set = { sc, leva, judge, guard, old, sp: [sp1, sp2, sp3], cdoor, clock, mech, fl, gear, paper, cellLight,
-    reset() { for (const c of [leva, judge, guard, old, sp1, sp2, sp3]) { c.g.visible = false; c.g.rotation.set(0, 0, 0); c.g.position.y = 0; c.yaw = undefined; c.noYaw = false; c.set({}); } cdoor.rotation.y = 0; gear.visible = false; fl.visible = false; clock.setTime(12, 59, 12); cellLight.intensity = 0;
+    reset() { for (const c of [leva, judge, guard, old, sp1, sp2, sp3]) { c.g.visible = false; c.g.rotation.set(0, 0, 0); c.g.position.y = 0; c.yaw = undefined; c.noYaw = false; c.set({}); } cdoor.rotation.y = 0; gear.visible = false; fl.visible = false; fl.scale.setScalar(1); clock.setTime(12, 59, 12); cellLight.intensity = 0;
       // массовка на скамьях
       [[sp1, -1.3, 0.95], [sp2, -0.2, 0.95], [sp3, 0.6, 1.7]].forEach(([c, x, z]) => { c.g.visible = true; c.g.position.set(x, 0.02, z); c.g.rotation.y = PI; c.yaw = 0; c.set({ sit: 1, armL: [0.25, 0.35, 0.95], armR: [0.25, 0.35, 0.95] }); }); },
     std(P = {}) { // стандартная расстановка: судья за кафедрой, Лёва на скамье подсудимого, охранник рядом
@@ -203,88 +203,88 @@ const faceTo = (c, x, z) => { const p = c.g.position; c.g.rotation.y = Math.atan
 const wp = o => { o.updateWorldMatrix(true, false); return o.getWorldPosition(V(0, 0, 0)); };
 // --- 0–1: ХУК — часы в зале суда, секундная стрелка дёргается и застывает ---
 sh(0, 0.95, (t, d, T) => { C.reset(); C.std(); const s = T < STOP ? 6 + T / STOP * 6 : 12; C.clock.sh.rotation.z = -Math.floor(s) / 60 * PI * 2 - (T < STOP ? 0 : Math.sin(clamp((T - STOP) / 0.25) * PI * 3) * 0.04 * (1 - clamp((T - STOP) / 0.3))); C.clock.mh.rotation.z = -59 / 60 * PI * 2; C.clock.hh.rotation.z = -(12 + 59 / 60) / 12 * PI * 2;
-  const k = eo(t / d); look(V(0, 2.32, lerp(-1.6, -1.95, k)), V(0, 2.32, -2.78), 40, lerp(0.06, 0, k)); return { set: 'court', hook: 1, punch: T > STOP && T < STOP + 0.15 ? 1 : 1 - clamp(t / 0.25), shake: T > STOP && T < STOP + 0.2 ? 0.6 : 0 }; });
+  const k = eo(t / d); look(V(lerp(0.35, 0.25, k), 1.65, lerp(0.9, 0.5, k)), V(0, 1.85, -2.5), 50, lerp(0.04, 0, k)); return { set: 'court', hook: 1, punch: T > STOP && T < STOP + 0.15 ? 1 : 1 - clamp(t / 0.25), shake: T > STOP && T < STOP + 0.2 ? 0.6 : 0 }; });
 // судья с поднятым молотком — застыл
-sh(0.95, 2.05, (t, d, T) => { C.reset(); C.std(); const [p, g] = front(C.judge, lerp(1.9, 1.6, ease(t / d)), 0.05, 0.35); look(p, g.add(V(0.12, 0.05, 0)), 40); return { set: 'court', hook: 1 }; });
+sh(0.95, 2.05, (t, d, T) => { C.reset(); C.std(); const k = ease(t / d); look(lerpV(V(0.9, 1.45, 0.4), V(0.75, 1.45, 0.15), k), V(0.1, 1.45, -2.2), 50); return { set: 'court', hook: 1 }; });
 // общий план зала: все застыли, муха висит, Лёва оглядывается
 sh(2.05, 3.1, (t, d, T) => { C.reset(); C.std({ leva: { turn: Math.sin(t * 3) * 0.5, face: { eyes: 'bigwide', mouth: 'o', px: Math.sin(t * 3) } } }); const k = ease(t / d); look(lerpV(V(-1.7, 2.5, 2.3), V(-1.5, 2.4, 2.0), k), V(0.8, 0.95, -1.2), 52); return { set: 'court', hook: 1 }; });
 // «Для всех, кроме него» — Лёва поворачивается к камере
-sh(3.1, 4.5, (t, d, T) => { C.reset(); C.std({ leva: { face: { eyes: 'big', mouth: t > 0.7 ? 'flat' : 'o', brows: 'up' }, turn: lerp(-1.0, 0, io(t, 0.1, 0.5)) } }); const [p, g] = front(C.leva, lerp(1.25, 1.05, ease(t / d)), 0.02, 0.15, -0.05); look(p, g, 40); return { set: 'court', punch: 0.5 * (1 - clamp(t / 0.2)) }; });
+sh(3.1, 4.5, (t, d, T) => { C.reset(); C.std({ leva: { face: { eyes: 'big', mouth: t > 0.7 ? 'flat' : 'o', brows: 'up' }, turn: lerp(-1.0, 0, io(t, 0.1, 0.5)) } }); look(lerpV(V(-0.7, 1.6, -1.25), V(-0.5, 1.55, -1.2), ease(t / d)), V(1.35, 0.75, -0.55), 52); return { set: 'court', punch: 0.5 * (1 - clamp(t / 0.2)) }; });
 // N1: «+5 лет» — приговор на кафедре, затем Лёва в скамье
-sh(4.5, 5.6, (t, d, T) => { C.reset(); C.std(); look(lerpV(V(0.45, 1.65, -1.55), V(0.45, 1.6, -1.65), ease(t / d)), V(0.45, 1.2, -1.85), 40); return { set: 'court', bloom: 0.35 }; });
-sh(5.6, 7.3, (t, d, T) => { C.reset(); C.std({ leva: { face: { eyes: 'big', mouth: 'frown', brows: 'sad', py: 1 } } }); const [p, g] = front(C.leva, lerp(1.6, 1.3, ease(t / d)), 0.15, -0.5, -0.1); look(p, g, 42); return { set: 'court' }; });
+sh(4.5, 5.6, (t, d, T) => { C.reset(); C.std(); look(lerpV(V(1.0, 1.8, -0.6), V(0.9, 1.75, -0.8), ease(t / d)), V(0.25, 1.3, -2.0), 50); return { set: 'court', bloom: 0.35 }; });
+sh(5.6, 7.3, (t, d, T) => { C.reset(); C.std({ leva: { face: { eyes: 'big', mouth: 'frown', brows: 'sad', py: 1 } } }); look(lerpV(V(-0.8, 1.75, -1.1), V(-0.6, 1.7, -1.1), ease(t / d)), V(1.35, 0.7, -0.55), 52); return { set: 'court' }; });
 // N2: молоток завис в воздухе
-sh(7.3, 9.45, (t, d, T) => { C.reset(); C.std(); const gp = wp(C.judge.props.gavel); const k = ease(t / d); look(gp.clone().add(lerpV(V(0.55, 0.0, 0.85), V(0.4, -0.02, 0.6), k)), gp, 36); return { set: 'court', bloom: 0.35 }; });
+sh(7.3, 9.45, (t, d, T) => { C.reset(); C.std(); const gp = wp(C.judge.props.gavel); const k = ease(t / d); look(lerpV(V(1.3, 1.55, -0.3), V(1.1, 1.55, -0.5), k), V(0.1, 1.5, -2.2), 48); return { set: 'court', bloom: 0.35 }; });
 // охранник посреди зевка — Лёва машет рукой перед лицом
 sh(9.45, 11.85, (t, d, T) => { C.reset(); C.std(); const G = C.guard; G.g.updateMatrixWorld(true); const lp = G.g.localToWorld(V(0.5, 0, 0.45)); C.leva.g.position.set(lp.x, 0, lp.z); faceTo(C.leva, G.g.position.x, G.g.position.z); C.leva.set({ armR: [0.4, 0.3, 1.5 + Math.sin(T * 9) * 0.3], face: { eyes: 'big', mouth: 'smile' } });
-  const [p] = front(G, lerp(2.1, 1.9, ease(t / d)), 0.05, -0.45); look(p, G.g.localToWorld(V(0.3, 1.0, 0.25)), 54); return { set: 'court' }; });
+  const [p] = front(G, lerp(3.2, 3.0, ease(t / d)), 0.2, -0.45); look(p, G.g.localToWorld(V(0.3, 0.75, 0.25)), 52); return { set: 'court' }; });
 // муха в полёте перед носом Лёвы
-sh(11.85, 13.35, (t, d, T) => { C.reset(); C.std({ leva: { face: { eyes: 'bigwide', mouth: 'o', px: 0.2, py: 0.6 } } }); const [fp] = front(C.leva, 0.42, -0.04, 0); C.fl.visible = true; C.fl.position.copy(fp); C.fl.rotation.y = 0.8;
-  const [p] = front(C.leva, lerp(0.95, 0.85, ease(t / d)), 0.03, 0.45); look(p, fp.clone().lerp(C.leva.headG.getWorldPosition(V(0, 0, 0)), 0.15), 36); return { set: 'court', bloom: 0.4 }; });
+sh(11.85, 13.35, (t, d, T) => { C.reset(); C.std({ leva: { face: { eyes: 'bigwide', mouth: 'o', px: 0.2, py: 0.6 } } }); const [fp] = front(C.leva, 0.42, -0.04, 0); C.fl.visible = true; C.fl.position.copy(fp); C.fl.rotation.y = 0.8; C.fl.scale.setScalar(2.2);
+  look(lerpV(V(-0.2, 1.4, -1.35), V(0.0, 1.35, -1.3), ease(t / d)), fp.clone().lerp(C.leva.headG.getWorldPosition(V(0, 0, 0)), 0.5).add(V(0, -0.25, 0)), 48); return { set: 'court', bloom: 0.4 }; });
 // N3: открылась камера ожидания — выкатилась золотая шестерёнка
 sh(13.35, 15.0, (t, d, T) => { C.reset(); C.std(); C.cdoor.rotation.y = -eo(t / 0.7) * 1.4; C.cellLight.intensity = 3; const dist = Math.max(0, t - 0.4) * 0.9; C.gear.visible = true; C.gear.at(V(2.85 - dist, 0, -1.55), 0, dist);
-  look(V(1.6, 1.4, -1.9), V(3.0, 0.2, -1.55), 55); return { set: 'court', punch: t < 0.1 ? 0.4 : 0 }; });
+  look(V(0.5, 2.3, 0.5), V(2.7, 0.5, -1.5), 56); return { set: 'court', punch: t < 0.1 ? 0.4 : 0 }; });
 sh(15.0, 16.95, (t, d, T) => { C.reset(); C.std(); const dist = 1.3 + t * 0.6; C.gear.visible = true; C.gear.at(V(2.85 - dist, 0, -1.55 + t * 0.15), -0.15, dist); const gp = C.gear.position;
-  look(V(gp.x - 0.45, 0.22, gp.z + 0.35), V(gp.x, 0.1, gp.z), 40); return { set: 'court', bloom: 0.45 }; });
+  look(V(gp.x - 1.1, 0.9, gp.z + 1.5), V(gp.x + 0.1, 0.45, gp.z - 0.3), 54); return { set: 'court', bloom: 0.45 }; });
 // N4: коридор тюрьмы — Лёва идёт за шестерёнкой
 sh(16.95, 18.6, (t, d, T) => { P.reset(); const x = lerp(5.0, 2.6, t / d); P.leva.g.visible = true; P.leva.g.position.set(x + 0.9, 0, -0.2); P.leva.g.rotation.y = -PI / 2; P.leva.yaw = 0; WALK(P.leva, T, 7, { face: { eyes: 'big', mouth: 'smile', py: 1 } }); P.gear.visible = true; P.gear.at(V(x, 0, -0.1), PI, (5 - x));
   look(V(x - 1.6, 1.2, 1.1), V(x + 0.4, 0.6, -0.3), 48); return { set: 'prison', bloom: 0.35 }; });
-sh(18.6, 20.45, (t, d, T) => { P.reset(); look(lerpV(V(3.0, 1.95, 0.3), V(3.0, 2.0, 0.7), eo(t / d)), V(3.0, 2.12, 1.5), 34); return { set: 'prison', punch: 0.4 * (1 - clamp(t / 0.2)) }; });
+sh(18.6, 20.45, (t, d, T) => { P.reset(); P.leva.g.visible = true; P.leva.g.position.set(2.45, 0, 0.75); P.leva.g.rotation.y = 0.2; P.leva.yaw = 0; P.leva.set({ face: { eyes: 'big', mouth: 'o', py: -1 }, nod: -0.25 }); look(lerpV(V(4.6, 1.25, -1.0), V(4.4, 1.25, -0.8), eo(t / d)), V(3.0, 1.45, 1.0), 56); return { set: 'prison', punch: 0.4 * (1 - clamp(t / 0.2)) }; });
 // N5: столовая — суп застыл в воздухе; меню «каша»
 sh(20.45, 23.2, (t, d, T) => { P.reset(); P.leva.g.visible = true; P.leva.g.position.set(7.75, 0, -0.05); faceTo(P.leva, 8.7, -0.55); P.leva.set({ face: { eyes: 'big', mouth: 'D' }, armR: [0.5, 0.4, 1.3] });
-  const k = ease(t / d); look(lerpV(V(9.9, 1.55, 1.4), V(9.7, 1.5, 1.15), k), V(8.3, 1.05, -0.5), 52); return { set: 'prison' }; });
+  const k = ease(t / d); look(lerpV(V(10.4, 1.85, 1.3), V(10.2, 1.8, 1.1), k), V(8.5, 0.9, -0.6), 60); return { set: 'prison' }; });
 // комната охраны
-sh(23.2, 24.6, (t, d, T) => { P.reset(); const k = ease(t / d); look(lerpV(V(-5.5, 1.4, 1.5), V(-5.5, 1.35, 1.2), k), V(-5.45, 0.9, -1.2), 50); return { set: 'prison' }; });
+sh(23.2, 24.6, (t, d, T) => { P.reset(); const k = ease(t / d); look(lerpV(V(-5.4, 1.65, 1.4), V(-5.4, 1.6, 1.25), k), V(-5.5, 0.8, -1.2), 60); return { set: 'prison' }; });
 // «Даже будильник!»
-sh(24.6, 25.95, (t, d, T) => { P.reset(); look(lerpV(V(-5.05, 0.8, -0.45), V(-5.08, 0.79, -0.52), ease(t / d)), V(-5.15, 0.74, -0.75), 34); return { set: 'prison', punch: 0.6 * (1 - clamp(t / 0.18)) }; });
+sh(24.6, 25.95, (t, d, T) => { P.reset(); look(lerpV(V(-4.4, 1.25, 0.6), V(-4.5, 1.2, 0.45), ease(t / d)), V(-5.3, 0.8, -0.9), 50); return { set: 'prison', punch: 0.6 * (1 - clamp(t / 0.18)) }; });
 // N6: камера Лёвы — шестерёнка ныряет в дыру за унитазом
 sh(25.95, 28.35, (t, d, T) => { P.reset(); const k = clamp(t / 1.6); const p0 = V(0.6, 0, -1.8), p1 = V(1.15, 0, -3.45); const pos = lerpV(p0, p1, k); P.gear.visible = t < 1.75; P.gear.at(pos, Math.atan2(-(p1.z - p0.z), p1.x - p0.x), k * 2.0); P.gear.scale.setScalar(k >= 1 ? Math.max(0.01, 1 - (t - 1.6) / 0.15) : 1);
   P.leva.g.visible = true; P.leva.g.position.set(0.55, 0, -1.75); faceTo(P.leva, 1.15, -3.45); P.leva.set({ face: { eyes: t > 1.7 ? 'bigwide' : 'big', mouth: t > 1.7 ? 'o' : 'flat', py: 1 }, nod: 0.15 });
-  look(V(1.85, 1.45, -1.55), V(0.95, 0.4, -3.0), 54); return { set: 'prison' }; });
+  look(V(0.5, 1.75, -0.5), V(1.0, 0.4, -2.8), 62); return { set: 'prison' }; });
 // N7: тоннель — Лёва идёт на нас, шестерёнка катится впереди
 sh(28.35, 30.8, (t, d, T) => { TU.reset(); const z = lerp(0.2, -2.6, t / d); TU.leva.g.visible = true; TU.leva.g.position.set(0, -0.18, z); TU.leva.g.rotation.y = PI; TU.leva.yaw = 0; WALK(TU.leva, T, 8, { lean: 0.25, face: { eyes: 'big', mouth: 'smile', py: 1 } }); TU.gear.visible = true; TU.gear.at(V(0.12, -0.18, z - 0.7), PI / 2, -z * 1.0);
-  look(V(-0.15, 0.75, z - 2.0), V(0.05, 0.6, z), 54); return { set: 'tunnel', bloom: 0.5, warm: 0.15 }; });
+  look(V(-0.15, 0.85, z - 2.7), V(0.05, 0.5, z), 60); return { set: 'tunnel', bloom: 0.5, warm: 0.15 }; });
 // хранилище городского банка — раскрытие
 sh(30.8, 32.15, (t, d, T) => { VA.reset(); VA.leva.g.visible = true; VA.leva.g.position.set(0.3, 0, 1.4); VA.leva.g.rotation.y = PI; VA.leva.yaw = 0; VA.leva.set({ face: { eyes: 'bigwide', mouth: 'o' } }); const k = eo(t / d); look(lerpV(V(0.35, 1.05, 2.4), V(0.3, 1.5, 3.4), k), V(0.2, 1.2, -2.0), lerp(42, 58, k)); return { set: 'vault', bloom: 0.45 }; });
 // N8: застыли охрана, управляющий, сигнализация
-sh(32.15, 34.0, (t, d, T) => { VA.reset(); const k = ease(t / d); look(lerpV(V(-0.1, 1.2, 0.6), V(-0.2, 1.15, 0.3), k), V(-0.8, 1.0, -0.95), 44); return { set: 'vault' }; });
-sh(34.0, 35.45, (t, d, T) => { VA.reset(); const k = ease(t / d); look(lerpV(V(-1.0, 1.75, -1.0), V(-1.2, 1.95, -1.5), k), V(-1.7, 2.3, -2.94), 44); return { set: 'vault' }; });
+sh(32.15, 34.0, (t, d, T) => { VA.reset(); const k = ease(t / d); look(lerpV(V(0.6, 1.5, 1.3), V(0.45, 1.45, 1.1), k), V(-0.9, 0.8, -1.3), 56); return { set: 'vault' }; });
+sh(34.0, 35.45, (t, d, T) => { VA.reset(); const k = ease(t / d); look(lerpV(V(1.0, 1.75, 0.7), V(0.85, 1.75, 0.45), k), V(-1.4, 1.9, -2.8), 55); return { set: 'vault' }; });
 // единственное, что двигается — шестерёнка на полке с золотом
-sh(35.45, 38.4, (t, d, T) => { VA.reset(); VA.gear.rotation.z = T * 1.6; const k = ease(t / d); look(lerpV(V(1.75, 0.8, -1.35), V(1.5, 0.68, -1.75), k), V(1.2, 0.5, -2.36), 40); return { set: 'vault', bloom: 0.5 }; });
+sh(35.45, 38.4, (t, d, T) => { VA.reset(); VA.gear.rotation.z = T * 1.6; const k = ease(t / d); look(lerpV(V(2.1, 1.15, -0.4), V(1.9, 1.05, -0.7), k), V(1.2, 0.6, -2.4), 50); return { set: 'vault', bloom: 0.5 }; });
 // N9: Лёва тянет руку
 const REACH = (t, T) => { VA.gear.rotation.z = T * 1.6; VA.leva.g.visible = true; VA.leva.g.position.set(1.15, 0, -2.0); VA.leva.g.rotation.y = PI + 0.35; VA.leva.yaw = 0; };
 sh(38.4, 40.62, (t, d, T) => { VA.reset(); REACH(t, T); const r = io(t, 0.2, 2.1); VA.leva.set({ face: { eyes: 'big', mouth: 'o', brows: 'up', py: -1 }, armR: [0.1, lerp(0.2, 0.1, r), lerp(0.3, 1.25, r)], nod: 0.25 * r });
-  look(lerpV(V(-0.1, 0.95, -2.3), V(0.05, 0.92, -2.32), ease(t / d)), V(0.95, 0.62, -2.25), 58); return { set: 'vault', bloom: 0.5 }; });
+  look(lerpV(V(-0.7, 1.25, -0.9), V(-0.55, 1.2, -1.05), ease(t / d)), V(1.0, 0.6, -2.3), 56); return { set: 'vault', bloom: 0.5 }; });
 // касание — вспышка, часы пошли
 sh(40.62, 41.2, (t, d, T) => { VA.reset(); REACH(t, T); VA.gear.visible = false; VA.gGlow.visible = false; VA.bellGlow.visible = Math.sin(T * 30) > 0; VA.leva.set({ prop: 'gear', gearSpin: T * 3, face: { eyes: 'bigwide', mouth: 'o', brows: 'up' }, armR: [0.1, 0.4, 1.6], nod: 0.2 });
-  look(V(0.05, 0.92, -2.32), V(0.95, 0.62, -2.25), 58); return { set: 'vault', flash: 1 - clamp(t / 0.35), shake: 0.6 }; });
-sh(41.2, 41.85, (t, d, T) => { VA.reset(); VA.vclock.setTime(12, 59, 12 + (T - 40.62) * 2); VA.bellGlow.visible = Math.sin(T * 30) > 0; VA.gear.visible = false; VA.gGlow.visible = false; look(V(-0.55, 2.55, -2.1), V(-0.6, 2.6, -2.94), 40); return { set: 'vault', red: 0.1 * (Math.sin(T * 30) > 0 ? 1 : 0), punch: 0.4 * (1 - clamp(t / 0.15)) }; });
+  look(V(-0.55, 1.2, -1.05), V(1.0, 0.6, -2.3), 56); return { set: 'vault', flash: 1 - clamp(t / 0.35), shake: 0.6 }; });
+sh(41.2, 41.85, (t, d, T) => { VA.reset(); VA.vclock.setTime(12, 59, 12 + (T - 40.62) * 2); VA.bellGlow.visible = Math.sin(T * 30) > 0; VA.gear.visible = false; VA.gGlow.visible = false; look(V(0.4, 1.7, -0.2), V(-0.5, 2.1, -2.9), 52); return { set: 'vault', red: 0.1 * (Math.sin(T * 30) > 0 ? 1 : 0), punch: 0.4 * (1 - clamp(t / 0.15)) }; });
 // N10: управляющий моргнул
 sh(41.85, 43.55, (t, d, T) => { VA.reset(); VA.gear.visible = false; VA.gGlow.visible = false; VA.bellGlow.visible = Math.sin(T * 30) > 0; const bl = t > 0.45 && t < 0.62 ? 1 : 0; VA.man.set({ walk: 0.9, face: { eyes: bl ? 'closed' : 'big', mouth: 'o', sweat: 1, px: t > 0.7 ? 1 : 0 }, armR: [0.6, 1.4, 1.2], armL: [0.3, 0.2, -0.4] });
-  const [p, g] = front(VA.man, lerp(1.2, 1.0, ease(t / d)), 0.05, 0.3, -0.05); look(p, g, 38); return { set: 'vault', red: 0.12 * (Math.sin(T * 30) > 0 ? 1 : 0) }; });
+  const [p, g] = front(VA.man, lerp(2.3, 2.0, ease(t / d)), 0.1, 0.3, -0.3); look(p, g, 48); return { set: 'vault', red: 0.12 * (Math.sin(T * 30) > 0 ? 1 : 0) }; });
 // Лёва несётся назад по тоннелю
 sh(43.55, 45.0, (t, d, T) => { TU.reset(); const z = lerp(-5.5, -1.0, t / d); TU.leva.g.visible = true; TU.leva.g.position.set(0, -0.18, z); TU.leva.g.rotation.y = 0; TU.leva.yaw = 0; WALK(TU.leva, T, 14, { lean: 0.4, prop: 'gear', armR: [0.3, 0.6, 1.2], face: { eyes: 'bigwide', mouth: 'D' } });
-  look(V(0.2, 0.55, z + 1.9), V(0, 0.55, z), 56); return { set: 'tunnel', whip: 1 - clamp(t / 0.2), bloom: 0.5 }; });
+  look(V(0.2, 0.75, z + 2.7), V(0, 0.45, z), 60); return { set: 'tunnel', whip: 1 - clamp(t / 0.2), bloom: 0.5 }; });
 // влетает в зал суда раньше, чем падает молоток
 sh(45.0, 46.4, (t, d, T) => { C.reset(); C.std(); const k = eo(t / 0.7); C.cdoor.rotation.y = -1.4; C.leva.g.position.set(lerp(3.4, 1.35, k), 0, lerp(-1.55, -0.55, k)); C.leva.g.rotation.y = t < 0.7 ? -PI / 2 - 0.4 : PI - 0.15; C.leva.yaw = 0; C.leva.set(t < 0.7 ? { walk: T * 14, lean: 0.35, face: { eyes: 'bigwide', mouth: 'D' } } : { face: { eyes: 'big', mouth: 'smile' }, lean: -0.1 });
   look(V(-0.6, 2.3, 1.6), V(1.9, 0.8, -1.0), 50); return { set: 'court', whip: 1 - clamp(t / 0.2) }; });
-sh(46.4, 47.05, (t, d, T) => { C.reset(); const hit = eo(clamp((t - 0.04) / 0.12)); C.std({ judge: { armR: [0.25, lerp(0.9, 0.3, hit), lerp(2.8, 1.25, hit)], face: { eyes: 'squint', mouth: 'flat', brows: 'angry' } } }); const [p, g] = front(C.judge, 2.1, -0.05, 0.55); look(p, g.add(V(0, -0.3, 0)), 44); return { set: 'court', shake: t > 0.16 && t < 0.4 ? 1 : 0, punch: t > 0.16 && t < 0.3 ? 1 : 0 }; });
+sh(46.4, 47.05, (t, d, T) => { C.reset(); const hit = eo(clamp((t - 0.04) / 0.12)); C.std({ judge: { armR: [0.25, lerp(0.9, 0.3, hit), lerp(2.8, 1.25, hit)], face: { eyes: 'squint', mouth: 'flat', brows: 'angry' } } }); look(V(1.1, 1.55, -0.2), V(0.05, 1.35, -2.2), 50); return { set: 'court', shake: t > 0.16 && t < 0.4 ? 1 : 0, punch: t > 0.16 && t < 0.3 ? 1 : 0 }; });
 // N11: судья молча показывает часы — стрелки идут назад
 sh(47.05, 49.95, (t, d, T) => { C.reset(); C.std({ judge: { prop: 'watch', watchAng: -T * 2.2, armR: [0.2, 0.5, lerp(0.3, 1.45, io(t, 0.3, 0.9))], face: { eyes: 'big', mouth: 'flat', brows: 'calm', px: 0 } } });
-  const [p, g] = front(C.judge, lerp(1.9, 1.6, ease(t / d)), -0.05, 0.3, -0.25); look(p, g.add(V(0.1, 0, 0)), 44); return { set: 'court' }; });
+  const [p, g] = front(C.judge, lerp(2.7, 2.4, ease(t / d)), 0.0, 0.3, -0.35); look(p, g.add(V(0.1, 0, 0)), 50); return { set: 'court' }; });
 sh(49.95, 51.4, (t, d, T) => { C.reset(); C.std({ judge: { prop: 'watch', watchAng: -T * 2.2, armR: [0.2, 0.5, 1.45] } }); C.judge.m.rotation.y = 0; C.judge.g.updateMatrixWorld(true); const W = C.judge.props.watch; const p0 = wp(W); const n = V(0, 0, 1).applyQuaternion(W.getWorldQuaternion(new THREE.Quaternion()));
-  look(p0.clone().add(n.multiplyScalar(lerp(0.34, 0.26, ease(t / d)))), p0, 36); return { set: 'court', bloom: 0.4 }; });
+  look(p0.clone().add(n.multiplyScalar(lerp(0.8, 0.65, ease(t / d)))).add(V(0, 0.15, 0)), p0.clone().add(V(0, 0.15, 0)), 44); return { set: 'court', bloom: 0.4 }; });
 // N12: Лёва смотрит на шестерёнку — это деталь от часов; пустое гнездо в механизме
 sh(51.4, 53.5, (t, d, T) => { C.reset(); C.std({ leva: { prop: 'gear', armR: [0.2, 1.5, 1.9], gearSpin: 0.3, face: { eyes: 'big', mouth: 'flat', brows: 'focus', py: 1 }, nod: 0.1 } });
-  const k = ease(t / d); look(lerpV(V(0.3, 1.4, -1.6), V(0.42, 1.35, -1.45), k), V(1.3, 0.92, -0.6), 48); return { set: 'court' }; });
+  const k = ease(t / d); look(lerpV(V(-0.6, 1.55, -1.3), V(-0.4, 1.5, -1.25), k), V(1.35, 0.8, -0.55), 52); return { set: 'court' }; });
 sh(53.5, 56.3, (t, d, T) => { C.reset(); C.std(); C.mech.gears.forEach((g, i) => g.rotation.z = T * (i % 2 ? -0.8 : 0.6)); C.mech.slot.material.color.setHex(Math.sin(T * 8) > 0 ? 0xFFC040 : 0x8A6A28);
-  const k = ease(t / d); look(lerpV(V(0.35, 2.5, -2.95), V(0.1, 2.3, -3.1), k), V(0.02, 2.28, -4.3), 50); return { set: 'court', bloom: 0.35 }; });
+  const k = ease(t / d); look(lerpV(V(0.3, 2.45, -2.95), V(0.1, 2.35, -3.0), k), V(0.02, 2.3, -4.3), 62); return { set: 'court', bloom: 0.35 }; });
 // O1: время снова стоит. Лёва оборачивается — за ним он сам, только старый
 sh(56.3, 57.25, (t, d, T) => { C.reset(); C.std({ leva: { prop: 'gear', armR: [0.25, 0.9, 1.45], gearSpin: 0.3, face: { eyes: 'bigwide', mouth: 'o', brows: 'up', px: lerp(0, 1, io(t, 0.1, 0.4)) }, turn: lerp(0, 0.6, io(t, 0.15, 0.6)) } });
-  const [p, g] = front(C.leva, 1.55, 0.02, -0.3, -0.12); look(p, g, 42); return { set: 'court', punch: 0.3 * (1 - clamp(t / 0.2)) }; });
-sh(57.25, 59.35, (t, d, T) => { C.reset(); C.std(); C.old.g.visible = true; C.old.g.position.set(2.05, 0, 0.45); faceTo(C.old, 1.35, -0.55); C.old.set({ prop: 'gear', gearSpin: 0.3, armR: [0.25, 0.9, 1.4], talk: talkAmt(T, 56.72, 59.24), face: { eyes: 'big', lid: 0.3, mouth: 'flat', brows: 'calm' } });
-  faceTo(C.leva, 2.05, 0.45); C.leva.set({ prop: 'gear', armR: [0.25, 0.9, 1.45], face: { eyes: 'bigwide', mouth: 'o', brows: 'up' } });
-  const k = ease(t / d); const g = C.old.headG.getWorldPosition(V(0, 0, 0)); look(lerpV(V(1.65, 1.35, -1.05), V(1.7, 1.3, -0.85), k), g.add(V(0, -0.15, 0)), lerp(46, 40, k)); return { set: 'court', dark: 0.12 }; });
+  faceTo(C.leva, 0.3, -1.55); C.leva.set({ prop: 'gear', armR: [0.25, 0.9, 1.45], gearSpin: 0.3, face: { eyes: 'bigwide', mouth: 'o', brows: 'up', px: lerp(0, 1, io(t, 0.1, 0.4)) }, turn: lerp(0, 1.1, io(t, 0.15, 0.6)) }); look(V(0.75, 1.45, -1.9), V(1.8, 0.85, -0.35), 56); return { set: 'court', punch: 0.3 * (1 - clamp(t / 0.2)) }; });
+sh(57.25, 59.35, (t, d, T) => { C.reset(); C.std(); C.guard.g.visible = false; C.old.g.visible = true; C.old.g.position.set(2.3, 0, -0.1); faceTo(C.old, 0.3, -1.55); C.old.set({ prop: 'gear', gearSpin: 0.3, armR: [0.25, 0.9, 1.4], talk: talkAmt(T, 56.72, 59.24), face: { eyes: 'big', lid: 0.3, mouth: 'flat', brows: 'calm' } });
+  faceTo(C.leva, 2.3, -0.1); C.leva.set({ prop: 'gear', armR: [0.25, 0.9, 1.45], face: { eyes: 'bigwide', mouth: 'o', brows: 'up' } });
+  const k = ease(t / d); look(lerpV(V(0.75, 1.45, -1.9), V(0.85, 1.4, -1.75), k), V(1.85, 0.85, -0.3), lerp(56, 50, k)); return { set: 'court', dark: 0.12 }; });
 sh(59.35, 60.0, () => { look(V(0, 0, 1), V(0, 0, 0)); return { set: 'black', nopost: 1 }; });
 // ================= субтитры, хук-плашки и пост =================
 const WORDS = []; TL.lines.forEach(l => l.words.forEach(w => WORDS.push({ w: w[0], t: w[1] }))); WORDS.forEach((w, i) => { const n = WORDS[i + 1]; w.e = Math.min(n ? n.t : w.t + 0.8, w.t + 0.9); });
