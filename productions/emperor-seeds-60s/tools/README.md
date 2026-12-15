@@ -9,4 +9,4 @@
 ## TikTok cover
 
 `tools/cover/grab.mjs OUTDIR t…` renders clean frames (captions off via `window.NOSUBS`) at film times;
-`tools/cover/compose.mjs top.png bottom.png out.png` lays out the cover. Details and the caption text: `reel/docs/tiktok.md`.
+`tools/cover/compose.mjs top.png bottom.png out.png` lays out the TikTok cover; `compose_yt.mjs frame.png out.png` the YouTube Shorts one. Details and the caption text: `reel/docs/social.md`.
