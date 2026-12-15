@@ -3,12 +3,12 @@ const { chromium } = require('playwright'); const http = require('http'), fs = r
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.woff2': 'font/woff2', '.json': 'application/json' };
 const srv = http.createServer((q, s) => { const f = path.join(__dirname, decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { if (e) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'Content-Type': mime[path.extname(f)] || 'application/octet-stream' }); s.end(d); }); }).listen(0);
 const COVERS = [
-  { out: 'oblozhka_tiktok.png', t: 3.21, plates: [
+  { out: 'oblozhka_tiktok.png', t: 3.9, plates: [
     ['ВРЕМЯ ОСТАНОВИЛОСЬ…', 330, 96, '#ffffff', '#C8232A', -0.03],
     ['ДЛЯ ВСЕХ, КРОМЕ НЕГО', 470, 84, '#FFE14A', '#17120e', 0.02],
     ['А ЗА СПИНОЙ СТОЯЛ…', 1440, 84, '#ffffff', '#17120e', -0.02],
     ['ОН САМ 😨', 1570, 110, '#3FE6FF', '#17120e', 0.02]] },
-  { out: 'oblozhka_shorts.png', t: 58.24, plates: [
+  { out: 'oblozhka_shorts.png', t: 57.37, plates: [
     ['«ТЫ ТОЖЕ ЗАМЕТИЛ,', 220, 84, '#ffffff', '#C8232A', -0.03],
     ['ЧТО ВРЕМЯ ВСТАЛО?»', 350, 90, '#FFE14A', '#17120e', 0.02],
     ['В ЭТОЙ ТЮРЬМЕ', 1500, 80, '#ffffff', '#17120e', -0.02],
