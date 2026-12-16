@@ -1,18 +1,13 @@
-// Обложки «Сало для барабана» 1080×1920 (текст в безопасной зоне TikTok 240–1680): node cover.js
+// Обложки «Бриллианты на дне бассейна» 1080×1920 (текст в безопасной зоне TikTok 240–1680): node cover.js
 const { chromium } = require('playwright'); const http = require('http'), fs = require('fs'), path = require('path');
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.woff2': 'font/woff2', '.json': 'application/json' };
 const srv = http.createServer((q, s) => { const f = path.join(__dirname, decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { if (e) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'Content-Type': mime[path.extname(f)] || 'application/octet-stream' }); s.end(d); }); }).listen(0);
 const COVERS = [
-  { out: 'oblozhka_tiktok.png', t: 36.75, plates: [
-    ['ВСЕ 6 ПУЛЬ', 300, 104, '#ffffff', '#C8232A', -0.03],
-    ['ВЫСТРЕЛИЛИ РАЗОМ 💥', 440, 84, '#FFE14A', '#17120e', 0.02],
-    ['А ШЕРИФ ДАЖЕ', 1440, 84, '#ffffff', '#17120e', -0.02],
-    ['НЕ ДОСТАЛ ОРУЖИЕ 😳', 1575, 92, '#3FE6FF', '#17120e', 0.02]] },
-  { out: 'oblozhka_shorts.png', t: 34.3, plates: [
-    ['ВСЕ 6 ГНЁЗД', 260, 96, '#ffffff', '#C8232A', -0.03],
-    ['РВАНУЛИ РАЗОМ 💥', 395, 88, '#FFE14A', '#17120e', 0.02],
-    ['ПАЦАН НЕ ЗНАЛ', 1480, 80, '#ffffff', '#17120e', -0.02],
-    ['ОДНОГО ПРАВИЛА', 1610, 96, '#3FE6FF', '#17120e', 0.02]] },
+  { out: 'oblozhka_tiktok.png', t: 37.2, plates: [
+    ['ВОРЫ ПЛАВАЛИ', 300, 100, '#ffffff', '#C8232A', -0.03],
+    ['ПО МИЛЛИОНАМ 💎', 440, 92, '#FFE14A', '#17120e', 0.02],
+    ['И НИЧЕГО', 1440, 84, '#ffffff', '#17120e', -0.02],
+    ['НЕ ЗАМЕТИЛИ 😳', 1575, 100, '#3FE6FF', '#17120e', 0.02]] },
 ];
 (async () => {
   const port = srv.address().port;
