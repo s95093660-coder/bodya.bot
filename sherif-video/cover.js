@@ -3,11 +3,11 @@ const { chromium } = require('playwright'); const http = require('http'), fs = r
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.woff2': 'font/woff2', '.json': 'application/json' };
 const srv = http.createServer((q, s) => { const f = path.join(__dirname, decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { if (e) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'Content-Type': mime[path.extname(f)] || 'application/octet-stream' }); s.end(d); }); }).listen(0);
 const COVERS = [
-  { out: 'oblozhka_tiktok.png', t: 2.4, plates: [
-    ['ШЕРИФ ДАЛ ЕМУ САЛО…', 330, 92, '#ffffff', '#C8232A', -0.03],
-    ['ВМЕСТО ДУЭЛИ 🤠', 470, 88, '#FFE14A', '#17120e', 0.02],
-    ['А ПАЦАН', 1440, 84, '#ffffff', '#17120e', -0.02],
-    ['ПОСМЕЯЛСЯ 😳', 1570, 110, '#3FE6FF', '#17120e', 0.02]] },
+  { out: 'oblozhka_tiktok.png', t: 36.75, plates: [
+    ['ВСЕ 6 ПУЛЬ', 300, 104, '#ffffff', '#C8232A', -0.03],
+    ['ВЫСТРЕЛИЛИ РАЗОМ 💥', 440, 84, '#FFE14A', '#17120e', 0.02],
+    ['А ШЕРИФ ДАЖЕ', 1440, 84, '#ffffff', '#17120e', -0.02],
+    ['НЕ ДОСТАЛ ОРУЖИЕ 😳', 1575, 92, '#3FE6FF', '#17120e', 0.02]] },
   { out: 'oblozhka_shorts.png', t: 34.3, plates: [
     ['ВСЕ 6 ГНЁЗД', 260, 96, '#ffffff', '#C8232A', -0.03],
     ['РВАНУЛИ РАЗОМ 💥', 395, 88, '#FFE14A', '#17120e', 0.02],
