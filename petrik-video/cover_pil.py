@@ -1,7 +1,11 @@
-# Обложка TikTok «Гора петриков» из кадра готового видео (46,8 с): python3 cover_pil.py
+# Обложки «Гора петриков» из кадров готового видео: python3 cover_pil.py tiktok|shorts
 from PIL import Image, ImageDraw, ImageFont
 import math
-B = '/tmp/claude-0/s/310509396446/scratchpad/cv/base.png'
+import sys, subprocess
+K = sys.argv[1] if len(sys.argv) > 1 else 'tiktok'
+T = {'tiktok': '46.8', 'shorts': '7.6'}[K]
+B = '/tmp/claude-0/s/310509396446/scratchpad/cv/base_%s.png' % K
+subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', T, '-i', 'petrik_banner.mp4', '-frames:v', '1', B], check=True)
 F = '/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf'
 im = Image.open(B).convert('RGBA')
 # затемнение сверху и снизу под текст
@@ -21,8 +25,14 @@ def plate(txt, y, size, fill, bg, rot):
     q.text((20 + w / 2, 20 + h / 2), txt, font=f, anchor='mm', fill=fill, stroke_width=int(size * 0.11), stroke_fill='#17120e')
     L = L.rotate(math.degrees(rot), resample=Image.BICUBIC, expand=True)
     im.alpha_composite(L, (540 - L.width // 2, y - L.height // 2))
-plate('НАШЁЛ ЗОЛОТОГО', 290, 96, '#ffffff', '#C8232A', 0.03)
-plate('ПЕТРИКА!', 430, 130, '#FFE14A', None, -0.02)
-plate('НО ВСЛУХ', 1325, 104, '#ffffff', '#17120e', 0.02)
-plate('ГОВОРИТЬ НЕЛЬЗЯ', 1470, 96, '#3FE6FF', None, -0.02)
-im.convert('RGB').save('oblozhka_tiktok.png')
+if K == 'tiktok':
+    plate('НАШЁЛ ЗОЛОТОГО', 290, 96, '#ffffff', '#C8232A', 0.03)
+    plate('ПЕТРИКА!', 430, 130, '#FFE14A', None, -0.02)
+    plate('НО ВСЛУХ', 1325, 104, '#ffffff', '#17120e', 0.02)
+    plate('ГОВОРИТЬ НЕЛЬЗЯ', 1470, 96, '#3FE6FF', None, -0.02)
+else:
+    plate('ГОРА ИЗ 6000', 290, 104, '#ffffff', '#C8232A', -0.03)
+    plate('ПЕТРИКОВ', 430, 130, '#FFE14A', None, 0.02)
+    plate('А ЗОЛОТОЙ', 1325, 104, '#ffffff', '#17120e', -0.02)
+    plate('ТОЛЬКО ОДИН', 1470, 104, '#FFE14A', None, 0.02)
+im.convert('RGB').save('oblozhka_%s.png' % K)
