@@ -1,25 +1,20 @@
-// Обложки «Бриллианты на дне бассейна» 1080×1920 (текст в безопасной зоне TikTok 240–1680): node cover.js
+// Обложка «Гора петриков» 1080×1920 (текст в безопасной зоне TikTok 240–1680): node cover.js
 const { chromium } = require('playwright'); const http = require('http'), fs = require('fs'), path = require('path');
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.woff2': 'font/woff2', '.json': 'application/json' };
 const srv = http.createServer((q, s) => { const f = path.join(__dirname, decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { if (e) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'Content-Type': mime[path.extname(f)] || 'application/octet-stream' }); s.end(d); }); }).listen(0);
 const COVERS = [
-  { out: 'oblozhka_tiktok.png', t: 37.2, plates: [
-    ['ВОРЫ ПЛАВАЛИ', 300, 100, '#ffffff', '#C8232A', -0.03],
-    ['ПО МИЛЛИОНАМ 💎', 440, 92, '#FFE14A', '#17120e', 0.02],
-    ['И НИЧЕГО', 1440, 84, '#ffffff', '#17120e', -0.02],
-    ['НЕ ЗАМЕТИЛИ 😳', 1575, 100, '#3FE6FF', '#17120e', 0.02]] },
-  { out: 'oblozhka_shorts.png', t: 43.0, plates: [
-    ['КУПИЛ 3 СЕЙФА…', 300, 96, '#ffffff', '#C8232A', -0.03],
-    ['А ОСТАЛСЯ В ХАЛАТЕ 😳', 440, 80, '#FFE14A', '#17120e', 0.02],
-    ['А БАБУШКА ХРАНИЛА', 1440, 80, '#ffffff', '#17120e', -0.02],
-    ['ВСЁ В БАССЕЙНЕ 💎', 1575, 96, '#3FE6FF', '#17120e', 0.02]] },
+  { out: 'oblozhka_tiktok.png', t: 40.1, plates: [
+    ['НАШЁЛ ЗОЛОТОГО', 300, 100, '#ffffff', '#C8232A', -0.03],
+    ['ПЕТРИКА 🐰', 440, 110, '#FFE14A', '#17120e', 0.02],
+    ['НО ВСЛУХ', 1440, 96, '#ffffff', '#17120e', -0.02],
+    ['ГОВОРИТЬ НЕЛЬЗЯ 🤫', 1575, 96, '#3FE6FF', '#17120e', 0.02]] },
 ];
 (async () => {
   const port = srv.address().port;
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 720, height: 1280 } }); const errs = [];
-  p.on('pageerror', e => errs.push(e.message));
-  await p.goto(`http://localhost:${port}/index.html`); await p.waitForFunction('window.ready', null, { timeout: 120000 });
+  p.on('pageerror', e => errs.push(e.message)); p.on('console', m => console.log('LOG', m.text()));
+  await p.goto(`http://localhost:${port}/index.html`); await p.waitForFunction('window.ready', null, { timeout: 600000 });
   for (const c of COVERS) {
     const url = await p.evaluate(async c => {
       window.NOSUB = 1; const src = frame(c.t, 0.97);
