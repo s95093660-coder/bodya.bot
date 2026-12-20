@@ -458,4 +458,5 @@ window.frame = function (T, q = 0.92) {
   return C.toDataURL('image/jpeg', q);
 };
 try { await import('./anim.js'); } catch (e) { console.error('anim', e.message); }
+window.LIB = { gosha, filya, coffinBack, pillow, coffinLid, wall, drapes, garland, candle, floor, rose, leaf, tamara, X, C, P };
 window.ready = true;
