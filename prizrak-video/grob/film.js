@@ -242,7 +242,7 @@ function gosha(s, T) {
   }
   if (s.arms === 'point') {
     arm(-(sh + 8), 280, -(sh - 10), 470, -25, 450, 44, P.skin); fist(-25, 452, 28, P.skin);
-    bouquet(-40, 380, 1);
+    if (!s.noFlowers) bouquet(-40, 380, 1);
     const k = s.armK ?? 1;
     arm(sh + 8, 280, sh + 70, lerp(470, 330, k), sh + 150, lerp(450, 230, k), 44, P.skin); fist(sh + 150, lerp(450, 230, k), 28, P.skin);
   }

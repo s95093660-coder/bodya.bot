@@ -9,8 +9,8 @@
   window.avatar = function () {
     C.width = 1080; C.height = 1080;
     X.save(); X.translate(540, 540); X.scale(2.25, 2.25); X.translate(-330, -805);
-    L.wall(); L.garland(470); L.coffinBack(); L.pillow(3);
-    L.gosha(G, 3.3);
+    L.wall(); L.drapes(); L.garland(470);
+    L.gosha({ ...G, wink: 0.7, arms: 'point', armK: 1, noFlowers: 1 }, 3.3);
     L.filya({ x: 575, y: 700, sc: 0.85, pose: 'idle', lookX: -1, lookY: 0.4, mouth: 0.3, smile: 1, headTilt: -0.25 }, 3.3);
     X.restore();
     vign(1080, 1080, 0.45);
@@ -24,14 +24,14 @@
     X.fillStyle = 'rgba(30,8,10,0.35)'; X.fillRect(0, 0, Wd, Hd);
     // Гоша в гробу слева
     X.save(); X.translate(400, 760); X.scale(0.95, 0.95); X.translate(-300, -800);
-    L.coffinBack(); L.pillow(3); L.gosha(G, 3.3); L.coffinLid();
+    L.floor(); L.gosha({ ...G, wink: 0, lid: 0.25, arms: 'point', armK: 1, mouth: 0.5, noFlowers: 1 }, 3.3);
     X.restore();
-    L.candle(820, 1250, 180, 3.3, 1.1); L.candle(1760, 1250, 150, 3.3, 1.1);
+
     // Филя справа
     L.filya({ x: 2170, y: 600, sc: 0.95, pose: 'wave', lookX: -1, lookY: 0.3, mouth: 0.5, smile: 1 }, 3.3);
     // заголовок
-    text('ГОША С ТОГО СВЕТА', 1280, 720, 120, '#ffffff', 18);
-    text('мультики про жизнь после смерти', 1280, 820, 58, '#f2d48a', 12);
+    text('ГОША И ФИЛЯ', 1280, 720, 150, '#ffffff', 18);
+    text('мультики про всё подряд', 1280, 820, 58, '#f2d48a', 12);
     vign(Wd, Hd, 0.4);
     return C.toDataURL('image/png');
   };
