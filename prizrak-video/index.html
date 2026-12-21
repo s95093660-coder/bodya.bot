@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+@font-face{font-family:Subs;src:url(fonts/Inter-ExtraBold.otf);font-weight:800}
+html,body{margin:0;background:#000}canvas{display:block}</style></head>
+<body><canvas id="c" width="1080" height="1920"></canvas>
+<script type="module">
+window.TIMELINE = await (await fetch('timeline.json')).json();
+window.ENV = await (await fetch('env.json')).json();
+await document.fonts.load('800 50px Subs', 'АБВ abc');
+await import('./film.js');
+</script></body></html>
