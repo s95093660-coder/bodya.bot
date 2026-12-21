@@ -85,33 +85,16 @@ t0,t1=K['gosha_furious']; S(t0,thump(0.3,70),0.5)
 t0,t1=K['vac_push']; S(t0,whirr(0.8),1.0); S(t0+0.35,whoosh(0.4),0.7); S(t0+0.72,thump(0.6,50)*1.3,1.4)
 t0,t1=K['stairs']; off=t1-1.05; S(off,click(),1.2)
 
-# ---------- оригинальная музыка (синтез): маримба + бас, 112 BPM ----------
-bpm=112; beat=60/bpm
-def mar(f,d=0.35): 
-    n=int(d*SR); t=np.arange(n)/SR; return (np.sin(2*np.pi*f*t)+0.25*np.sin(2*np.pi*f*4*t)*np.exp(-t/0.03))*np.exp(-t/0.12)*0.3
-def bass(f,d): n=int(d*SR); t=np.arange(n)/SR; return (np.sin(2*np.pi*f*t)+0.3*np.sin(2*np.pi*2*f*t))*np.exp(-t/0.25)*0.35
-mid=lambda m:440*2**((m-69)/12)
-prog=[(48,[60,64,67]),(45,[57,60,64]),(41,[57,60,65]),(43,[59,62,67])]
-mel=[72,74,76,79,76,74,72,None, 69,72,76,74,72,None,69,67, 69,72,77,76,74,72,None,72, 71,74,79,77,74,71,74,None]
+# ---------- песня пользователя (с 13.8 с) ----------
+import subprocess
 end=K['stairs'][1]-1.05
-t=0.0; bar=0
-while t<end:
-    root,ch=prog[bar%4]
-    for b in range(4):
-        tb=t+b*beat
-        if tb>=end: break
-        put(mus,tb,bass(mid(root-12+(7 if b==2 else 0)),beat*0.9),1)
-        for j,m in enumerate(ch): put(mus,tb+beat*0.5,mar(mid(m),0.25),0.35)
-        put(mus,tb+beat*0.5,bp(noise(0.05),6000,12000)*env(int(0.05*SR),0.001,0.01)*0.15,1)
-        for h in range(2):
-            n=mel[(bar*8+b*2+h)%len(mel)]
-            if n and bar>=1: put(mus,tb+h*beat/2,mar(mid(n)),0.8)
-    t+=4*beat; bar+=1
+subprocess.run(['ffmpeg','-v','error','-y','-ss','13.8','-t','60','-i','/root/.claude/uploads/5324b213-fe4a-5dec-8c35-bdf7f8296afc/da7b6d2c-v12044gd0000d58c74nog65mv7onfkb0.mp4','-vn','-ac','1','-ar',str(SR),'/tmp/claude-0/s/310509396446/song.wav'],check=True)
+song,_=sf.read('/tmp/claude-0/s/310509396446/song.wav'); mus=np.pad(song,(0,max(0,N-len(song))))[:N]
 # в сцене холода и в финале — тише/стоп
 tt=np.arange(N)/SR
 musg=np.ones(N)
 a,b=K['stairs']; musg*=np.where(tt>a,np.clip(1-(tt-a)/0.6,0.35,1),1)
-musg*=np.where(tt>end,0,1)
+musg*=np.where(tt>end,np.clip(1-(tt-end)/0.15,0.25,1),1)
 mus*=musg
 hop=441; v=np.abs(voice); vr=np.array([v[i:i+hop].mean() for i in range(0,N,hop)])
 act=np.clip(np.convolve((vr>0.01).astype(float),np.ones(25)/25,'same')*2,0,1)
@@ -119,7 +102,7 @@ duck=np.repeat(1-0.55*act,hop)[:N]
 fade=np.minimum(1,tt/0.3)*np.minimum(1,(60-tt)/0.5)
 sfx=np.tanh(sfx*0.9)
 mus=mus/np.abs(mus).max()
-mix=voice*1.0+sfx*0.5+mus*0.2*duck*fade
+mix=voice*1.0+sfx*0.5+mus*0.15*duck*fade
 mix=np.tanh(mix/np.abs(mix).max()*1.1)*0.92
 sf.write('mix.wav',np.stack([mix,mix],1),SR)
 print('ok')
