@@ -1,0 +1,21 @@
+# Запуск сайта «Поток» на Render одной ссылкой. Как это сделать: potok/README.md
+services:
+  - type: web
+    name: potok
+    runtime: docker
+    rootDir: potok
+    region: frankfurt
+    plan: 0.5c-512mb
+    healthCheckPath: /healthz
+    # после обновления в репозитории сайт пересобирается, только если проверки прошли
+    autoDeployTrigger: checksPass
+    disk:
+      name: potok-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: DATA_DIR
+        value: /data
+      # пароль Render спросит при запуске
+      - key: APP_PASSWORD
+        sync: false
