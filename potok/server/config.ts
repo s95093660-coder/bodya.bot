@@ -15,6 +15,8 @@ export interface Config {
   claudeKey: string;
   /** Railway запустил сайт без диска: всё, что на нём есть, пропадёт при следующем обновлении. */
   noDisk: boolean;
+  /** Заголовок, в который хостинг сам пишет адрес посетителя. Из браузера его не подделать. */
+  visitorHeader: string;
 }
 
 export const MIN_PASSWORD = 8;
@@ -38,5 +40,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     appSecret: trim(env.THREADS_APP_SECRET),
     claudeKey: trim(env.ANTHROPIC_API_KEY),
     noDisk: Boolean(trim(env.RAILWAY_ENVIRONMENT_ID)) && !trim(env.RAILWAY_VOLUME_MOUNT_PATH) && !trim(env.DATA_DIR),
+    visitorHeader: trim(env.RENDER) ? "cf-connecting-ip" : trim(env.RAILWAY_ENVIRONMENT_ID) ? "x-real-ip" : "",
   };
 }

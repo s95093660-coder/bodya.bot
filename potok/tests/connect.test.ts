@@ -53,6 +53,16 @@ describe("вход на сайт", () => {
     s.clock.tick(16 * MIN);
     expect((await s.login()).status).toBe(200);
   });
+  test("чужие попытки подобрать пароль не закрывают вход хозяину", async () => {
+    // на Render и Railway все приходят через один и тот же сервер, настоящий адрес лежит в отдельном заголовке
+    for (const [env, header] of [[{ RENDER: "true" }, "cf-connecting-ip"], [{ RAILWAY_ENVIRONMENT_ID: "x" }, "x-real-ip"]] as const) {
+      const s = makeSite(env), enter = async (who: string, password: string) =>
+        (await s.request("/api/login", { method: "POST", json: { password }, headers: { [header]: who, "x-forwarded-for": `${who}, 10.0.0.1` } })).status;
+      for (let i = 0; i < 10; i++) expect(await enter("203.0.113.9", "подбор-пароля")).toBe(401);
+      expect(await enter("203.0.113.9", PASSWORD)).toBe(429);
+      expect(await enter("198.51.100.7", PASSWORD)).toBe(200);
+    }
+  });
 
   test("чужая страница не может действовать от имени хозяина", async () => {
     const s = makeSite();

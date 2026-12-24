@@ -50,8 +50,8 @@ export function createApp(ctx: Ctx, loops: Loops, siteDir: string) {
 
   const secure = (c: Context) => (c.req.header("x-forwarded-proto") ?? new URL(c.req.url).protocol).startsWith("https");
   const isOwner = (c: Context) => vault.isSession(getCookie(c, COOKIE), now());
-  // последний адрес дописывает ближайший к нам сервер, подделать его из браузера нельзя
-  const visitor = (c: Context) => c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim() || (c.env as { incoming?: { socket?: { remoteAddress?: string } } })?.incoming?.socket?.remoteAddress || "?";
+  // без подсказки хостинга берём последний адрес в списке: его дописывает ближайший к нам сервер
+  const visitor = (c: Context) => (cfg.visitorHeader && c.req.header(cfg.visitorHeader)) || c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim() || (c.env as { incoming?: { socket?: { remoteAddress?: string } } })?.incoming?.socket?.remoteAddress || "?";
 
   app.get("/healthz", (c) => c.text("ok"));
 
