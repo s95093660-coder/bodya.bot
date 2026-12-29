@@ -66,14 +66,16 @@ export class UI {
     this.hud.addEventListener('click', (e) => { const a = (e.target as HTMLElement).closest<HTMLElement>('[data-h]')?.dataset.h; if (!a) return; g.audio.unlock(); if (a === 'cam') g.input.tap('camera'); else if (a === 'radio') g.audio.nextStation(); else if (a === 'chat') this.openChat(); else if (a === 'giveup') void this.ask('Сойти с дистанции?', 'Взнос не вернётся.', 'Сдаться', 'Продолжить').then((y) => { if (y) g.races.abort(); }); else this.open(a); });
     addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && !this.touchSeen) { this.touchSeen = true; root.classList.remove('no-touch'); } }, true);
     this.pics = new Pics(g); setDemoUi({ ad: () => this.demoAd(), pay: (sku) => this.demoPay(sku) });
-    addEventListener('resize', () => { this.obKey = ''; });
+    addEventListener('resize', () => { this.obKey = ''; this.busyT = -1; this.fit(); });
   }
+  /** Размер кнопок: настройка игрока, поправленная на экран — на маленьком телефоне чуть мельче, на планшете крупнее. */
+  private fit() { const w = innerWidth, h = innerHeight, k = w > h ? Math.min(w / 780, h / 368) : Math.min(w / 388, h / 700); this.root.style.setProperty('--k', (this.g.store.set.hudScale * clamp(k, 0.8, 1.2)).toFixed(3)); }
 
   // ── Состояние ─────────────────────────────────────────────────────────
   get modal() { return !!this.sh || this.dlg || this.hold > 0 || this.modals > 0 || !!this.chatEl || this.adOpen; }
   get sheet() { return this.sh; }
   applySettings() {
-    const s = this.g.store.set; this.root.style.setProperty('--k', String(s.hudScale)); this.root.classList.toggle('left', s.left); this.touch.scheme(s.steer); if (!this.map && this.g.city) this.map = new CityMap(this.g);
+    const s = this.g.store.set; this.fit(); this.root.classList.toggle('left', s.left); this.touch.scheme(s.steer); if (!this.map && this.g.city) this.map = new CityMap(this.g);
   }
   mode(m: 'car' | 'foot' | 'race') { this.mode0 = m; for (const k of ['car', 'foot', 'race']) this.root.classList.toggle('m-' + k, k === m || (k === 'car' && m === 'race')); show(this.$.give, m === 'race' || this.g.races?.active); show(this.$.speed, m !== 'foot'); show(this.$.bRadio, m !== 'foot'); show(this.$.bEmo, m === 'foot'); }
   hideHud(on: boolean) { this.root.classList.toggle('hide-hud', on); }
@@ -86,7 +88,7 @@ export class UI {
     if ((this.tSlow += dt) > 0.12) { this.slow(this.tSlow); this.tSlow = 0; }
     this.map.gps(dt); if ((this.tMini += dt) > (g.gfx.quality === 'low' ? 0.1 : 0.05) && !this.root.classList.contains('hide-hud')) { this.tMini = 0; this.mini(); }
     this.drawObjective(); this.pin(); this.names(); this.touch.frame();
-    if (P.car) { const v = P.car, k = Math.round(v.kmh); text($.spV, String(k)); const q = clamp(v.kmh / (v.spec.top * 3.6 * 1.05), 0, 1); css($.arc, 'stroke-dasharray', `${(q * 100).toFixed(1)} 200`); css($.arc, 'stroke', q > 0.8 ? '#ff5a3c' : q > 0.55 ? '#ffc44d' : '#25c2b7'); const dp = Math.round(g.driftPts); show($.drift, dp > 40); if (dp > 40) text($.drift, `Дрифт ${num(dp)}`); } else show($.drift, false);
+    if (P.car) { const v = P.car, k = Math.round(v.kmh); text($.spV, String(k)); const q = clamp(v.kmh / (v.topKmh * 1.02), 0, 1); css($.arc, 'stroke-dasharray', `${(q * 100).toFixed(1)} 200`); css($.arc, 'stroke', q > 0.8 ? '#ff5a3c' : q > 0.55 ? '#ffc44d' : '#25c2b7'); const dp = Math.round(g.driftPts); show($.drift, dp > 40); if (dp > 40) text($.drift, `Дрифт ${num(dp)}`); } else show($.drift, false);
     this.hurtK = Math.max(0, this.hurtK - dt * 1.6); const low = P.hp < 25 ? 0.35 + 0.2 * Math.sin(this.t * 5) : 0; css(this.fx.hurt, 'opacity', Math.max(this.hurtK, low).toFixed(2)); css(this.fx.flash, 'opacity', (g.police.flash * 0.75).toFixed(2));
     const p = g.prompt; if (!this.touchSeen) { show($.kuse, !!p && !this.modal); if (p) text2($.kuse, `<kbd>E</kbd>${esc(p.label)}`); }
     if (this.subUntil && this.t > this.subUntil) { this.subUntil = 0; show($.sub, false); } if (this.radUntil && this.t > this.radUntil) { this.radUntil = 0; show($.rad, false); }
@@ -111,11 +113,20 @@ export class UI {
   }
   private zoomK = 0.78;
 
+  private busy: DOMRect[] = []; private busyT = -1; private pinX = 0; private pinY = 0;
+  /** Метка у края экрана не ложится на кнопки и таблички: выталкиваем её к центру. */
+  private clear(x: number, y: number): [number, number] {
+    if (this.t > this.busyT) { this.busyT = this.t + 0.4; this.busy = [...this.root.querySelectorAll<HTMLElement>('.tl,.obj:not([hidden]),.drift:not([hidden]),.toast,.cash,.sub2,.want:not([hidden]),.hbt,.speed:not([hidden]),.tb:not([hidden]),.jbase,.wh')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 4); }
+    const w = innerWidth, h = innerHeight, free = (X: number, Y: number) => X > 28 && X < w - 28 && Y > 22 && Y < h - 28 && !this.busy.some((q) => X > q.left - 25 && X < q.right + 25 && Y > q.top - 21 && Y < q.bottom + 27);
+    if (free(x, y)) return [x, y];
+    for (let r = 14; r < 330; r += 14) for (let i = 0; i < 16; i++) { const a = i * 0.3927, X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r; if (free(X, Y)) return [X, Y]; }
+    return [x, y];
+  }
   /** Метка цели поверх мира: видна сквозь дома, у края экрана показывает направление. */
   private pin() {
     const g = this.g, T = g.goal ?? g.way, $ = this.$; if (!T || this.modal || g.cam.cine) { show($.pin, false); return; } const d = Math.hypot(T.x - g.px, T.z - g.pz); if (d < (T.r ?? 2) + 1.5) { show($.pin, false); return; }
-    const cam = g.cam.cam, v = this.v3.set(T.x, g.city.ground.height(T.x, T.z) + 2.4 + Math.min(6, d * 0.02), T.z).project(cam), w = innerWidth, h = innerHeight, back = v.z > 1; let x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h; if (back) { x = w - x; y = h; } const mx = 30, x1 = clamp(x, mx + 6, w - mx - 6), y1 = clamp(y, 96, h - 96), edge = back || x1 !== x || y1 !== y;
-    show($.pin, true); css($.pin, 'transform', `translate(${x1.toFixed(0)}px,${y1.toFixed(0)}px) translate(-50%,-50%)`); css($.pin, '--c', g.goal ? 'var(--coral)' : 'var(--aqua)'); text2($.pinI, ic(edge ? (back || y1 !== y ? 'down' : x < 0 || x1 > x ? 'left' : 'right') : (T.icon ?? 'pin'), 16)); text($.pinD, dist(d));
+    const cam = g.cam.cam, v = this.v3.set(T.x, g.city.ground.height(T.x, T.z) + 2.4 + Math.min(6, d * 0.02), T.z).project(cam), w = innerWidth, h = innerHeight, back = v.z > 1; let x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h; if (back) { x = w - x; y = h; } const mx = 30; let x1 = clamp(x, mx + 6, w - mx - 6), y1 = clamp(y, 40, h - 40); const edge = back || x1 !== x || y1 !== y, side = back || y1 !== y ? 'down' : x1 > x ? 'left' : 'right', [ox, oy] = this.clear(x1, y1); x1 += this.pinX = damp(this.pinX, ox - x1, 9, 0.02); y1 += this.pinY = damp(this.pinY, oy - y1, 9, 0.02);
+    show($.pin, true); css($.pin, 'transform', `translate(${x1.toFixed(0)}px,${y1.toFixed(0)}px) translate(-50%,-50%)`); css($.pin, '--c', g.goal ? 'var(--coral)' : 'var(--aqua)'); text2($.pinI, ic(edge ? side : (T.icon ?? 'pin'), 16)); text($.pinD, dist(d));
   }
   /** Ники живых игроков. */
   private names() {
@@ -223,11 +234,13 @@ export class UI {
   open(id: string, arg = '') {
     const g = this.g; if (this.dlg || this.hold || g.fading || this.modals) return; if (g.races.active && id !== 'settings' && id !== 'phone') { this.toast('Сначала закончи гонку', 'info', 'flag'); return; } const make = panels[id]; if (!make) return; const s = make(this, arg); if (s) this.present(s);
   }
+  /** Открывает окно поверх заставки, где обычные окна запрещены. */
+  reopen(id: string) { const h = this.hold; this.hold = 0; this.open(id); this.hold = h; }
   openJob(id: JobId) { this.open('job', id); } openFuel() { this.open('fuel'); } openFood(t: string) { this.open('food', t); } openFish() { this.open('fish'); } openHome(id: string) { this.open('homes', id); } openBiz(id: string) { this.open('bizs', id); }
   present(s: Sheet) {
     this.close(true); this.sh = s; const g = this.g, sc = (this.scrim = el('div', 'scrim' + (s.side ? ' clear' : ''))), e = (this.shEl = el('div', `sheet${s.big ? ' big' : ''}${s.side ? ' side' : ''}`)); e.setAttribute('role', 'dialog'); e.setAttribute('aria-label', s.title); sc.append(e); this.root.insertBefore(sc, this.fx.black); this.hideHud(!!s.side || !!s.big); g.audio.sfx('open'); g.audio.unlock();
     sc.addEventListener('click', (ev) => { if (ev.target === sc && !s.side) this.close(); });
-    e.addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-a]'); if (!b || (b as HTMLButtonElement).disabled) return; const [a, ...r] = b.dataset.a!.split(':'), arg = r.join(':'); if (a === 'close') { this.close(); return; } if (a === 'back') { g.audio.sfx('close'); if (s.back) s.back(); else this.close(); return; } if (a === 'open') { const [p, q] = arg.split('|'); this.open(p, q ?? ''); return; } g.audio.sfx('click', 0.8); s.acts?.[a]?.(arg, b); });
+    e.addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-a]'); if (!b || (b as HTMLButtonElement).disabled) return; const [a, ...r] = b.dataset.a!.split(':'), arg = r.join(':'); if (a === 'close') { this.close(); return; } if (a === 'back') { g.audio.sfx('close'); if (s.back) s.back(); else this.close(); return; } if (a === 'open') { const [p, q] = arg.split('|'); if (g.started) this.open(p, q ?? ''); else this.reopen(p); return; } g.audio.sfx('click', 0.8); s.acts?.[a]?.(arg, b); });
     e.addEventListener('input', (ev) => { const i = ev.target as HTMLInputElement, a = i.dataset.i; if (a) s.input?.[a]?.(i.value, i); });
     this.paint(true); s.opened?.(e);
   }

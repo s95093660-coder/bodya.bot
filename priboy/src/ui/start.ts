@@ -29,7 +29,7 @@ export function title(g: Game, shots: Shot[], returning: boolean): Promise<void>
   return new Promise((done) => {
     const go = () => { removeEventListener('keydown', key); g.audio.unlock(); g.audio.sfx('start'); fullscreen(); ui.tickers.delete(cam); e.remove(); fog.remove(); ui.hold--; done(); };
     const key = (ev: KeyboardEvent) => { if (ev.code === 'Enter' && !ui.sheet) { ev.preventDefault(); go(); } }; addEventListener('keydown', key);
-    e.addEventListener('click', (ev) => { const k = (ev.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (k === 'go') go(); else if (k === 'set') { g.audio.unlock(); ui.hold--; ui.open('settings'); ui.hold++; } });
+    e.addEventListener('click', (ev) => { const k = (ev.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (k === 'go') go(); else if (k === 'set') { g.audio.unlock(); ui.reopen('settings'); } });
   });
 }
 /** Полный экран на телефоне: браузер разрешает его только по касанию и может отказать. */

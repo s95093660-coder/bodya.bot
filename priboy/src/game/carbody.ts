@@ -148,6 +148,15 @@ export class CarBody {
   takeImpact() { const v = this.impact; this.impact = 0; return v; }
 }
 
+const PERF = new Map<string, { top: number; t60: number }>();
+/** Честные цифры для магазина и спидометра: максималка, км/ч, и разгон до 60, с — по тем же формулам, что в sub(). */
+export function perf(s: CarSpec, mAcc = 1, mTop = 1): { top: number; t60: number } {
+  const key = `${s.id}|${mAcc.toFixed(2)}|${mTop.toFixed(2)}`, hit = PERF.get(key); if (hit) return hit;
+  const acc = s.acc * mAcc, top = s.top * mTop, dt = 0.01; let v = 0, t60 = 0, t = 0;
+  for (; t < 90; t += dt) { const a = Math.max(2.6 * (1 - smooth(2.5, 7, v)), acc * (1 - Math.pow(Math.min(v / top, 1.2), 2.2))) - 0.22 - v * 0.028; v += a * dt; if (!t60 && v >= 60 / 3.6) t60 = t; if (a < 0.004) break; }
+  const r = { top: v * 3.6, t60 }; PERF.set(key, r); return r;
+}
+
 /** Столкновение двух машин. Возвращает силу удара, м/с. */
 export function collideCars(a: CarBody, b: CarBody): number {
   const dx = b.x - a.x, dz = b.z - a.z, R = (a.spec.L + b.spec.L) / 2 + 0.3;

@@ -23,15 +23,15 @@ export class CamRig {
     this.t += dt; this.shake = damp(this.shake, 0, 5, dt);
     if (this.cine) { this.cam.position.copy(this.cine.p); this.cam.lookAt(this.cine.t); this.setFov(this.cine.fov); this.first = true; return; }
     this.zoom = clamp(this.zoom + zoom * 0.12, 0.62, 1.9);
-    const k = 0.0052 * this.sens;
+    const k = 0.0052 * this.sens, tall = 1 - smooth(0.5, 1.1, this.cam.aspect); // телефон держат вертикально: отъезжаем и берём угол шире
     if (Math.abs(lookX) + Math.abs(lookY) > 0.5) { this.idle = 0; this.yaw = wrapPi(this.yaw - lookX * k); this.pitch = clamp(this.pitch + (this.invert ? -1 : 1) * lookY * k * 0.8, -0.42, 1.25); } else this.idle += dt;
     let dist: number, h: number, fov: number;
     if (T.car) {
       const v = Math.abs(T.speed), far = this.mode === 1 ? 1.45 : this.mode === 2 ? 0.02 : 1;
-      dist = (T.car.L * 1.08 + 2.9 + smooth(4, 50, v) * 1.5) * this.zoom * far; h = T.car.H * 0.62 + 0.62; fov = 60 + smooth(8, 60, v) * 17;
+      dist = (T.car.L * 1.08 + 2.9 + smooth(4, 50, v) * 1.5) * this.zoom * far * (1 + tall * 0.34); h = T.car.H * 0.62 + 0.62 + tall * 0.5; fov = 60 + smooth(8, 60, v) * 17 + tall * 9;
       if (this.idle > 1.1 && this.autoAlign) { const tgt = T.car.rev && v > 2.5 ? T.yaw + Math.PI : lerpAngle(T.yaw, T.car.vyaw, 0.35 * smooth(5, 14, v)), l = lerp(0.35, 4.4, smooth(0.6, 9, v)) * smooth(1.1, 2.2, this.idle); this.yaw = dampAngle(this.yaw, tgt, l, dt); this.pitch = damp(this.pitch, 0.215, l * 0.6, dt); }
     } else {
-      dist = 3.9 * this.zoom * (this.mode === 1 ? 1.5 : 1); h = 1.52; fov = 60 + smooth(4, 7, T.speed) * 5;
+      dist = 3.9 * this.zoom * (this.mode === 1 ? 1.5 : 1) * (1 + tall * 0.22); h = 1.52; fov = 60 + smooth(4, 7, T.speed) * 5 + tall * 9;
       if (T.moving && this.idle > 1.6 && this.autoAlign) { const d = wrapPi(T.yaw - this.yaw); if (Math.abs(d) < 2.3) this.yaw = wrapPi(this.yaw + clamp(d, -1.2, 1.2) * Math.min(1, dt * 0.75)); }
     }
     this.ty = this.first ? T.y : damp(this.ty, T.y, T.car ? 14 : 11, dt); if (Math.abs(this.ty - T.y) > 3) this.ty = T.y;

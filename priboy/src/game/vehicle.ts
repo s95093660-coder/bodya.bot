@@ -4,7 +4,7 @@ import { clamp, damp } from '../core/math';
 import { SPEC, type CarSpec, type Livery } from '../entities/carspec';
 import { CarVisual, randomPlate, type CarStyle } from '../entities/carvisual';
 import { makeGlowMaterial } from '../world/materials';
-import { CarBody } from './carbody';
+import { CarBody, perf } from './carbody';
 
 export type Role = 'player' | 'traffic' | 'police' | 'parked' | 'remote' | 'race' | 'job';
 let uid = 1;
@@ -37,6 +37,8 @@ export class Vehicle {
   lights = false; siren = false; blink = 0; horn = 0;
   /** Кто за рулём: 0 — никого. */
   driver = 0; locked = false; owned = -1;
+  /** Максималка с учётом тюнинга, км/ч. */
+  get topKmh() { return perf(this.spec, this.body.mAcc, this.body.mTop).top; }
   private beam: THREE.Mesh; private halo: THREE.Mesh;
   constructor(id: string, style: Partial<CarStyle>, role: Role, livery: Livery = 'none') {
     this.spec = SPEC[id]; this.role = role; this.body = new CarBody(this.spec);

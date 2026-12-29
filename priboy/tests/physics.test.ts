@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeAll } from 'vitest';
 import { buildCity, type City } from '../src/world/city';
-import { CarBody, collideCars, type World } from '../src/game/carbody';
+import { CarBody, collideCars, perf, type World } from '../src/game/carbody';
 import { CARS, SPEC } from '../src/entities/carspec';
 import { SURF } from '../src/world/ground';
 import { edgeAt } from '../src/world/roads';
@@ -16,8 +16,8 @@ describe('физика машин', () => {
       const b = new CarBody(s); b.place(0, 0, 0, flat.ground);
       let t100 = 0; for (let k = 0; k < 60 * 60; k++) { b.step(1 / 60, { thr: 1, brk: 0, steer: 0, hand: false }, flat); b.x = b.z = 0; if (!t100 && b.vf > 16.7) t100 = k / 60; }
       const top = b.vf; let d = 0, t = 0; while (b.vf > 0.3 && t < 20) { b.step(1 / 60, { thr: 0, brk: 1, steer: 0, hand: false }, flat); d += b.vf / 60; b.x = b.z = 0; t += 1 / 60; }
-      console.log(s.id.padEnd(8), 'макс', (top * 3.6).toFixed(0), 'км/ч (паспорт', (s.top * 3.6).toFixed(0) + ')', '0–60:', t100.toFixed(1), 'с  тормозной путь с макс.', d.toFixed(0), 'м');
-      expect(top).toBeGreaterThan(s.top * 0.82); expect(top).toBeLessThan(s.top * 1.02); expect(d).toBeLessThan(260);
+      console.log(s.id.padEnd(8), 'макс', (top * 3.6).toFixed(0), 'км/ч (в магазине', perf(s).top.toFixed(0) + ', до 60 за ' + perf(s).t60.toFixed(1) + ')', '0–60:', t100.toFixed(1), 'с  тормозной путь с макс.', d.toFixed(0), 'м');
+      expect(Math.abs(top * 3.6 - perf(s).top)).toBeLessThan(2); expect(Math.abs(t100 - perf(s).t60)).toBeLessThan(0.25); expect(d).toBeLessThan(260);
     }
   });
   it('трогается и сдаёт назад на любом покрытии и на склоне', () => {
