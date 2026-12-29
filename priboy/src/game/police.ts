@@ -26,7 +26,7 @@ export class Police {
     const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), this.cams.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1); this.cams.forEach((c, i) => { im.setMatrixAt(i, m.compose(new THREE.Vector3(c.x, c.y, c.z), q.setFromEuler(new THREE.Euler(0, c.yaw, 0)), one)); g.city.col.post(c.x, c.z, 0.16, c.y + 3); }); im.frustumCulled = false; g.gfx.scene.add(im);
   }
   get stars() { return this.heat < 0.9 ? 0 : Math.min(5, Math.floor(this.heat + 0.1)); }
-  add(n: number, why: string) { if (this.g.immune) return; const s0 = this.stars; this.heat = Math.min(5, this.heat + n); if (this.stars > s0) { this.g.ui.toast(why, 'bad', 'siren'); this.g.audio.sfx('wanted'); this.unseen = 0; this.lx = this.g.px; this.lz = this.g.pz; } }
+  add(n: number, why: string) { if (this.g.immune || this.g.inRace) return; const s0 = this.stars; this.heat = Math.min(5, this.heat + n); if (this.stars > s0) { this.g.ui.toast(why, 'bad', 'siren'); this.g.audio.sfx('wanted'); this.unseen = 0; this.lx = this.g.px; this.lz = this.g.pz; } }
   clear() { this.heat = 0; this.arrest = 0; while (this.units.length) this.drop(this.units[0]); }
   private drop(u: Unit) { u.off?.dispose(); u.v.dispose(); const i = this.units.indexOf(u); if (i >= 0) this.units.splice(i, 1); }
 

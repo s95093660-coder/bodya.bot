@@ -255,12 +255,12 @@ export function ferris(k: Kit) {
 export function pier(k: Kit) {
   const { x, z0, z1, w, y } = PIER;
   const deck = (cx: number, cz: number, ww: number, dd: number) => { const F = new Frame(cx, cz, 0); k.pad(F, 0, 0, ww, dd, 'wood', SURF.wood, { y, uv: 3 }); const b = k.ch.base(cx, cz); b.set({ layer: 'wood', kind: M, color: '#b98455' }); k.lbox(b, F, 0, y - 0.45, 0, ww, 0.44, dd, { top: false, s0: 0.6 }); };
-  for (let z = z0; z < z1; z += 24) deck(x, z + 12, w, 24.01);
+  { const n = Math.ceil((z1 - z0) / 24), l = (z1 - z0) / n; for (let i = 0; i < n; i++) deck(x, z0 + l * (i + 0.5), w, l + 0.01); }
   const pz = z1 + 11, PW = 26, PD = 22; deck(x, pz, PW, PD);
   for (let z = z0 + 6; z < z1; z += 8) for (const s of [-1, 1]) { const b = k.ch.base(x, z); b.set({ layer: 'bark', kind: M, color: '#8d7358' }); b.cyl(x + s * (w / 2 - 0.4), -7, z, 0.24, 0.24, 7 + y - 0.3, 6, { cap: false, s0: 0.4, s1: 0.8 }); }
   for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) { const b = k.ch.base(x, pz); b.set({ layer: 'bark', kind: M, color: '#8d7358' }); b.cyl(x + i * (PW / 2 - 1), -9, pz + j * (PD / 2 - 1), 0.3, 0.3, 9 + y - 0.3, 6, { cap: false, s0: 0.4, s1: 0.8 }); }
   const rail = (ax: number, az: number, bx: number, bz: number) => k.fence(ax, az, bx, bz, 1.05, 'rail', '#f4f1e8');
-  rail(x - w / 2 + 0.15, z0 + 4, x - w / 2 + 0.15, z1); rail(x + w / 2 - 0.15, z0 + 4, x + w / 2 - 0.15, z1); const L = x - PW / 2 + 0.15, Rr = x + PW / 2 - 0.15, T = z1 + 0.15, B = z1 + PD - 0.15; rail(L, T, L, B); rail(Rr, T, Rr, B); rail(L, B, Rr, B); rail(L, T, x - w / 2, T); rail(x + w / 2, T, Rr, T);
+  rail(x - w / 2 + 0.15, z0 + 0.6, x - w / 2 + 0.15, z1); rail(x + w / 2 - 0.15, z0 + 0.6, x + w / 2 - 0.15, z1); const L = x - PW / 2 + 0.15, Rr = x + PW / 2 - 0.15, T = z1 + 0.15, B = z1 + PD - 0.15; rail(L, T, L, B); rail(Rr, T, Rr, B); rail(L, B, Rr, B); rail(L, T, x - w / 2, T); rail(x + w / 2, T, Rr, T);
   for (let z = z0 + 12; z < z1; z += 22) { k.lamp(x - w / 2 + 0.5, z, 0, 'park'); k.lamp(x + w / 2 - 0.5, z + 11, 0, 'park'); }
   // павильон-ротонда
   const b = k.ch.base(x, pz); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + 0.39; const px = x + Math.cos(a) * 5, zz = pz - 2 + Math.sin(a) * 5; b.set({ layer: 'plaster', kind: M, color: '#fffaf0' }); b.cyl(px, y, zz, 0.26, 0.22, 3.7, 8, { cap: false }); k.col.post(px, zz, 0.28, y + 4); }

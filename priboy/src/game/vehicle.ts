@@ -32,6 +32,8 @@ export class Vehicle {
   body: CarBody; vis: CarVisual; spec: CarSpec; role: Role;
   group = new THREE.Group();
   fuel = 1; hp = 100; dirt = 0;
+  /** Доля урона, которую получает машина: у рабочих меньше. */
+  armor = 1; hidden = false;
   lights = false; siren = false; blink = 0; horn = 0;
   /** Кто за рулём: 0 — никого. */
   driver = 0; locked = false; owned = -1;
@@ -61,7 +63,7 @@ export class Vehicle {
     this.vis.mesh.castShadow = camD < 90;
   }
   /** Урон от удара; возвращает потерянную прочность. */
-  damage(v: number): number { if (v < 4.5) return 0; const d = Math.min(38, (v - 4) * (this.spec.mass > 5 ? 0.9 : 1.7)); this.hp = Math.max(0, this.hp - d); this.refreshPower(); return d; }
+  damage(v: number): number { if (v < 4.5) return 0; const d = Math.min(38, (v - 4) * (this.spec.mass > 5 ? 0.9 : 1.7) * this.armor); this.hp = Math.max(0, this.hp - d); this.refreshPower(); return d; }
   refreshPower() { this.body.power = this.hp <= 0 || this.fuel <= 0 ? 0 : this.hp < 30 ? 0.6 : 1; }
   dispose() { this.vis.dispose(); this.group.removeFromParent(); }
 }

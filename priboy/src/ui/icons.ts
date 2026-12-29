@@ -1,5 +1,9 @@
 // Собственный набор иконок 24×24: одни и те же контуры рисуются в SVG, на миникарте и над точками в мире.
 export const ICONS = {
+  badge: 'M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6zM12 7.6l1.2 2.5 2.8.4-2 1.9.5 2.8-2.5-1.3-2.5 1.3.5-2.8-2-1.9 2.8-.4z',
+  bread: 'M5 10.4A3.5 3.5 0 0 1 6.6 4h10.8A3.5 3.5 0 0 1 19 10.4V19a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM9.5 8.5v3M14.5 8.5v3',
+  doc: 'M6 3h8l5 5v13H6zM14 3v5h5M9.5 13h6M9.5 17h4',
+  gym: 'M3.5 9.5v5M7 6.5v11M17 6.5v11M20.5 9.5v5M7 12h10',
   train: 'M7 3h10a2 2 0 0 1 2 2v9a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V5a2 2 0 0 1 2-2ZM5 11h14M8.5 14h.01M15.5 14h.01M8 17l-3 4M16 17l3 4M9 6h6',
   plus: 'M12 4v16M4 12h16',
   cross: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z',
@@ -75,12 +79,16 @@ export const ICONS = {
 } as const;
 export type IconName = keyof typeof ICONS;
 const SOLID = new Set<string>(['arrow', 'play', 'bolt']);
+/** Неизвестное имя не должно ломать картинку: в разработке ругаемся, игроку показываем точку. */
+const missed = new Set<string>();
+function known(n: IconName): IconName { if (n in ICONS) return n; if (import.meta.env?.DEV && !missed.has(n) && missed.add(n)) console.error('нет иконки', n, new Error().stack?.split('\n').slice(3, 6).join(' ')); return 'pin'; }
 export function icon(n: IconName, size = 22, cls = ''): string {
+  n = known(n);
   return `<svg class="ic ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${SOLID.has(n) ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
 }
 const paths = new Map<string, Path2D>();
 export function drawIcon(c: CanvasRenderingContext2D, n: IconName, x: number, y: number, size: number, color: string, lw = 2.2) {
-  let p = paths.get(n); if (!p) { p = new Path2D(ICONS[n]); paths.set(n, p); }
+  let p = paths.get(n); if (!p) n = known(n); if (!p) { p = new Path2D(ICONS[n]); paths.set(n, p); }
   c.save(); c.translate(x - size / 2, y - size / 2); c.scale(size / 24, size / 24); c.strokeStyle = c.fillStyle = color; c.lineWidth = lw; c.lineCap = c.lineJoin = 'round'; if (SOLID.has(n)) c.fill(p); c.stroke(p); c.restore();
 }
 /** Цвета точек интереса по видам. */

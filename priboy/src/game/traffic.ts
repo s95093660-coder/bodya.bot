@@ -28,6 +28,8 @@ export class Traffic {
   target = 14; density = 1; private spawnT = 0; private inNode = new Map<RNode, Set<TCar>>();
   /** Столкновение игрока с машиной трафика. */
   onHonk: ((x: number, z: number) => void) | null = null;
+  /** Машины с сиреной: им уступают дорогу. */
+  sirens: { x: number; z: number; yaw: number; v: number }[] = [];
   constructor(scene: THREE.Object3D, city: City, W: World) { this.scene = scene; this.city = city; this.W = W; }
 
   private pick(e: REdge): [string, Livery] {
@@ -100,6 +102,13 @@ export class Traffic {
     const end = c.w.e.len - trimOut(c.w); if (c.s + q <= end || !c.mv) return lanePose(c.w, Math.min(c.s + q, c.w.e.len), out, this.off(c));
     const m = c.mv, cv = (c.cv ??= new Curve(lanePose(c.w, end, { x: 0, z: 0, yaw: 0 }), lanePose(m.to, trimIn(m.to), { x: 0, z: 0, yaw: 0 }))), o = c.s + q - end; return o <= cv.len ? cv.pose(o, out) : lanePose(m.to, trimIn(m.to) + o - cv.len, out);
   }
+  /** Прижимается ли водитель вправо: сирена близко сзади или навстречу. */
+  private giveWay(c: TCar): boolean {
+    for (const S of this.sirens) { const dx = c.v.x - S.x, dz = c.v.z - S.z; if (dx * dx + dz * dz > 3600) continue; const s = Math.sin(S.yaw), k = Math.cos(S.yaw), f = dx * s + dz * k, l = Math.abs(dx * k - dz * s); if (f < -3 || l > 9 || (S.v < 1 && f > 25)) continue; const same = Math.cos(c.v.body.yaw - S.yaw); if (same > 0.6 ? c.w.lane === LANES[c.w.e.type].length - 1 : same < -0.6 && f < 40) return true; }
+    return false;
+  }
+  /** Не выезжает на перекрёсток, к которому подлетает сирена. */
+  private sirenAt(c: TCar, n: RNode): boolean { for (const S of this.sirens) { const dx = n.x - S.x, dz = n.z - S.z, d = Math.hypot(dx, dz); if (d < 12 + S.v * 3 && d < 60 && dx * Math.sin(S.yaw) + dz * Math.cos(S.yaw) > d * 0.6 && Math.abs(Math.cos(c.v.body.yaw - S.yaw)) < 0.6) return true; } return false; }
   private off(c: TCar) { return LANES[c.w.e.type][c.w.lane] + c.side; }
 
   private step(c: TCar, dt: number, blobs: Blob[]) {
@@ -112,10 +121,10 @@ export class Traffic {
     const a = this.ahead(c, 7 + c.sp * 2.3, blobs); if (a.d < 1e8) { gap = a.d; lead = a.v; }
     v.blink = c.mv.kind === 'left' && (c.st === 'turn' || c.w.e.len - c.s < 34) ? 1 : c.mv.kind === 'right' && (c.st === 'turn' || c.w.e.len - c.s < 34) ? -1 : 0;
     if (c.st === 'lane') {
-      const n = endNode(c.w), stop = stopAt(c.w), d = stop - c.s; if (c.hold > 0) { c.hold -= dt; v0 = 0; c.side = damp(c.side, 1.1, 1.2, dt); v.blink = 2; } else c.side = damp(c.side, 0, 1.2, dt);
+      const n = endNode(c.w), stop = stopAt(c.w), d = stop - c.s; if (this.sirens.length && this.giveWay(c)) c.hold = Math.max(c.hold, 0.8); if (c.hold > 0) { c.hold -= dt; v0 = 0; c.side = damp(c.side, 1.1, 1.2, dt); v.blink = 2; } else c.side = damp(c.side, 0, 1.2, dt);
       const tv = c.mv.kind === 'straight' ? v0 : c.mv.kind === 'back' ? 3 : c.w.e.type === 'highway' ? 8 : 5.4; if (d < 40) v0 = Math.min(v0, Math.sqrt(tv * tv + 2 * 2.2 * Math.max(0, d)));
       const held = this.inNode.get(n)?.has(c);
-      if (!held && d < 30 && d > -1.6) { const L = lightFor(c.w), red = L === 2 || (L === 1 && d > c.sp * 0.9); let ok = !red; if (ok && d < 3 + c.sp * 1.1) ok = this.occupy(c, n); if (!ok && d < 3 + c.sp * 2.4 + (red ? 30 : 0)) { if (d < gap) { gap = Math.max(0.05, d); lead = 0; } } }
+      if (!held && d < 30 && d > -1.6) { const L = lightFor(c.w), red = L === 2 || (L === 1 && d > c.sp * 0.9); let ok = !red && !(this.sirens.length && this.sirenAt(c, n)); if (ok && d < 3 + c.sp * 1.1) ok = this.occupy(c, n); if (!ok && d < 3 + c.sp * 2.4 + (red ? 30 : 0)) { if (d < gap) { gap = Math.max(0.05, d); lead = 0; } } }
       else if (!held && d <= -1.6) this.occupy(c, n);
     } else v0 = Math.min(v0, c.mv.kind === 'straight' ? 1e9 : c.mv.kind === 'back' ? 3 : 5.6);
     // интеллектуальная модель следования (IDM)

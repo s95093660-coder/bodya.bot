@@ -6,14 +6,14 @@ export interface JobDef {
   base: number; per100: number; bonus: number; xp: number; gap: number; maxDist: number; unit: string;
 }
 export const JOBS: JobDef[] = [
-  { id: 'loader', name: 'Грузчик в порту', short: 'Грузчик', about: 'Носи ящики от контейнеров к складу. Без машины и прав — самое то для начала.', lvl: 1, icon: 'box', poi: 'port', base: 150, per100: 90, bonus: 0.35, xp: 7, gap: 8, maxDist: 120, unit: 'ящик' },
-  { id: 'courier', name: 'Курьер «Стриж»', short: 'Курьер', about: 'Жёлтый мопед, горячие заказы и таймер. Успел раньше — чаевые твои.', lvl: 1, icon: 'bolt', poi: 'courier', base: 210, per100: 62, bonus: 0.5, xp: 14, gap: 12, maxDist: 1600, unit: 'заказ' },
+  { id: 'loader', name: 'Грузчик в порту', short: 'Грузчик', about: 'Носи ящики от контейнеров к складу. Без машины и прав — самое то для начала.', lvl: 1, icon: 'box', poi: 'port', base: 175, per100: 95, bonus: 0.35, xp: 7, gap: 8, maxDist: 120, unit: 'ящик' },
+  { id: 'courier', name: 'Курьер «Стриж»', short: 'Курьер', about: 'Жёлтый мопед, горячие заказы и таймер. Успел раньше — чаевые твои.', lvl: 1, icon: 'bolt', poi: 'courier', base: 240, per100: 66, bonus: 0.5, xp: 14, gap: 12, maxDist: 1600, unit: 'заказ' },
   { id: 'fisher', name: 'Рыбак', short: 'Рыбалка', about: 'Удочка, пирс и терпение. Крупную рыбу скупают на складе.', lvl: 1, icon: 'fish', poi: 'pier', base: 0, per100: 0, bonus: 0, xp: 8, gap: 5, maxDist: 0, unit: 'улов' },
-  { id: 'taxi', name: 'Таксист', short: 'Такси', about: 'Пассажиры любят плавную езду. Рейтинг растёт — заказы дороже.', lvl: 2, icon: 'taxi', poi: 'taxi', base: 260, per100: 74, bonus: 0.45, xp: 18, gap: 15, maxDist: 1900, unit: 'поездка' },
-  { id: 'bus', name: 'Водитель автобуса №17', short: 'Автобус', about: 'Двенадцать остановок по кольцу. Тормози плавно и держи график.', lvl: 4, icon: 'bus', poi: 'bus', base: 330, per100: 34, bonus: 0.4, xp: 12, gap: 14, maxDist: 900, unit: 'остановка' },
+  { id: 'taxi', name: 'Таксист', short: 'Такси', about: 'Пассажиры любят плавную езду. Рейтинг растёт — заказы дороже.', lvl: 2, icon: 'taxi', poi: 'taxi', base: 390, per100: 108, bonus: 0.45, xp: 18, gap: 15, maxDist: 1900, unit: 'поездка' },
+  { id: 'bus', name: 'Водитель автобуса №17', short: 'Автобус', about: 'Двенадцать остановок по кольцу. Тормози плавно и держи график.', lvl: 4, icon: 'bus', poi: 'bus', base: 430, per100: 42, bonus: 0.4, xp: 12, gap: 14, maxDist: 900, unit: 'остановка' },
   { id: 'medic', name: 'Водитель скорой', short: 'Скорая', about: 'Сирена, вызовы по всему городу и счёт на секунды.', lvl: 5, icon: 'heart', poi: 'hospital', base: 620, per100: 82, bonus: 0.55, xp: 30, gap: 25, maxDist: 1800, unit: 'вызов' },
-  { id: 'trucker', name: 'Дальнобойщик', short: 'Дальнобой', about: 'Восьмиметровый «Кит» и хрупкий груз. Платят за расстояние и целость.', lvl: 6, icon: 'truck', poi: 'truck', base: 900, per100: 128, bonus: 0.6, xp: 42, gap: 40, maxDist: 2600, unit: 'рейс' },
-  { id: 'police', name: 'Патрульный', short: 'Полиция', about: 'Лови лихачей: догони, прижми к обочине, выпиши штраф.', lvl: 7, icon: 'shield', poi: 'police', base: 1500, per100: 0, bonus: 0.6, xp: 40, gap: 20, maxDist: 0, unit: 'задержание' },
+  { id: 'trucker', name: 'Дальнобойщик', short: 'Дальнобой', about: 'Восьмиметровый «Кит» и хрупкий груз. Платят за расстояние и целость.', lvl: 6, icon: 'truck', poi: 'truck', base: 500, per100: 100, bonus: 0.6, xp: 42, gap: 40, maxDist: 2600, unit: 'рейс' },
+  { id: 'police', name: 'Патрульный', short: 'Полиция', about: 'Лови лихачей: догони, прижми к обочине, выпиши штраф.', lvl: 7, icon: 'shield', poi: 'police', base: 3100, per100: 0, bonus: 0.6, xp: 40, gap: 20, maxDist: 0, unit: 'задержание' },
 ];
 export const JOB: Record<JobId, JobDef> = Object.fromEntries(JOBS.map((j) => [j.id, j])) as Record<JobId, JobDef>;
 export const rankOf = (xp: number) => Math.min(10, 1 + Math.floor(Math.sqrt(Math.max(0, xp) / 60)));
@@ -41,7 +41,7 @@ export const HOMES: HomeDef[] = [
 ];
 export interface BizDef { id: string; name: string; about: string; price: number; hour: number; icon: string; poi: string; lvl: number }
 export const BIZ: BizDef[] = [
-  { id: 'coffee', name: 'Кофейня «Пенка»', about: 'Капучино на Набережной. Утром очередь, вечером закат.', price: 90000, hour: 2400, icon: 'coffee', poi: 'bizCoffee', lvl: 3 },
+  { id: 'coffee', name: 'Кофейня «Пенка»', about: 'Капучино на Набережной. Утром очередь, вечером закат.', price: 70000, hour: 2400, icon: 'coffee', poi: 'bizCoffee', lvl: 3 },
   { id: 'shawarma', name: 'Шаурма у Михалыча', about: 'Легенда района. Работает, пока город не уснёт.', price: 320000, hour: 6400, icon: 'fork', poi: 'bizShawarma', lvl: 5 },
   { id: 'marina', name: 'Прокат лодок', about: 'Катера, паруса и туристы с фотоаппаратами.', price: 1100000, hour: 17500, icon: 'boat', poi: 'marina', lvl: 8 },
   { id: 'gas', name: 'АЗС «Штиль»', about: 'Половина города заправляется здесь.', price: 2700000, hour: 41000, icon: 'fuel', poi: 'bizGas', lvl: 11 },

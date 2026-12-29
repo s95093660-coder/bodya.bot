@@ -2,7 +2,7 @@
 import { pick, rand, randInt, type V2 } from '../core/math';
 import { KIND } from './materials';
 import { Frame, Kit } from './kit';
-import { embZ, PIER, PROM_X, WALL_OFF } from './layout';
+import { embZ, JETTIES, PIER, PROM_X, WALL_OFF } from './layout';
 import { edgeAt, type REdge, type RNode, type RoadNet } from './roads';
 import { SURF } from './ground';
 import { kiosk } from './buildings';
@@ -97,7 +97,7 @@ function embankment(k: Kit, e: REdge, s0: number, s1: number, nearStop: (x: numb
 export function seawall(k: Kit, stairs: number[]) {
   const Y = 4.19, x0 = PROM_X[0], x1 = PROM_X[1], step = 6, gap = 3.2;
   const zAt = (x: number) => embZ(x) + WALL_OFF;
-  const open = (x: number) => stairs.some((s) => Math.abs(s - x) < gap) || Math.abs(x - PIER.x) < PIER.w / 2 + 0.6;
+  const open = (x: number) => stairs.some((s) => Math.abs(s - x) < gap) || Math.abs(x - PIER.x) < PIER.w / 2 + 0.6 || JETTIES.some((s) => Math.abs(s - x) < 2.4);
   for (let x = x0; x < x1; x += step) {
     const a = x, c = Math.min(x + step, x1), za = zAt(a), zc = zAt(c), b = k.ch.base((a + c) / 2, za), n = k.ch.near((a + c) / 2, za);
     // плиты от края тротуара до стенки

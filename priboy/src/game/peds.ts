@@ -25,7 +25,7 @@ export function randomLook(): Look {
 let pid = 100000;
 
 export class Peds {
-  list: Ped[] = []; target = 14; private pool: Human[] = []; private looks: Look[] = []; private scene: THREE.Object3D; private city: City; private W: World; private spawnT = 0; private frame = 0;
+  list: Ped[] = []; target = 14; /** Гонка: дорогу не переходят. */ stay = false; private pool: Human[] = []; private looks: Look[] = []; private scene: THREE.Object3D; private city: City; private W: World; private spawnT = 0; private frame = 0;
   constructor(scene: THREE.Object3D, city: City, W: World) { this.scene = scene; this.city = city; this.W = W; for (let i = 0; i < 18; i++) this.looks.push(randomLook()); }
 
   private point(e: REdge, s: number, side: number, lat: number): WP { edgeAt(e, s, pp); const sw = side > 0 ? e.swR : e.swL, o = side * (e.w / 2 + Math.min(sw, 6) * (0.5 + lat)); return { x: pp.x - pp.dz * o, z: pp.z + pp.dx * o }; }
@@ -91,8 +91,8 @@ export class Peds {
       const w = p.path[0]; if (w) {
         const dx = w.x - p.x, dz = w.z - p.z, d = Math.hypot(dx, dz) || 1; tx = dx / d; tz = dz / d;
         if (w.gate && !p.crossing) { // ждём у зебры
-          let ok = walkLight(w.gate.n, w.gate.e); if (ok) for (const c of cars) { if (c.v < 1.5) continue; const { vx, vz } = c, mx = (p.x + w.x) / 2 - c.x, mz = (p.z + w.z) / 2 - c.z, D = Math.hypot(mx, mz); if (D < 6 + c.v * 1.8 && (mx * vx + mz * vz) / (D * Math.hypot(vx, vz) || 1) > 0.75) { ok = false; break; } }
-          p.wait += dt; if (ok || (p.wait > 9 && !w.gate.n.light)) { p.crossing = true; p.wait = 0; } else { sp = 0; p.yaw = dampAngle(p.yaw, Math.atan2(tx, tz), 5, dt); }
+          let ok = !this.stay && walkLight(w.gate.n, w.gate.e); if (ok) for (const c of cars) { if (c.v < 1.5) continue; const { vx, vz } = c, mx = (p.x + w.x) / 2 - c.x, mz = (p.z + w.z) / 2 - c.z, D = Math.hypot(mx, mz); if (D < 6 + c.v * 1.8 && (mx * vx + mz * vz) / (D * Math.hypot(vx, vz) || 1) > 0.75) { ok = false; break; } }
+          p.wait += dt; if (ok || (p.wait > 9 && !w.gate.n.light && !this.stay)) { p.crossing = true; p.wait = 0; } else { sp = 0; p.yaw = dampAngle(p.yaw, Math.atan2(tx, tz), 5, dt); }
         } else if (w.gate) sp = Math.max(sp, 1.7);
         if (d < 0.55 + sp * 0.06) { p.path.shift(); p.crossing = false; }
       }

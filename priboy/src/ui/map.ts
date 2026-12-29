@@ -23,7 +23,7 @@ export class CityMap {
   /** Маршрут по дорогам к цели; пересчитывается, если свернул не туда. */
   gps(dt: number) {
     const g = this.g, T = g.way ?? g.goal; if (!T || g.races.active) { this.route = []; this.routeLen = 0; return; } const moved = Math.hypot(T.x - this.rgx, T.z - this.rgz) > 6; if ((this.rt -= dt) > 0 && !moved) return; this.rt = 1.1; this.rgx = T.x; this.rgz = T.z; const d = Math.hypot(T.x - g.px, T.z - g.pz); if (d < 26) { this.route = [{ x: g.px, z: g.pz }, { x: T.x, z: T.z }]; this.routeLen = d; return; }
-    const r = g.city.roads.route(g.px, g.pz, T.x, T.z); r.push({ x: T.x, z: T.z }); this.route = r; let L = 0; for (let i = 1; i < r.length; i++) L += Math.hypot(r[i].x - r[i - 1].x, r[i].z - r[i - 1].z); this.routeLen = L + Math.hypot(r[0].x - g.px, r[0].z - g.pz);
+    const r = g.city.roads.route(g.px, g.pz, T.x, T.z, { yaw: g.player.car?.body.yaw, dir: T.dir }); r.push({ x: T.x, z: T.z }); this.route = r; let L = 0; for (let i = 1; i < r.length; i++) L += Math.hypot(r[i].x - r[i - 1].x, r[i].z - r[i - 1].z); this.routeLen = L + Math.hypot(r[0].x - g.px, r[0].z - g.pz);
   }
   /** Рисует карту вокруг точки: scale — пикселей на метр, rot — поворот. */
   draw(c: CanvasRenderingContext2D, w: number, h: number, cx: number, cz: number, scale: number, rot: number, o: { icons: boolean; mini: boolean; filter?: Set<string> }) {

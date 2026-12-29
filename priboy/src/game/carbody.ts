@@ -34,13 +34,15 @@ export class CarBody {
   get speed() { return Math.hypot(this.vx, this.vz); }
   place(x: number, z: number, yaw: number, g: Terrain) {
     this.x = x; this.z = z; this.yaw = yaw; this.vx = this.vz = this.vy = this.w = this.vf = this.vl = this.steer = 0; this.grounded = true; this.sunk = false; this.impact = 0; this.airTime = 0;
-    const p = this.sample(g); this.y = this.gy = p.y; this.pitch = p.pitch; this.roll = p.roll;
+    const p = this.sample(g); this.y = this.gy = p.y; this.pitch = p.pitch; this.roll = p.roll; this.steep = p.steep;
   }
-  private out = { y: 0, pitch: 0, roll: 0, front: 0, rear: 0 };
+  private out = { y: 0, pitch: 0, roll: 0, steep: 0 };
+  /** Крутизна под колёсами шаг назад: за уступ не пускаем, но отъехать даём всегда. */
+  private steep = 0;
   private sample(g: Terrain) {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), a = this.spec.wb / 2, b = Math.max(0.35, this.spec.W * 0.42), x = this.x, z = this.z;
     const fl = g.height(x + s * a + c * b, z + c * a - s * b), fr = g.height(x + s * a - c * b, z + c * a + s * b), rl = g.height(x - s * a + c * b, z - c * a - s * b), rr = g.height(x - s * a - c * b, z - c * a + s * b);
-    const o = this.out; o.front = (fl + fr) / 2; o.rear = (rl + rr) / 2; o.y = (o.front + o.rear) / 2; o.pitch = -Math.atan2(o.front - o.rear, a * 2); o.roll = Math.atan2((fl + rl - fr - rr) / 2, b * 2); return o;
+    const o = this.out, front = (fl + fr) / 2, rear = (rl + rr) / 2; o.steep = Math.max(Math.abs(front - rear) / (a * 2), Math.abs(fl + rl - fr - rr) / (b * 5.6)); o.y = (front + rear) / 2; o.pitch = -Math.atan2(front - rear, a * 2); o.roll = Math.atan2((fl + rl - fr - rr) / 2, b * 2); return o;
   }
 
   /** Кинематическое ведение по траектории: для трафика и чужих игроков. */
@@ -70,9 +72,11 @@ export class CarBody {
 
     if (this.grounded && !this.sunk) {
       const top = sp.top * this.mTop * (0.55 + 0.45 * this.power), acc = sp.acc * this.mAcc * this.power;
+      // «первая передача»: на малой скорости тяги хватает, чтобы выбраться с травы, песка и подъёма
+      const low = (2.6 + drag * 1.15 + Math.max(0, -Math.sin(this.pitch)) * 6.5) * this.power * (1 - smooth(2.5, 7, Math.abs(vf))), back = (3 + drag * 1.15 + Math.max(0, Math.sin(this.pitch)) * 6.5) * this.power;
       let a = 0;
-      if (inp.thr > 0) a += vf < -0.6 ? sp.brake * this.mBrake * mu * inp.thr : acc * (1 - Math.pow(clamp(vf / top, 0, 1.2), 2.2)) * inp.thr * Math.min(1, 0.35 + mu * 0.72);
-      if (inp.brk > 0) { if (vf > 0.6) { a -= sp.brake * this.mBrake * mu * inp.brk; this.braking = true; } else { const rv = clamp(-vf / 8.5, 0, 1); a -= acc * 0.62 * (1 - rv * rv) * inp.brk; } }
+      if (inp.thr > 0) a += vf < -0.6 ? sp.brake * this.mBrake * mu * inp.thr : Math.max(low, acc * (1 - Math.pow(clamp(vf / top, 0, 1.2), 2.2)) * Math.min(1, 0.35 + mu * 0.72)) * inp.thr;
+      if (inp.brk > 0) { if (vf > 0.6) { a -= sp.brake * this.mBrake * mu * inp.brk; this.braking = true; } else { const rv = clamp(-vf / 8.5, 0, 1); a -= Math.max(back, acc * 0.62) * (1 - rv * rv) * inp.brk; } }
       if (inp.hand) a -= Math.sign(vf) * Math.min(Math.abs(vf) / dt, sp.brake * 0.42 * mu);
       const res = (0.22 + drag + Math.abs(vf) * 0.028 + (inp.thr === 0 && inp.brk === 0 ? 0.75 : 0)) * Math.sign(vf);
       const slope = Math.sin(this.pitch) * 9.8 * 0.75; // нос вниз — разгоняет
@@ -95,10 +99,11 @@ export class CarBody {
     this.collide(W.col);
 
     // подвеска и рельеф
-    const p = this.sample(W.ground);
-    if (this.grounded && !this.sunk && (p.front - this.y > 0.75 || p.rear - this.y > 0.75)) { // уступ
-      this.x = px; this.z = pz; this.hit(this.speed, 0, 0); this.vx *= -0.25; this.vz *= -0.25; this.sample(W.ground);
+    let p = this.sample(W.ground);
+    if (this.grounded && !this.sunk && p.steep > 0.62 && p.steep > this.steep + 1e-4) { // уступ или обрыв: круче, чем было, не пускаем
+      this.x = px; this.z = pz; this.yaw -= this.w * dt; this.w = 0; this.hit(this.speed, 0, 0); this.vx *= -0.25; this.vz *= -0.25; p = this.sample(W.ground);
     }
+    this.steep = p.steep;
     if (!this.sunk && p.y < WATER_Y - 0.75 && this.y < WATER_Y - 0.55) this.sunk = true;
     if (this.sunk) { this.y = damp(this.y, Math.max(p.y, WATER_Y - 2.1), 0.7, dt); this.pitch = damp(this.pitch, 0.16, 1, dt); this.roll = damp(this.roll, 0, 1, dt); }
     else if (this.grounded) {

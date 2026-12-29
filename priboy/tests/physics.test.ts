@@ -2,6 +2,7 @@ import { describe, expect, it, beforeAll } from 'vitest';
 import { buildCity, type City } from '../src/world/city';
 import { CarBody, collideCars, type World } from '../src/game/carbody';
 import { CARS, SPEC } from '../src/entities/carspec';
+import { SURF } from '../src/world/ground';
 import { edgeAt } from '../src/world/roads';
 
 let city: City, W: World;
@@ -18,6 +19,11 @@ describe('физика машин', () => {
       console.log(s.id.padEnd(8), 'макс', (top * 3.6).toFixed(0), 'км/ч (паспорт', (s.top * 3.6).toFixed(0) + ')', '0–60:', t100.toFixed(1), 'с  тормозной путь с макс.', d.toFixed(0), 'м');
       expect(top).toBeGreaterThan(s.top * 0.82); expect(top).toBeLessThan(s.top * 1.02); expect(d).toBeLessThan(260);
     }
+  });
+  it('трогается и сдаёт назад на любом покрытии и на склоне', () => {
+    const bad: string[] = []; for (const s of CARS) for (const [name, surf] of Object.entries(SURF)) for (const k of [0, 0.3, -0.3]) { if (name === 'water') continue; const w: World = { ground: { height: (_x, z) => 50 + z * k, surf: () => surf as number }, col: { resolve: () => false } as never, wet: 0 };
+      for (const [dir, i] of [['вперёд', { thr: 1 }], ['назад', { brk: 1 }]] as const) { const b = new CarBody(s); b.place(0, 0, 0, w.ground); run(b, 3, i, w); const d = dir === 'назад' ? -b.z : b.z; if (d < 2) bad.push(`${s.id} ${name} уклон ${k} ${dir}: ${d.toFixed(1)} м`); } }
+    expect(bad).toEqual([]);
   });
   it('поворачивает туда, куда крутят руль, и не разворачивается сама', () => {
     for (const s of CARS) for (const v of [6, 12, 22]) {

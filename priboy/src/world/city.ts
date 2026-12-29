@@ -1,6 +1,6 @@
 // Сборка Прибойска: кварталы, памятные места, окраины. Отсюда геймплей берёт точки интереса.
 import { lerp, lineIntersect, noise2, pick, rand, randInt, rng } from '../core/math';
-import { BLOCKS, embZ, LIGHTHOUSE, PIER, PROM_X, QUAY, WALL_OFF, WHEEL, type District } from './layout';
+import { BLOCKS, embZ, JETTIES, LIGHTHOUSE, PIER, PROM_X, QUAY, WALL_OFF, WHEEL, type District } from './layout';
 import { Ground, SURF, coastZ } from './ground';
 import { edgeAt, RoadNet, type REdge } from './roads';
 import { Chunks } from './chunks';
@@ -66,8 +66,8 @@ export function buildCity(onStep?: (t: number) => void): City {
   const B = (i: number) => blocks[i];
 
   const stops = makeStops(roads, [
-    ['a4', 'b4', 0.3, 'Вокзал'], ['b4', 'c4', 0.55, 'Площадь Ветров'], ['c4', 'd4', 0.5, 'Проспект Прибоя'], ['e4', 'e3', 0.42, 'Пирс'], ['e3', 'e2', 0.5, 'Пляж «Волна»'], ['e2', 'd2', 0.5, 'Отель «Бриз»'],
-    ['c2', 'b2', 0.5, 'Больница'], ['b2', 'a2', 0.5, 'Матросская слобода'], ['a2', 'a3', 0.6, 'Депо'],
+    ['a4', 'b4', 0.3, 'Вокзал'], ['b4', 'c4', 0.55, 'Площадь Ветров'], ['c4', 'd4', 0.68, 'Проспект Прибоя'], ['e4', 'e3', 0.55, 'Пирс'], ['e3', 'e2', 0.5, 'Пляж «Волна»'], ['e2', 'd2', 0.5, 'Отель «Бриз»'],
+    ['c2', 'b2', 0.7, 'Больница'], ['b2', 'a2', 0.5, 'Матросская слобода'], ['a2', 'a3', 0.6, 'Депо'],
     ['a5', 'a6', 0.45, 'Рынок'], ['b6', 'b5', 0.4, 'ТЦ «Гавань»'], ['d5', 'd6', 0.5, 'Новый берег'],
   ]);
 
@@ -267,11 +267,11 @@ export function buildCity(onStep?: (t: number) => void): City {
     refs.ferris = LM.ferris(k); P('ferris', 'Колесо обозрения', 'fun', 'wheel', [WHEEL.x, WHEEL.z - 9], Math.PI);
     refs.pier = LM.pier(k); P('pier', 'Пирс', 'job', 'fish', [PIER.x, PIER.z1 + 6], 0);
     // марина
-    for (const x of [196, 240, 284]) {
+    for (const x of JETTIES) {
       const z0 = embZ(x) + WALL_OFF, F = new Frame(x, z0 + 30, 0), y = 1.1; k.pad(F, 0, 0, 3.2, 58, 'wood', SURF.wood, { y, uv: 3 }); const n = k.ch.base(x, z0 + 30); n.set({ layer: 'wood', kind: KIND.matte, color: '#b98455' }); k.lbox(n, F, 0, 0.5, 0, 3.2, 0.58, 58, { top: false, s0: 0.6 });
       n.set({ layer: 'white', kind: KIND.matte, color: '#8d7358' }); for (let q = -26; q <= 26; q += 13) for (const s of [-1, 1]) n.cyl(x + s * 1.7, -3, z0 + 30 + q, 0.16, 0.16, 5.2, 6);
       for (let q = 0; q < 5; q++) for (const s of [-1, 1]) if (r() < 0.86) LM.boat(k, x + s * (6.8 + rand(r, 0, 0.6)), z0 + 9 + q * 10.6, (s * Math.PI) / 2, rand(r, 7.5, 12), pick(r, ['#fbfaf4', '#f4f1e8', '#1f8f8a', '#ff7a55', '#274b5c']), r() < 0.5);
-      const w = 4; k.g.quad([x - w / 2, 4.19, z0], [x - w / 2, y, z0 + 3.4], [x + w / 2, y, z0 + 3.4], [x + w / 2, 4.19, z0], SURF.wood); n.set({ layer: 'wood', kind: KIND.matte, color: '#c98d5a' }); n.quad([x - w / 2, y, z0 + 3.4], [x + w / 2, y, z0 + 3.4], [x + w / 2, 4.19, z0], [x - w / 2, 4.19, z0], 0, 0, 1, 1); for (const q of [12, 34, 52]) k.lamp(x + 1.3, z0 + q, 0, 'park');
+      const w = 3.6, R = 8; k.g.quad([x - w / 2, 4.19, z0], [x - w / 2, y, z0 + R], [x + w / 2, y, z0 + R], [x + w / 2, 4.19, z0], SURF.wood); n.set({ layer: 'wood', kind: KIND.matte, color: '#c98d5a' }); n.quad([x - w / 2, y, z0 + R], [x + w / 2, y, z0 + R], [x + w / 2, 4.19, z0], [x - w / 2, 4.19, z0], 0, 0, 1, 2.4); for (const s of [-1, 1]) { n.set({ layer: 'wood', kind: KIND.matte, color: '#b07a48' }); n.beam([x + s * w / 2, 4.1, z0], [x + s * w / 2, y - 0.05, z0 + R], 0.24, 0.2); n.set({ layer: 'white', kind: KIND.matte, color: '#f4f1e8' }); n.beam([x + s * w / 2, 5.15, z0], [x + s * w / 2, y + 1, z0 + R], 0.08); for (let q = 0; q <= 4; q++) { const t = q / 4, yy = 4.19 + (y - 4.19) * t; n.beam([x + s * w / 2, yy - 0.1, z0 + R * t], [x + s * w / 2, yy + 0.98, z0 + R * t], 0.08); } k.col.box(x + s * (w / 2 + 0.05), z0 + R / 2, 0.16, R, 0, y - 1, 5.2, 'rail'); } for (const q of [12, 34, 52]) k.lamp(x + 1.3, z0 + q, 0, 'park');
     }
     P('marina', 'Марина', 'business', 'boat', [240, embZ(240) + WALL_OFF - 4], 0);
     // пляж
@@ -320,7 +320,7 @@ export function buildCity(onStep?: (t: number) => void): City {
     for (let i = 0; i < 90; i++) { const a = r() * 6.283, q = rand(r, 0.82, 1.08), x = -612 + Math.cos(a) * 118 * q, z = 452 + Math.sin(a) * 104 * q; if (x < -470 && away(x, z, 8) && k.h(x, z) > -3) k.rock(x, z, rand(r, 0.8, 3.4)); }
     for (let i = 0; i < 46; i++) { const x = rand(r, -470, 160), z = coastZ(x) + rand(r, -2, 5); if (Math.abs(x) > 14 && Math.abs(x - WHEEL.x) > 16 && noise2(x * 0.05, 3) > 0.62) k.rock(x, z, rand(r, 0.4, 1.5)); }
     // ракушки-коллекционки: спрятаны по всему городу
-    for (const [x, z] of [[PIER.x + 11, PIER.z1 + 19], [-630, 512], [-612, 486], [24, -572], [-420, -604], [396, -548], [-440, 398], [-300, 420], [138, 414], [306, 366], [640, 396], [330, 398], [500, 306], [-8, -232], [-470, -270], [470, -262], [68, -22], [-72, 28], [-124, 74], [120, 100], [-262, -100], [-206, 150], [210, -104], [240, 60], [376, 146], [430, 20], [-366, -100], [-380, 26], [-372, 160], [-360, 290], [-214, 282], [-70, 282], [70, 282], [214, 270], [370, 270], [596, 340], [280, 404], [-520, 318], [690, -210], [-690, -214]] as [number, number][]) { let px = x, pz = z; for (let t = 0; t < 24 && !col.free(px, pz, 1.1); t++) { px = x + rand(r, -1, 1) * (2 + t); pz = z + rand(r, -1, 1) * (2 + t); } shells.push([px, ground.height(px, pz), pz]); }
+    for (const [x, z] of [[PIER.x + 11, PIER.z1 + 19], [-630, 512], [-612, 486], [24, -572], [-420, -604], [396, -548], [-440, 398], [-300, 420], [138, 414], [196, 396], [640, 396], [330, 398], [500, 306], [-8, -232], [-470, -270], [470, -262], [68, -22], [-72, 28], [-124, 74], [120, 100], [-262, -100], [-206, 150], [210, -104], [240, 60], [376, 146], [430, 20], [-366, -100], [-380, 26], [-372, 160], [-360, 290], [-214, 282], [-70, 282], [70, 282], [214, 270], [370, 270], [596, 340], [283.6, 401], [-520, 318], [690, -210], [-690, -214]] as [number, number][]) { let px = x, pz = z; for (let t = 0; t < 24 && !col.free(px, pz, 1.1); t++) { px = x + rand(r, -1, 1) * (2 + t); pz = z + rand(r, -1, 1) * (2 + t); } shells.push([px, ground.height(px, pz), pz]); }
     P('fishShop', 'Рыбный склад', 'service', 'fish', [352, embZ(352) - 9], 0); P('raceStart', 'Старт гонок', 'fun', 'flag', [-250, -302], 0);
   }
   /** Ближайшее свободное место вокруг точки. */

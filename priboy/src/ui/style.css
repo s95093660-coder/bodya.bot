@@ -73,7 +73,8 @@ h1, h2, h3, p { margin: 0; }
 .toast.out { opacity: 0; transition: opacity .25s; }
 @keyframes tin { from { transform: translateY(-9px); opacity: 0; } }
 
-.speed { position: absolute; left: 50%; bottom: calc(10px + var(--sb)); transform: translateX(-50%); width: calc(132px * var(--k)); text-align: center; }
+.speed { position: absolute; left: calc(50% - 78px * var(--k)); bottom: calc(10px + var(--sb)); transform: translateX(-50%); width: calc(132px * var(--k)); text-align: center; }
+.no-touch .speed { left: 50%; } .left .speed { left: calc(50% + 78px * var(--k)); }
 .speed svg { display: block; width: 100%; }
 .speed .v { position: absolute; left: 0; right: 0; top: 33%; font: 700 calc(29px * var(--k))/1 var(--disp); letter-spacing: -.03em; }
 .speed .u { position: absolute; left: 0; right: 0; top: 66%; font-size: 10.5px; font-weight: 600; color: #cfe1e2; }
@@ -211,7 +212,7 @@ h1, h2, h3, p { margin: 0; }
   .tc { left: calc(10px + var(--sl)); right: calc(10px + var(--sr)); width: auto; transform: none; top: calc(104px * var(--k) + 72px + var(--st)); }
   .sheet { left: calc(6px + var(--sl)); right: calc(6px + var(--sr)); top: auto; width: auto; height: min(84vh, 720px); animation-name: sheetp; } .sheet.side { height: 50vh; } .sheet.big { top: calc(6px + var(--st)); height: auto; }
   @keyframes sheetp { from { transform: translateY(28px); opacity: 0; } }
-  .speed { bottom: calc(158px * var(--k) + var(--sb)); } .caraux { right: calc(14px + var(--sr)); bottom: calc(146px * var(--k) + var(--sb)); flex-direction: column-reverse; } .left .caraux { left: calc(14px + var(--sl)); } .m-car .use { bottom: calc(262px * var(--k) + var(--sb)) !important; right: auto !important; left: calc(14px + var(--sl)); } #ui .st { width: calc(82px * var(--k)); } #ui .st:last-child { left: calc(92px * var(--k)); } .pedals { width: calc(166px * var(--k)); } #ui .brake { width: calc(80px * var(--k)); right: calc(84px * var(--k)); }
+  .speed, .left .speed { left: 50%; bottom: calc(158px * var(--k) + var(--sb)); } .caraux { right: calc(14px + var(--sr)); bottom: calc(146px * var(--k) + var(--sb)); flex-direction: column-reverse; } .left .caraux { left: calc(14px + var(--sl)); } .m-car .use { bottom: calc(262px * var(--k) + var(--sb)) !important; right: auto !important; left: calc(14px + var(--sl)); } #ui .st { width: calc(82px * var(--k)); } #ui .st:last-child { left: calc(92px * var(--k)); } .pedals { width: calc(166px * var(--k)); } #ui .brake { width: calc(80px * var(--k)); right: calc(84px * var(--k)); }
   .drift { bottom: calc(286px * var(--k) + var(--sb)); } .subt { width: calc(100vw - 32px); bottom: calc(300px * var(--k) + var(--sb)); } .rew { bottom: calc(330px * var(--k) + var(--sb)); } .rad { top: auto; bottom: calc(300px * var(--k) + var(--sb)); } .joy { width: 52vw; height: 44%; } .feed { width: 62vw; bottom: calc(230px * var(--k) + var(--sb)); }
   .title { background: linear-gradient(0deg, rgba(4, 22, 29, .82), rgba(4, 22, 29, .1) 62%, transparent); } .dlg img { width: 62px; height: 62px; } .dlg { padding: 11px 13px; } .emo { left: calc(12px + var(--sl)); } #ui .emo button { width: auto; }
 }

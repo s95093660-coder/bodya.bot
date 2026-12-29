@@ -327,16 +327,17 @@ export class RoadNet {
     return best;
   }
 
-  /** Кратчайший маршрут по дорогам; возвращает точки оси. */
-  route(x0: number, z0: number, x1: number, z1: number): V2[] {
+  /** Кратчайший маршрут по дорогам; возвращает точки оси. o.yaw — куда смотрит машина (разворот на месте стоит дороже), o.dir — в какую сторону нужно ехать мимо цели. */
+  route(x0: number, z0: number, x1: number, z1: number, o: { yaw?: number; dir?: [number, number] } = {}): V2[] {
     const A = this.nearest(x0, z0), B = this.nearest(x1, z1);
+    const pa = edgeAt(A.e, A.s), look = o.yaw === undefined ? 0 : pa.dx * Math.sin(o.yaw) + pa.dz * Math.cos(o.yaw), turn = (d: 1 | -1) => (look * d < -0.35 ? 70 : 0);
+    const pb = edgeAt(B.e, B.s), along = o.dir ? pb.dx * o.dir[0] + pb.dz * o.dir[1] : 0, want = Math.abs(along) < 0.3 ? 0 : Math.sign(along);
     const pt = (e: REdge, s: number): V2 => { const p = edgeAt(e, s); return { x: p.x, z: p.z }; };
     const seg = (e: REdge, s: number, t: number): V2[] => { const r: V2[] = [pt(e, s)]; const st = s < t ? 1 : -1; for (const [i, c] of (st > 0 ? e.cum.map((c, i) => [i, c]) : e.cum.map((c, i) => [i, c]).reverse())) if (st > 0 ? c > s && c < t : c < s && c > t) r.push({ x: e.pts[i].x, z: e.pts[i].z }); r.push(pt(e, t)); return r; };
-    if (A.e === B.e) return seg(A.e, A.s, B.s);
     const N = this.nodes.length, D = new Float64Array(N).fill(Infinity), prev: (REdge | null)[] = new Array(N).fill(null), done = new Uint8Array(N);
-    D[A.e.a.i] = A.s; D[A.e.b.i] = A.e.len - A.s;
-    const goal = (n: RNode) => (n === B.e.a ? B.s : n === B.e.b ? B.e.len - B.s : Infinity);
-    let best = Infinity, bn: RNode | null = null;
+    D[A.e.a.i] = A.s + turn(-1); D[A.e.b.i] = A.e.len - A.s + turn(1);
+    const goal = (n: RNode) => (n === B.e.a && want >= 0 ? B.s : n === B.e.b && want <= 0 ? B.e.len - B.s : Infinity), sd = B.s >= A.s ? 1 : -1;
+    let best = A.e === B.e && (!want || want === sd) ? Math.abs(B.s - A.s) + turn(sd) : Infinity, bn: RNode | null = null; const direct = best < Infinity;
     for (;;) {
       let u = -1, m = Infinity;
       for (let i = 0; i < N; i++) if (!done[i] && D[i] < m) { m = D[i]; u = i; }
@@ -345,9 +346,9 @@ export class RoadNet {
       const nu = this.nodes[u];
       const gg = m + goal(nu);
       if (gg < best) { best = gg; bn = nu; }
-      for (const e of nu.e) { const v = this.other(e, nu); const w = m + e.len * (e.type === 'hill' ? 1.25 : e.type === 'lane' ? 1.2 : 1); if (w < D[v.i]) { D[v.i] = w; prev[v.i] = e; } }
+      for (const e of nu.e) { if (want && e === B.e) continue; const v = this.other(e, nu); const w = m + e.len * (e.type === 'hill' ? 1.25 : e.type === 'lane' ? 1.2 : 1); if (w < D[v.i]) { D[v.i] = w; prev[v.i] = e; } }
     }
-    if (!bn) return [{ x: x0, z: z0 }, { x: x1, z: z1 }];
+    if (!bn) return direct ? seg(A.e, A.s, B.s) : want ? this.route(x0, z0, x1, z1, { yaw: o.yaw }) : [{ x: x0, z: z0 }, { x: x1, z: z1 }];
     const path: V2[] = [];
     let cur = bn;
     const chain: { e: REdge; from: RNode }[] = [];
@@ -359,4 +360,6 @@ export class RoadNet {
     for (const p of path) { const l = out[out.length - 1]; if (!l || Math.hypot(l.x - p.x, l.z - p.z) > 0.5) out.push(p); }
     return out;
   }
+  /** Длина маршрута по дорогам, м. */
+  length(x0: number, z0: number, x1: number, z1: number, o: { yaw?: number; dir?: [number, number] } = {}): number { const r = this.route(x0, z0, x1, z1, o); let L = Math.hypot(r[0].x - x0, r[0].z - z0) + Math.hypot(r[r.length - 1].x - x1, r[r.length - 1].z - z1); for (let i = 1; i < r.length; i++) L += Math.hypot(r[i].x - r[i - 1].x, r[i].z - r[i - 1].z); return L; }
 }

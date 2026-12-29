@@ -15,8 +15,10 @@ import '@fontsource/unbounded/latin-800.css';
 import '@fontsource/unbounded/latin-ext-700.css';
 import '@fontsource/unbounded/latin-ext-800.css';
 import './ui/style.css';
+import { Driver } from './game/driver';
 import { Game } from './game/game';
 import { guessQuality, type Quality } from './game/gfx';
+import { lanePath } from './game/lanes';
 import { Store } from './game/store';
 import { dayOf } from '../shared/economy';
 import { platform } from './platform/platform';
@@ -45,7 +47,7 @@ async function main() {
   await Promise.race([Promise.all(F.flatMap((f) => [document.fonts.load(f, 'Прибой'), document.fonts.load(f, 'Priboy 125'), document.fonts.load(f, '₽')])), new Promise((r) => setTimeout(r, 5000))]).catch(() => undefined);
   await platform.init(); const store = new Store(); await store.load();
   const q = (['low', 'medium', 'high', 'ultra'].includes(store.set.quality) ? store.set.quality : guessQuality()) as Quality;
-  const g = new Game(canvas, root, store, q); if (import.meta.env.DEV || new URLSearchParams(location.search).has('dbg')) debug(g);
+  const g = new Game(canvas, root, store, q); if (import.meta.env.DEV || (__DEMO__ && new URLSearchParams(location.search).has('dbg'))) debug(g);
   store.on(() => g.ui.refresh()); await g.init(step); step(1, 'Готово');
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); g.stop(); store.save(true); fail('Телефону не хватило видеопамяти. Перезапусти игру: прогресс сохранён.'); });
   for (const sku of await platform.pending()) g.act({ t: 'iap', sku });
@@ -63,10 +65,10 @@ function arrival(g: Game): Shot { const P = g.player, s = Math.sin(P.yaw), c = M
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 function fail(why: string) { const e = document.createElement('div'); e.className = 'boot'; e.innerHTML = `<div class="logo">ПРИБОЙ</div><p class="tip"></p><button class="btn go">Перезапустить</button>`; e.querySelector('.tip')!.textContent = why; e.querySelector('button')!.addEventListener('click', () => location.reload()); boot.remove(); root.append(e); }
 
-/** Отладка в режиме разработки: window.dbg. */
+/** Отладка и автопроверки: window.dbg. Есть только в режиме разработки и в демо-сборке с ?dbg. */
 function debug(g: Game) {
   (window as unknown as { dbg: unknown }).dbg = {
-    g, step(n: number, dt = 1 / 30) { for (let i = 0; i < n; i++) g.tick(dt); }, render() { g.render(1 / 60); },
+    g, Driver, lanePath, step(n: number, dt = 1 / 30) { for (let i = 0; i < n; i++) g.tick(dt); }, render() { g.render(1 / 60); },
     shot(x: number, y: number, z: number, tx: number, ty: number, tz: number, hour: number, fov = 60, abs = 0) { const G = g.city.ground, a = abs ? 0 : G.height(x, z), b = abs ? 0 : G.height(tx, tz), V = g.cam.cam.position.constructor as new (x: number, y: number, z: number) => typeof g.cam.cam.position; g.gfx.env.hour = hour; g.cam.cine = { p: new V(x, y + a, z), t: new V(tx, ty + b, tz), fov }; g.cam.snap(); g.tick(0.001); g.gfx.env.update(0, g.cam.cam, true); g.render(1 / 60); g.cam.cine = null; return { calls: g.gfx.r.info.render.calls, tris: g.gfx.r.info.render.triangles }; },
   };
 }

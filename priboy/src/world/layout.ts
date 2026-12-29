@@ -118,6 +118,8 @@ export const WALL_OFF = 4.3 + 9 + 0.6;
 export const PROM_X: [number, number] = [-446, 318];
 /** Причальная стенка порта. */
 export const QUAY = { x0: 326, x1: 646, z: 404, y: 3.4 };
-export const PIER = { x: 0, z0: 372, z1: 520, w: 7, y: 3.7 };
+export const PIER = { x: 0, z0: 363.6, z1: 520, w: 7, y: 3.7 };
+/** Мостки марины: x каждого. */
+export const JETTIES = [196, 240, 284];
 export const LIGHTHOUSE = { x: -626, z: 498 };
 export const WHEEL = { x: -96, z: 386 };

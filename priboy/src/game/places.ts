@@ -77,6 +77,7 @@ export class Places {
   private shown: string | null = null;
   demo(id: string | null, style: Partial<CarStyle> = {}): Vehicle {
     const g = this.g; if (!this.stands.length) this.showroom(); if (!this.stands.length) for (let i = 0; i < 4; i++) this.stands.push(this.stand(i));
+    for (let i = 1; i < 4; i++) this.stands[i].hidden = !!id;
     const v = this.stands[0]; if (id && this.shown === id) { v.vis.apply({ ...v.vis.style, ...style } as CarStyle); return v; } if (!id && !this.shown) return v;
     g.dropVehicle(v); this.shown = id; return (this.stands[0] = id ? this.exhibit(id, style, g.city.poi.stand0) : this.stand(0));
   }
