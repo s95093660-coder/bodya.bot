@@ -1,7 +1,7 @@
 // Экономика: чистая функция «состояние + действие → новое состояние».
 // Один и тот же код считает деньги офлайн и на сервере, поэтому клиенту верить не нужно.
 import { BIZ, BIZ_MAX, bizRate, bizUpCost, CAR_PRICE, DAILY, FISH, FOOD, FUEL_PRICE, HOMES, JOB, levelOf, NEONS, PACKS, PAINTS, partCost, PART_MAX, PEARL_RUB, PLATE_PEARL, PROMO, RACES, rankOf, RENAME_COST, repairCost, RIMS, rimCost, SEASON, SEASON_FREE, SEASON_PREM, SEASON_PRICE, SHELLS, spoilerCost, SPOILERS, STARTER, TASKS, VIP_DAYS, VIP_PRICE, type JobId, type Part, type Reward } from './catalog.ts';
-import { cleanLook, CLOTH, DEFAULT_LOOK, type Look } from './wardrobe.ts';
+import { cleanLook, CLOTH, DEFAULT_LOOK, SKIN_SET, SLOTS, wearSkin, type Look } from './wardrobe.ts';
 
 export interface OwnedCar { id: string; paint: string; plate: string; rim: number; spoiler: number; neon: string; kit: number; parts: Record<Part, number>; fuel: number; hp: number; km: number }
 export interface Save {
@@ -19,7 +19,7 @@ export type Action =
   | { t: 'job'; job: JobId; dist: number; q: number } | { t: 'fish'; id: string; w: number } | { t: 'sellFish' }
   | { t: 'buyCar'; id: string; paint: string; plate: string } | { t: 'giveCar'; id: string; paint: string; plate: string } | { t: 'sellCar'; i: number } | { t: 'active'; i: number } | { t: 'carState'; i: number; fuel: number; hp: number; km: number }
   | { t: 'paint'; i: number; c: string } | { t: 'neon'; i: number; c: string } | { t: 'rim'; i: number; n: number } | { t: 'spoiler'; i: number; n: number } | { t: 'part'; i: number; p: Part } | { t: 'plate'; i: number; plate: string } | { t: 'fuel'; i: number; l: number } | { t: 'repair'; i: number }
-  | { t: 'cloth'; id: string } | { t: 'look'; look: Look } | { t: 'name'; name: string; look: Look } | { t: 'rename'; name: string }
+  | { t: 'cloth'; id: string } | { t: 'skin'; id: string } | { t: 'look'; look: Look } | { t: 'name'; name: string; look: Look } | { t: 'rename'; name: string }
   | { t: 'home'; id: string } | { t: 'biz'; id: string } | { t: 'bizUp'; id: string } | { t: 'collect' }
   | { t: 'daily' } | { t: 'task'; id: string } | { t: 'season'; lvl: number; prem: boolean } | { t: 'seasonBuy' } | { t: 'vip' } | { t: 'exchange'; n: number }
   | { t: 'promo'; code: string } | { t: 'fine'; sum: number; why: string } | { t: 'race'; id: string; place: number; time: number } | { t: 'raceFee'; id: string } | { t: 'story'; step: number } | { t: 'shell'; i: number }
@@ -76,7 +76,7 @@ export function apply(s: Save, a: Action, now: number): Result {
   const newCar = (id: string, paint: string, plate: string): OwnedCar => ({ id, paint: PAINTS.some((p) => p.c === paint) ? paint : PAINTS[0].c, plate: PLATE_RE.test(plate) ? plate : 'М017ОР', rim: id === 'volna' || id === 'nerpa' || id === 'strizh' || id === 'pelikan' ? 0 : id === 'val' ? 2 : id === 'katran' || id === 'krab' ? 3 : id === 'nord' ? 1 : 4, spoiler: id === 'katran' ? 1 : id === 'kosatka' ? 2 : 0, neon: '', kit: 0, parts: { engine: 0, gear: 0, grip: 0, brake: 0 }, fuel: 0.75, hp: 100, km: 0 });
 
   switch (a.t) {
-    case 'name': { const n = cleanName(a.name); if (n.length < 2) return no('Имя короче двух букв'); s.name = n; s.look = cleanLook(a.look); for (const k of ['top', 'bottom', 'shoes', 'hat', 'acc'] as const) { const c = CLOTH[s.look[k]]; if (c.price > 5500 || c.pearl || c.season || c.work) s.look[k] = DEFAULT_LOOK[k]; if (!s.cloth.includes(s.look[k])) s.cloth.push(s.look[k]); } s.made = true; break; }
+    case 'name': { const n = cleanName(a.name); if (n.length < 2) return no('Имя короче двух букв'); s.name = n; s.look = cleanLook(a.look); for (const k of ['top', 'bottom', 'shoes', 'hat', 'acc'] as const) { const c = CLOTH[s.look[k]]; if (c.price > 5500 || c.pearl || c.season || c.work || c.set) s.look[k] = DEFAULT_LOOK[k]; if (!s.cloth.includes(s.look[k])) s.cloth.push(s.look[k]); } s.made = true; break; }
     case 'rename': { const n = cleanName(a.name); if (n.length < 2) return no('Имя короче двух букв'); if (n === s.name) return no('Это имя и так твоё'); if (!pay(RENAME_COST)) return no('Не хватает денег'); s.name = n; break; }
     case 'job': {
       const j = own(JOB, a.job); if (!j || a.job === 'fisher') return no('Нет такой работы'); if (lvl0 < j.lvl) return no(`Нужен ${j.lvl} уровень`); if (!gap('job', j.gap)) return no('Слишком быстро');
@@ -98,7 +98,8 @@ export function apply(s: Save, a: Action, now: number): Result {
     case 'plate': { const c = car(a.i); if (!c) return no('Нет такой машины'); if (!PLATE_RE.test(a.plate)) return no('Формат: буква, три цифры, две буквы'); if (!payP(PLATE_PEARL)) return no('Не хватает жемчуга'); c.plate = a.plate; break; }
     case 'fuel': { const c = car(a.i); if (!c) return no('Нет такой машины'); const T = CAR_PRICE[c.id].tank, l = Math.min(fin(a.l, 0, T), T * (1 - c.fuel)); if (l < 0.5) return no('Бак полон'); const cost = Math.ceil(l * FUEL_PRICE); if (!pay(cost)) return no('Не хватает денег'); c.fuel = Math.min(1, c.fuel + l / T); break; }
     case 'repair': { const c = car(a.i); if (!c) return no('Нет такой машины'); if (c.hp >= 100) return no('Машина целая'); if (!pay(repairCost(CAR_PRICE[c.id].price, c.hp))) return no('Не хватает денег'); c.hp = 100; break; }
-    case 'cloth': { const c = own(CLOTH, a.id); if (!c || c.work || c.season) return no('Не продаётся'); if (s.cloth.includes(c.id)) return no('Уже куплено'); if (c.pearl ? !payP(c.pearl) : !pay(c.price)) return no(c.pearl ? 'Не хватает жемчуга' : 'Не хватает денег'); s.cloth.push(c.id); s.look = { ...s.look, [c.slot]: c.id }; prog('cloth', 1); break; }
+    case 'cloth': { const c = own(CLOTH, a.id); if (!c || c.work || c.season || c.set) return no('Не продаётся'); if (s.cloth.includes(c.id)) return no('Уже куплено'); if (c.pearl ? !payP(c.pearl) : !pay(c.price)) return no(c.pearl ? 'Не хватает жемчуга' : 'Не хватает денег'); s.cloth.push(c.id); s.look = { ...s.look, [c.slot]: c.id }; prog('cloth', 1); break; }
+    case 'skin': { const k = own(SKIN_SET, a.id); if (!k) return no('Нет такого скина'); if (SLOTS.every((x) => s.cloth.includes(k[x]))) return no('Уже куплено'); if (k.pearl ? !payP(k.pearl) : !pay(k.price)) return no(k.pearl ? 'Не хватает жемчуга' : 'Не хватает денег'); for (const x of SLOTS) if (!s.cloth.includes(k[x])) s.cloth.push(k[x]); s.look = wearSkin(s.look, k); prog('cloth', 1); break; }
     case 'look': { const l = cleanLook(a.look); for (const k of ['top', 'bottom', 'shoes', 'hat', 'acc'] as const) if (!s.cloth.includes(l[k])) return no('Этой вещи нет в гардеробе'); s.look = l; break; }
     case 'home': { const h = HOMES.find((x) => x.id === a.id); if (!h) return no('Нет такого жилья'); if (s.homes.includes(h.id)) return no('Уже твоё'); if (!pay(h.price)) return no('Не хватает денег'); s.homes.push(h.id); xp(60); break; }
     case 'biz': { const b = BIZ.find((x) => x.id === a.id); if (!b) return no('Нет такого бизнеса'); if (s.biz[b.id]) return no('Уже твой'); if (lvl0 < b.lvl) return no(`Нужен ${b.lvl} уровень`); if (!pay(b.price)) return no('Не хватает денег'); s.biz[b.id] = { lvl: 1, t: now }; xp(90); break; }

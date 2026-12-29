@@ -21,11 +21,19 @@ export class Pics {
   face(l: Look, bg = '#25c2b7'): string {
     return this.get('f' + JSON.stringify(l) + bg, () => {
       const h = new Human(l, 2); h.mode = 'free'; for (let i = 0; i < 12; i++) h.update(0.05, 0, i === 0);
-      const y = l.sex === 1 ? 1.5 : 1.59;
+      const y = l.sex === 1 ? 1.57 : 1.665;
       this.cam.fov = 22; this.cam.position.set(0.42, y + 0.05, 1.72); this.cam.lookAt(0, y - 0.03, 0);
       const url = this.shoot(h.root, 168, 168, bg); h.dispose(); return url;
     });
   }
+  /** Человек в полный рост: карточка скина. */
+  body(l: Look, bg: string): string {
+    return this.get('b' + JSON.stringify(l) + bg, () => {
+      const h = new Human(l, 2); h.mode = 'free'; for (let i = 0; i < 12; i++) h.update(0.05, 0, i === 0); h.root.rotation.y = 0.32; const H = l.sex === 1 ? 1.72 : 1.82;
+      this.cam.fov = 15; this.cam.position.set(0, H * 0.72, 5.2); this.cam.lookAt(0, H * 0.668, 0); const url = this.shoot(h.root, 184, 172, bg); h.dispose(); return url;
+    });
+  }
+  has(l: Look, bg: string) { return this.cache.has('b' + JSON.stringify(l) + bg); }
   car(id: string, paint: string, look: { rim?: number; spoiler?: number; livery?: Livery } = {}, bg = '#0b2630'): string {
     return this.get('c' + id + paint + (look.rim ?? '') + (look.spoiler ?? '') + (look.livery ?? '') + bg, () => {
       const s = SPEC[id], v = new CarVisual(s, { paint, plate: 'М017ОР', look: { rim: s.rim, ...look } }), k = Math.max(s.L, s.H * 1.9);
@@ -37,7 +45,7 @@ export class Pics {
   private get(key: string, make: () => string): string {
     let u = this.cache.get(key); if (u) return u;
     try { u = make(); } catch { u = ''; }
-    if (this.cache.size > 90) this.cache.delete(this.cache.keys().next().value!);
+    if (this.cache.size > 160) this.cache.delete(this.cache.keys().next().value!);
     this.cache.set(key, u); return u;
   }
   /** Снимает объект в угол основного холста и сразу копирует пиксели: следующий кадр игры их закроет. */

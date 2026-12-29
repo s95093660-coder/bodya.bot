@@ -1,7 +1,7 @@
 // Начало игры: титр над живым городом, создание персонажа, короткое вступление.
 import * as THREE from 'three';
 import { cleanName } from '../../shared/economy';
-import { CLOTHES, DEFAULT_LOOK, FACES, HAIR_COLORS, HAIRS, SKINS, type Look, type Slot } from '../../shared/wardrobe';
+import { CLOTHES, DEFAULT_LOOK, FACES, HAIR_COLORS, SHAPES, SKINS, type Look, type Slot } from '../../shared/wardrobe';
 import { lerp, smooth } from '../core/math';
 import type { Game } from '../game/game';
 import { install, platform } from '../platform/platform';
@@ -39,14 +39,14 @@ function fullscreen() { if (__TARGET__ !== 'web' || !matchMedia('(pointer: coars
 const NAMES: string[][] = [['Артём', 'Максим', 'Кирилл', 'Денис', 'Миша', 'Рома', 'Глеб', 'Тимур', 'Егор', 'Саша'], ['Аня', 'Лена', 'Даша', 'Катя', 'Вика', 'Полина', 'Ника', 'Юля', 'Соня', 'Рита']], LAST = ['Бриз', 'Мороз', 'Коваль', 'Чайка', 'Ветер', 'Якорь', 'Маяк', 'Залив', 'Сокол', 'Причал', 'Гром', 'Ромашка'];
 const any = <T,>(a: T[]) => a[(Math.random() * a.length) | 0];
 /** Вещи, с которых можно начать. */
-const starter = (s: Slot) => CLOTHES.filter((c) => c.slot === s && !c.work && !c.season && !c.pearl && c.price <= 5500);
+const starter = (s: Slot) => CLOTHES.filter((c) => c.slot === s && !c.work && !c.season && !c.pearl && !c.set && c.price <= 5500);
 
 /** Создание персонажа: слева живой герой, справа выбор. */
 export function creator(g: Game): Promise<void> {
   const ui = g.ui, P = g.player; let l: Look = { ...DEFAULT_LOOK }, name = cleanName(platform.userName() ?? ''), own = name.length > 1; const suggest = (sex: number) => `${any(NAMES[sex])} ${any(LAST)}`; if (!own) name = suggest(l.sex); P.h.lod(2); g.setLook(l);
-  const O = new Orbit(g, () => ({ x: P.x, y: P.y, z: P.z }), { a: P.yaw + 0.32, p: 0.07, d: 3.5, h: 0.93, min: 1.3, max: 5 }), S: [Slot, string][] = [['top', 'Верх'], ['bottom', 'Низ'], ['shoes', 'Обувь'], ['hat', 'Голова']];
+  const O = new Orbit(g, () => ({ x: P.x, y: P.y, z: P.z }), { a: P.yaw + 0.32, p: 0.07, d: 3.5, h: 0.93, min: 1.3, max: 5 }), S: [Slot, string][] = [['top', 'Верх'], ['bottom', 'Низ'], ['shoes', 'Обувь'], ['hat', 'Голова'], ['acc', 'Детали']];
   const put = (n: Look) => { l = n; g.setLook(l); ui.repaint(); };
-  const dice = () => { const sex: 0 | 1 = Math.random() < 0.5 ? 0 : 1, hair = sex ? any([3, 4, 6, 7].filter((i) => HAIRS[i])) : any([0, 1, 2, 5].filter((i) => HAIRS[i])); if (!own) name = suggest(sex); put({ ...l, sex, skin: (Math.random() * SKINS.length) | 0, hair, hairC: (Math.random() * HAIR_COLORS.length) | 0, face: sex ? 0 : (Math.random() * FACES.length) | 0, top: any(starter('top')).id, bottom: any(starter('bottom')).id, shoes: any(starter('shoes')).id, hat: Math.random() < 0.6 ? 'none_hat' : any(starter('hat')).id }); };
+  const dice = () => { const sex: 0 | 1 = Math.random() < 0.5 ? 0 : 1, hair = sex ? any([1, 3, 4, 5, 6, 9, 10]) : any([0, 1, 2, 5, 8]); if (!own) name = suggest(sex); put({ ...l, sex, skin: (Math.random() * SKINS.length) | 0, hair, hairC: (Math.random() * HAIR_COLORS.length) | 0, face: sex ? 0 : (Math.random() * FACES.length) | 0, shape: (Math.random() * SHAPES.length) | 0, top: any(starter('top')).id, bottom: any(starter('bottom')).id, shoes: any(starter('shoes')).id, hat: Math.random() < 0.65 ? 'none_hat' : any(starter('hat')).id, acc: Math.random() < 0.7 ? 'none_acc' : any(starter('acc')).id }); };
   return new Promise((done) => {
     const ready = () => { const n = cleanName(name); if (n.length < 2) { ui.toast('Придумай имя: хотя бы две буквы', 'info', 'user'); ui.root.querySelector<HTMLInputElement>('[data-i=name]')?.focus(); return; } if (!g.act({ t: 'name', name: n, look: l }, false).ok) return; ui.close(true); done(); };
     ui.present({

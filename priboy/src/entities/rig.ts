@@ -3,17 +3,16 @@ import * as THREE from 'three';
 import { clamp, clamp01, damp, lerp, smooth, TAU } from '../core/math';
 import { makeCharMaterial } from '../world/materials';
 import type { Look } from '../../shared/wardrobe';
-import { B, humanGeometry, PARENT, REST } from './human';
+import { B, humanGeometry, PARENT, people, rigOf, UNIT, type Rig } from './human';
 
 export type Mode = 'free' | 'moto' | 'seat' | 'carry' | 'fish' | 'swim' | 'down' | 'talk' | 'phone' | 'wave' | 'dance' | 'cheer' | 'bench' | 'work' | 'handsup';
 
-const N = REST.length;
-const INV = REST.map((p) => new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2]));
-const LOCAL = REST.map((p, i) => (PARENT[i] < 0 ? p : [p[0] - REST[PARENT[i]][0], p[1] - REST[PARENT[i]][1], p[2] - REST[PARENT[i]][2]]));
-const L1 = REST[B.legL][1] - REST[B.shinL][1], L2 = REST[B.shinL][1] - REST[B.footL][1];
+const N = PARENT.length;
+/** Сетка хранится в целых числах; масштаб возвращает метры до расчёта костей. */
+const BIND = new THREE.Matrix4().makeScale(UNIT, UNIT, UNIT);
 const E = new THREE.Euler();
 let shared: THREE.MeshLambertMaterial | null = null;
-const material = () => (shared ??= makeCharMaterial());
+const material = () => (shared ??= makeCharMaterial(people, !!people.normal.value));
 
 export class Human {
   root = new THREE.Group();
@@ -34,20 +33,25 @@ export class Human {
   private q = 1;
   private spd = 0;
   private lastStep = 0;
+  private rig!: Rig;
+  private size = 1;
 
   constructor(look: Look, q = 1, scale = 1) {
-    this.look = look; this.q = q;
-    for (let i = 0; i < N; i++) { const b = new THREE.Bone(); b.matrixAutoUpdate = false; b.position.set(LOCAL[i][0], LOCAL[i][1], LOCAL[i][2]); this.bones.push(b); if (PARENT[i] >= 0) this.bones[PARENT[i]].add(b); }
+    this.look = look; this.q = q; this.size = scale; this.rig = rigOf(look.sex);
+    for (let i = 0; i < N; i++) { const b = new THREE.Bone(); b.matrixAutoUpdate = false; this.bones.push(b); if (PARENT[i] >= 0) this.bones[PARENT[i]].add(b); }
     this.mesh = new THREE.SkinnedMesh(humanGeometry(look, q), material());
     this.mesh.add(this.bones[0]);
-    this.mesh.bind(new THREE.Skeleton(this.bones, INV), new THREE.Matrix4());
+    this.mesh.bind(new THREE.Skeleton(this.bones, this.rig.inv.map((m) => m.clone())), BIND);
     this.mesh.castShadow = true; this.mesh.receiveShadow = false;
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.7);
-    this.mesh.scale.setScalar((look.sex === 1 ? 0.945 : 1) * scale);
+    this.mesh.scale.setScalar(scale);
     this.root.add(this.mesh);
     this.pose(0);
   }
-  setLook(l: Look) { this.look = l; this.mesh.geometry = humanGeometry(l, this.q); this.mesh.scale.setScalar(l.sex === 1 ? 0.945 : 1); }
+  setLook(l: Look) {
+    if (l.sex !== this.look.sex) { this.rig = rigOf(l.sex); this.rig.inv.forEach((m, i) => this.mesh.skeleton.boneInverses[i].copy(m)); }
+    this.look = l; this.mesh.geometry = humanGeometry(l, this.q); this.mesh.scale.setScalar(this.size); this.pose(this.off[1]);
+  }
   lod(q: number) { if (q !== this.q) { this.q = q; this.mesh.geometry = humanGeometry(this.look, q); } }
   private s(b: number, x: number, y = 0, z = 0) { const i = b * 3; this.tgt[i] = x; this.tgt[i + 1] = y; this.tgt[i + 2] = z; }
 
@@ -65,7 +69,7 @@ export class Human {
   }
 
   private locomotion(dt: number) {
-    const v = this.spd, m = clamp01(v / 1.1), run = smooth(2.5, 4.8, v), sprint = smooth(5.2, 7, v), t = this.t;
+    const [L1, L2] = this.rig.leg, v = this.spd, m = clamp01(v / 1.1), run = smooth(2.5, 4.8, v), sprint = smooth(5.2, 7, v), t = this.t;
     const A = lerp(clamp(0.16 + 0.17 * v, 0, 0.47), 0.82 + 0.14 * sprint, run) * m;
     const cyc = 4 * (L1 + L2) * Math.sin(Math.max(A, 0.12)) * lerp(1.06, 1.42, run);
     this.phase = (this.phase + (TAU * v * dt) / cyc) % TAU;
@@ -116,12 +120,12 @@ export class Human {
   }
 
   private pose(dy: number) {
-    const o = this.off, sc = 1;
+    const o = this.off, LOCAL = this.rig.local;
     for (let i = 0; i < N; i++) {
       const b = this.bones[i], j = i * 3;
       E.set(this.cur[j] + (i === 0 ? o[3] : 0), this.cur[j + 1], this.cur[j + 2] + (i === 0 ? o[4] : 0));
       b.matrix.makeRotationFromEuler(E);
-      b.matrix.setPosition(LOCAL[i][0] + (i === 0 ? o[0] : 0), LOCAL[i][1] * sc + (i === 0 ? dy : 0), LOCAL[i][2] + (i === 0 ? o[2] : 0));
+      b.matrix.setPosition(LOCAL[i][0] + (i === 0 ? o[0] : 0), LOCAL[i][1] + (i === 0 ? dy : 0), LOCAL[i][2] + (i === 0 ? o[2] : 0));
       b.matrixWorldNeedsUpdate = true;
     }
   }

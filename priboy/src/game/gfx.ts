@@ -6,7 +6,9 @@ import { buildCity, type City } from '../world/city';
 import { Environment } from '../world/environment';
 import { HALF, SURF, WATER_Y } from '../world/ground';
 import { makeCharMaterial, makeGlowMaterial, makeLeafDepth, makeLeafMaterial, makeTerrainMaterial, makeWorldMaterial, U } from '../world/materials';
+import { loadPeople } from '../entities/human';
 import type { Fx } from './fx';
+import type { Studio } from './studio';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 export interface QSet { pr: number; shadow: number; shadowR: number; near: number; far: number; atlas: number; peds: number; cars: number; aa: boolean; fx: number; soft: boolean }
@@ -32,12 +34,15 @@ export class Gfx {
   private canvas: HTMLCanvasElement; private scale = 1; private wheelA = 0; private rim!: THREE.Mesh; private cabs!: THREE.InstancedMesh; private blades!: THREE.InstancedMesh; private beam!: THREE.Mesh; private m = new THREE.Matrix4(); private qt = new THREE.Quaternion(); private eu = new THREE.Euler(); private v = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1);
   dynamicRes = true; fps = 60; private acc = 0; private frames = 0; private slowT = 0;
   onSlow: (() => void) | null = null;
+  /** Открытая студия рисуется вместо города. */
+  studio: Studio | null = null;
   constructor(canvas: HTMLCanvasElement, quality: Quality) { this.canvas = canvas; this.quality = quality; this.q = { ...QUALITY[quality] }; }
 
   async init(step: (k: number, label: string) => void) {
     const wait = () => new Promise<void>((r) => setTimeout(r, 0)), q = this.q;
     this.r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: q.aa, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: !!(window as { __shot?: boolean }).__shot });
     this.r.toneMapping = THREE.CustomToneMapping; this.r.shadowMap.enabled = q.shadow > 0; this.r.shadowMap.type = q.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; this.r.info.autoReset = true;
+    const folk = loadPeople(!q.aa, q.soft ? 8 : 2, q.shadow > 0); folk.catch(() => 0);
     step(0.04, 'Рисуем фасады'); await wait();
     const at = await buildAtlas(q.atlas, (k) => step(0.04 + k * 0.4, 'Рисуем фасады')); at.tex.anisotropy = q.soft ? 8 : 2; U.uAtlas.value = at.tex;
     step(0.46, 'Строим Прибойск'); await wait();
@@ -47,7 +52,7 @@ export class Gfx {
     const mat = makeWorldMaterial(); city.chunks.finish(mat, makeLeafMaterial(), makeLeafDepth(), makeGlowMaterial('pool'), makeGlowMaterial('sprite')); this.scene.add(city.chunks.root);
     step(0.9, 'Запускаем прибой'); await wait();
     U.uHeight.value = city.ground.heightTexture(); this.env = new Environment(this.scene, WATER_Y, HALF); this.env.sun.castShadow = q.shadow > 0; this.env.sun.shadow.mapSize.set(q.shadow || 512, q.shadow || 512); this.env.sun.shadow.bias = -0.0006; this.env.sun.shadow.normalBias = 0.05;
-    this.props(mat); this.resize(); step(0.97, 'Почти готово'); await wait();
+    this.props(mat); this.resize(); step(0.97, 'Собираем горожан'); await folk; await wait();
   }
 
   private props(mat: THREE.Material) {
@@ -76,6 +81,7 @@ export class Gfx {
   }
   render(cam: THREE.PerspectiveCamera, dt: number, fx: number, fy: number, fz: number) {
     const a = innerWidth / innerHeight; if (Math.abs(cam.aspect - a) > 0.001) { cam.aspect = a; cam.updateProjectionMatrix(); this.resize(); }
+    if (this.studio) { this.studio.render(this.r); this.adapt(dt); return; }
     cam.updateMatrixWorld(); const p = cam.position;
     if (this.q.shadow) this.env.followShadow(fx, fy, fz, this.q.shadowR);
     this.city.chunks.cull(p.x, p.z, this.q.near, this.q.far, U.uNight.value);

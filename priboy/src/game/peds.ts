@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { clamp, damp, dampAngle, wrapPi, type V2 } from '../core/math';
 import { Human, type Mode } from '../entities/rig';
-import { CLOTHES, DEFAULT_LOOK, HAIR_COLORS, HAIRS, type Look } from '../../shared/wardrobe';
+import { SHAPES, type Look } from '../../shared/wardrobe';
 import type { City } from '../world/city';
 import { edgeAt, type PathPoint, type REdge, type RNode } from '../world/roads';
 import type { World } from './carbody';
@@ -16,11 +16,22 @@ export interface Ped {
 }
 const pp: PathPoint = { x: 0, z: 0, y: 0, dx: 0, dz: 1 };
 const pickOf = <T,>(a: T[]): T => a[(Math.random() * a.length) | 0];
-const by = (slot: string) => CLOTHES.filter((c) => c.slot === slot && !c.work && !c.season && !c.pearl);
-const TOPS = by('top'), BOT = by('bottom'), SHOE = by('shoes'), HAT = by('hat'), ACC = by('acc');
+/** Наряды прохожих: вес, верх, низ, обувь, головной убор и деталь с их долей. pair — низ подобран к верху, f — только женский. */
+const WEAR: { w: number; t: string; b: string; s: string; h?: [number, string]; a?: [number, string]; pair?: 1; f?: 1 }[] = [
+  { w: 4, t: 'tee_white tee_black tee_coral tee_olive tee_wave tee_night telnyashka', b: 'jeans_blue jeans_light jeans_black shorts_denim chino_sand cargo_olive', s: 'sneak_white sneak_black sneak_navy sneak_red', h: [0.18, 'cap_navy cap_white cap_black panama'], a: [0.3, 'shades bag backpack phones glasses'] },
+  { w: 2.6, t: 'hoodie_grey hoodie_black hoodie_sun hoodie_tide', b: 'jeans_blue jeans_black jeans_light cargo_black sport_grey sport_black', s: 'sneak_white sneak_black sneak_red', h: [0.25, 'cap_black cap_navy beanie beanie_black'], a: [0.4, 'backpack backpack_black phones bag'] },
+  { w: 1.6, t: 'track_red track_navy', b: 'sport_black sport_navy', s: 'sneak_white sneak_black', h: [0.35, 'cap_black cap_white'], a: [0.2, 'bag phones'], pair: 1 },
+  { w: 2, t: 'denim denim_black bomber_navy bomber_olive leather leather_tan', b: 'jeans_black jeans_blue cargo_black cargo_olive chino_sand', s: 'boots boots_black sneak_white sneak_black', h: [0.2, 'flatcap beanie_black cap_black'], a: [0.25, 'shades bag glasses'] },
+  { w: 1.8, t: 'shirt_blue shirt_white', b: 'chino_sand pants_navy pants_suit jeans_black', s: 'oxford oxford_tan sneak_white', a: [0.4, 'glasses bag backpack_black'] },
+  { w: 0.9, t: 'suit_black suit_navy suit_sand', b: 'pants_suit pants_navy pants_sand', s: 'oxford oxford_tan', a: [0.3, 'glasses shades'], pair: 1 },
+  { w: 2.6, t: 'shirt_palm shirt_sunset tee_white tee_coral telnyashka', b: 'shorts_aqua shorts_coral shorts_denim', s: 'sneak_white sneak_navy', h: [0.4, 'panama cap_white panama'], a: [0.45, 'shades shades bag'] },
+  { w: 3.4, t: 'tee_white tee_black tee_coral shirt_white shirt_blue telnyashka tee_wave', b: 'skirt_coral skirt_black skirt_denim', s: 'sneak_white sneak_red', h: [0.15, 'panama cap_white'], a: [0.35, 'shades bag glasses'], f: 1 },
+];
+const word = (s: string) => pickOf(s.split(' '));
 export function randomLook(): Look {
-  const sex = Math.random() < 0.5 ? 1 : 0; let bottom = pickOf(BOT); while (sex === 0 && bottom.style.startsWith('skirt')) bottom = pickOf(BOT);
-  return { ...DEFAULT_LOOK, sex, skin: Math.random() < 0.7 ? (Math.random() * 3) | 0 : (Math.random() * 5) | 0, hair: sex ? pickOf([1, 3, 4, 5, 6]) : pickOf([0, 1, 2, 5, 7, 1]) % HAIRS.length, hairC: (Math.random() * (HAIR_COLORS.length - 1)) | 0, face: sex ? 0 : pickOf([0, 0, 1, 2, 3]), top: pickOf(TOPS).id, bottom: bottom.id, shoes: pickOf(SHOE).id, hat: Math.random() < 0.2 ? pickOf(HAT).id : 'none_hat', acc: Math.random() < 0.22 ? pickOf(ACC).id : 'none_acc' } as Look;
+  const sex: 0 | 1 = Math.random() < 0.5 ? 1 : 0, L = WEAR.filter((x) => sex || !x.f); let r = Math.random() * L.reduce((a, x) => a + x.w, 0), o = L[0]; for (const x of L) { r -= x.w; if (r <= 0) { o = x; break; } }
+  const t = o.t.split(' '), i = (Math.random() * t.length) | 0, b = o.b.split(' '), old = Math.random() < 0.14;
+  return { sex, skin: Math.random() < 0.8 ? (Math.random() * 3) | 0 : 3 + ((Math.random() * 2) | 0), hair: sex ? pickOf([3, 4, 6, 9, 10, 1, 5, 6, 3]) : pickOf([0, 1, 2, 5, 7, 1, 8, 2, 0]), hairC: old ? 6 : pickOf([0, 0, 1, 1, 2, 3, 4, 5]), face: sex ? 0 : pickOf([0, 0, 0, 1, 1, 2, 3]), shape: (Math.random() * SHAPES.length) | 0, top: t[i], bottom: o.pair ? b[i] : pickOf(b), shoes: word(o.s), hat: o.h && Math.random() < o.h[0] ? word(o.h[1]) : 'none_hat', acc: o.a && Math.random() < o.a[0] ? word(o.a[1]) : 'none_acc' };
 }
 let pid = 100000;
 

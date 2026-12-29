@@ -28,6 +28,7 @@ import { Police } from './police';
 import { Races } from './races';
 import { Story } from './story';
 import { Store } from './store';
+import { Studio } from './studio';
 import { Traffic, type Blob, type TCar } from './traffic';
 import { Vehicle } from './vehicle';
 
@@ -42,7 +43,7 @@ export class Game {
   vehicles: Vehicle[] = []; own: Vehicle | null = null;
   time = 0; paused = false; immune = false; inRace = false; running = false; started = false;
   /** Временные точки взаимодействия (работы, сюжет). */
-  extra: Interact[] = []; goal: Goal | null = null; way: Goal | null = null; marker = new Marker('#ff5a3c', 2); private lastT = 0; private raf = 0; private skip = false;
+  extra: Interact[] = []; goal: Goal | null = null; way: Goal | null = null; marker = new Marker('#ff5a3c', 2); studio!: Studio; private lastT = 0; private raf = 0; private skip = false;
   prompt: Interact | null = null; private blobs: Blob[] = []; private carBlobs: Blob[] = []; private saveT = 0; private kmAcc = 0; private weatherT = 200; private parkT = 0; private parkUsed = new Map<number, Vehicle>(); private stealT = 0;
   doingK = 0; private doing: { t: number; T: number; label: string; ok: (v: boolean) => void; move: boolean; x: number; z: number } | null = null;
   private fadeP: Promise<void> | null = null; hitCool = 0; private crashSnd = 0; private lastDrive: Drive = { ...IDLE }; private camT: CamTarget = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, car: null, moving: false }; private spot: THREE.SpotLight | null = null; private stallT = 0; hour0 = 0;
@@ -57,7 +58,7 @@ export class Game {
 
   async init(step: (k: number, l: string) => void) {
     await this.gfx.init(step); const c = (this.city = this.gfx.city); this.W = { ground: c.ground, col: c.col, wet: 0 }; const S = this.gfx.scene;
-    S.add(this.fx.root, this.marker.mesh); this.player = new Player(this.save.look); S.add(this.player.h.root);
+    S.add(this.fx.root, this.marker.mesh); this.studio = new Studio(this); this.player = new Player(this.save.look); S.add(this.player.h.root);
     this.traffic = new Traffic(S, c, this.W); this.peds = new Peds(S, c, this.W); this.police = new Police(this); this.places = new Places(this); this.jobs = new Jobs(this); this.races = new Races(this); this.story = new Story(this); this.net = new Net(this);
     this.traffic.onHonk = (x, z) => this.audio.at('honk', x, z);
     this.applySettings(); this.input.attach(this.gfx.r.domElement); this.input.onGesture = () => this.audio.unlock();

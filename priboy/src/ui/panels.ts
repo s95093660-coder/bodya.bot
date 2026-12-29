@@ -1,7 +1,7 @@
 // Окна игры: телефон с приложениями, магазины, мастерская, гардероб. Каждое окно — функция, которая описывает содержимое.
 import { BIZ, BIZ_MAX, bizRate, bizUpCost, CAR_PRICE, DAILY, FISH, FOOD, FUEL_PRICE, HOMES, JOB, JOBS, levelOf, NEONS, PACKS, PAINTS, PART_MAX, partCost, PARTS, PEARL_RUB, PLATE_PEARL, RACES, rankName, rankOf, RENAME_COST, repairCost, RIMS, rimCost, SEASON, SEASON_FREE, SEASON_PREM, SEASON_PRICE, SHELLS, spoilerCost, SPOILERS, STARTER, TASKS, VIP_DAYS, VIP_PRICE, type JobId, type Part, type Reward } from '../../shared/catalog';
 import { bizIncome, dayOf, isVip, offlineCap, PLATE_RE, racesLeft, seasonXpOf, slots, tasksFor, type OwnedCar } from '../../shared/economy';
-import { CLOTH, CLOTHES, FACES, HAIR_COLORS, HAIRS, type Look, type Slot } from '../../shared/wardrobe';
+import { CLOTH, CLOTHES, FACES, HAIR_COLORS, HAIRS, RARITY, SHAPES, SKIN_SET, SKIN_SETS, SLOTS, wearSkin, type Look, type Slot } from '../../shared/wardrobe';
 import { STATIONS } from '../audio/radio';
 import { CARS, SPEC } from '../entities/carspec';
 import { randomPlate, type CarStyle } from '../entities/carvisual';
@@ -206,7 +206,7 @@ export const panels: Record<string, Make> = {
       acts: { name: () => { if (g.act({ t: 'rename', name: nm }).ok) { ui.toast('Имя изменено', 'good', 'user'); ui.open('mfc'); } }, plate: () => { if (!PLATE_RE.test(pl)) { ui.toast('Так нельзя. Пример: М017ОР', 'bad', 'alert'); return; } if (g.act({ t: 'plate', i: g.save.active, plate: pl }).ok) { g.refreshOwn(); ui.toast('Номер оформлен', 'good', 'car'); ui.open('mfc'); } } },
     };
   },
-  barber: (ui) => { const g = ui.g; let l: Look = { ...g.save.look }; const O = new Orbit(g, () => ({ x: g.player.x, y: g.player.y, z: g.player.z }), { a: g.player.yaw, p: 0.08, d: 1.6, h: 1.52, min: 1, max: 3 }); return { id: 'barber', title: 'Причёска', side: true, flag: 'H', html: () => faceHtml(l), foot: () => btn('ok', 'Готово', 'go wide'), acts: { ...faceActs(() => l, (x) => { l = x; g.setLook(l); ui.refresh(); }), ok: () => { if (g.act({ t: 'look', look: l }, false).ok) ui.close(); } }, frame: (dt) => O.update(dt), closed: () => { O.end(); g.setLook(g.save.look); } }; },
+  barber: (ui) => { const g = ui.g, ST = g.studio; let l: Look = { ...g.save.look }; ST.person(l, { h: l.sex ? 1.53 : 1.62, d: 1.75 }, '#ffc44d'); return { id: 'barber', title: 'Причёска', side: true, flag: 'H', html: () => faceHtml(l), foot: () => btn('ok', 'Готово', 'go wide'), acts: { ...faceActs(() => l, (x) => { l = x; ST.look(l, false); ui.refresh(); }), ok: () => { if (g.act({ t: 'look', look: l }, false).ok) ui.close(); } }, frame: (dt) => ST.update(dt), closed: () => { ST.close(); g.setLook(g.save.look); } }; },
 
   fuel: (ui) => {
     const g = ui.g, v = g.player.car; if (!v) return null; const T = v.spec.tank, own = v === g.own; if (own) g.syncCar(); const need = () => T * (1 - v.fuel), done = () => { g.audio.sfx('fuel'); v.refreshPower(); ui.close(); };
@@ -352,20 +352,38 @@ export const sellPrice = (c: OwnedCar) => { const P = CAR_PRICE[c.id].price, up 
 /** Гардероб и магазин одежды: примерка сразу на персонаже. */
 function wardrobe(ui: UI, shop: boolean): Sheet | null {
   const g = ui.g; if (g.player.car) { ui.toast('Сначала выйди из машины', 'info', 'shirt'); return null; } if (g.jobs.active) { ui.toast('На смене нужна форма', 'info', 'shirt'); return null; }
-  let slot: Slot = 'top', on: Look = { ...g.save.look }, sel: string | null = null; const S: [Slot, string][] = [['top', 'Верх'], ['bottom', 'Низ'], ['shoes', 'Обувь'], ['hat', 'Голова'], ['acc', 'Детали']], O = new Orbit(g, () => ({ x: g.player.x, y: g.player.y, z: g.player.z }), { a: g.player.yaw + 0.25, p: 0.1, d: 3.6, h: 0.95, min: 1.8, max: 5 }); g.player.h.mode = 'free';
-  const wear = () => { const c = sel ? CLOTH[sel] : null; if (!c) return; if (!g.save.cloth.includes(c.id)) { if (!g.act({ t: 'cloth', id: c.id }).ok) return; } else if (!g.act({ t: 'look', look: { ...g.save.look, [c.slot]: c.id } }).ok) return; on = { ...g.save.look }; sel = null; g.setLook(on); ui.refresh(); };
+  type Tab = Slot | 'sets'; const has = (id: string) => SLOTS.every((k) => g.save.cloth.includes(SKIN_SET[id][k])); let slot: Tab = shop || SKIN_SETS.some((k) => has(k.id)) ? 'sets' : 'top', sel: string | null = null, n = 0;
+  const S: [Tab, string][] = [['sets', 'Скины'], ['top', 'Верх'], ['bottom', 'Низ'], ['shoes', 'Обувь'], ['hat', 'Голова'], ['acc', 'Детали']], ST = g.studio, FULL = { h: 0.93, d: 4.75 }, tint = () => (slot === 'sets' && sel ? RARITY[SKIN_SET[sel].rar].c : '#25c2b7'); ST.person(g.save.look, FULL);
+  const show = (turn = true) => { const k = sel && slot === 'sets' ? SKIN_SET[sel] : null; ST.look(k ? wearSkin(g.save.look, k) : sel ? { ...g.save.look, [slot]: sel } : g.save.look, turn && !!sel); ST.glow(tint()); }, worn = (id: string) => SLOTS.every((k) => g.save.look[k] === SKIN_SET[id][k]);
+  const wear = () => {
+    if (!sel) return; if (slot === 'sets') { const k = SKIN_SET[sel]; if (!has(sel)) { if (!g.act({ t: 'skin', id: sel }).ok) return; g.audio.sfx('win'); ui.banner(k.name, RARITY[k.rar].name + ' скин', 'shirt'); } else if (!g.act({ t: 'look', look: wearSkin(g.save.look, k) }).ok) return; }
+    else { const c = CLOTH[sel]; if (!g.save.cloth.includes(c.id)) { if (!g.act({ t: 'cloth', id: c.id }).ok) return; } else if (!g.act({ t: 'look', look: { ...g.save.look, [c.slot]: c.id } }).ok) return; }
+    sel = null; show(); ui.refresh();
+  };
+  const face = () => ({ ...g.save.look }), bg = (id: string) => ['#33454c', '#28486b', '#46366f', '#6d4a14'][SKIN_SET[id].rar], card = (id: string) => { const k = SKIN_SET[id], l = wearSkin(face(), k), ok = ui.pics.has(l, bg(id)); return `<button class="card skn${sel === id ? ' on' : ''}" style="--r:${RARITY[k.rar].c}" data-a="try:${id}"><span class="pic" data-sk="${id}">${ok ? `<img src="${ui.pics.body(l, bg(id))}" alt="">` : ''}</span><em>${RARITY[k.rar].name}</em><b>${k.name}</b>${worn(id) ? '<small>Надето</small>' : has(id) ? '<small>Куплено</small>' : price(k.price, k.pearl)}</button>`; };
   return {
     id: shop ? 'clothes' : 'closet', title: shop ? 'Магазин «Бриз»' : 'Гардероб', side: true, flag: 'H', back: shop ? undefined : () => ui.open('phone'),
-    html() { const have = g.save.cloth, L = CLOTHES.filter((c) => c.slot === slot && (shop ? !c.work && !c.season : have.includes(c.id))); return `<div class="tabs">${S.map(([k, n]) => `<button class="chip${k === slot ? ' on' : ''}" data-a="slot:${k}">${n}</button>`).join('')}</div><div class="grid2">${L.map((c) => `<button class="card${(sel ?? g.save.look[slot]) === c.id ? ' on' : ''}" data-a="try:${c.id}"><span style="display:flex;gap:9px;align-items:center">${c.style ? `<i style="flex:none;width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,${c.c1} 52%,${c.c2} 52%);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.25)"></i>` : ''}${c.name}</span>${g.save.look[slot] === c.id ? '<small>Надето</small>' : have.includes(c.id) ? '<small>Есть в гардеробе</small>' : price(c.price, c.pearl)}</button>`).join('')}</div>`; },
-    foot() { const c = sel ? CLOTH[sel] : null; if (!c || sel === g.save.look[slot]) return `<span class="note" style="margin:0">Нажми на вещь, чтобы примерить.</span>`; return btn('wear', g.save.cloth.includes(c.id) ? 'Надеть' : c.pearl ? `Купить за ${pearls(c.pearl)}` : `Купить за ${rub(c.price)}`, 'go wide'); },
-    acts: { slot: (k) => { slot = k as Slot; sel = null; on = { ...g.save.look }; g.setLook(on); O.h = k === 'shoes' ? 0.45 : k === 'hat' || k === 'acc' ? 1.45 : 0.95; O.d = k === 'shoes' ? 2.2 : k === 'hat' || k === 'acc' ? 1.9 : 3.6; ui.refresh(); }, try: (id) => { sel = id; on = { ...g.save.look, [slot]: id }; g.setLook(on); ui.refresh(); }, wear },
-    frame: (dt) => O.update(dt), closed: () => { O.end(); g.setLook(g.save.look); },
+    html() {
+      const have = g.save.cloth, tabs = `<div class="tabs">${S.map(([k, n]) => `<button class="chip${k === slot ? ' on' : ''}" data-a="slot:${k}">${n}</button>`).join('')}</div>`;
+      if (slot === 'sets') { const L = SKIN_SETS.filter((k) => shop || has(k.id)); return tabs + (L.length ? `<div class="skins">${L.map((k) => card(k.id)).join('')}</div>` : '<p class="txt">Готовых образов пока нет. Их продают в магазине «Бриз».</p>'); }
+      const L = CLOTHES.filter((c) => c.slot === slot && (shop ? !c.work && !c.season && !c.set : have.includes(c.id)));
+      return `${tabs}<div class="grid2">${L.map((c) => `<button class="card${(sel ?? g.save.look[c.slot]) === c.id ? ' on' : ''}" data-a="try:${c.id}"><span style="display:flex;gap:9px;align-items:center">${c.style ? `<i style="flex:none;width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,${c.c1} 52%,${c.c2} 52%);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.25)"></i>` : ''}${c.name}</span>${g.save.look[c.slot] === c.id ? '<small>Надето</small>' : have.includes(c.id) ? '<small>Есть в гардеробе</small>' : price(c.price, c.pearl)}</button>`).join('')}</div>`;
+    },
+    foot() {
+      if (!sel) return `<span class="note" style="margin:0">${slot === 'sets' ? 'Нажми на скин, чтобы примерить.' : 'Нажми на вещь, чтобы примерить.'}</span>`;
+      if (slot === 'sets') { const k = SKIN_SET[sel]; return worn(sel) ? `<span class="note" style="margin:0">${k.about}</span>` : `<div style="flex:1"><p class="note" style="margin:0 0 7px">${k.about}</p>${btn('wear', has(sel) ? 'Надеть' : k.pearl ? `Купить за ${pearls(k.pearl)}` : `Купить за ${rub(k.price)}`, 'go wide')}</div>`; }
+      const c = CLOTH[sel]; return sel === g.save.look[c.slot] ? '<span class="note" style="margin:0">Уже на тебе.</span>' : btn('wear', g.save.cloth.includes(c.id) ? 'Надеть' : c.pearl ? `Купить за ${pearls(c.pearl)}` : `Купить за ${rub(c.price)}`, 'go wide');
+    },
+    acts: { slot: (k) => { slot = k as Tab; sel = null; show(); const f = g.save.look.sex; ST.view(k === 'shoes' ? { h: 0.24, d: 1.75, p: 0.22 } : k === 'hat' ? { h: f ? 1.55 : 1.64, d: 1.75 } : k === 'acc' ? { h: 1.36, d: 2.6 } : k === 'top' ? { h: 1.24, d: 3 } : k === 'bottom' ? { h: 0.62, d: 3.1 } : FULL); ui.refresh(); }, try: (id) => { sel = id; show(); ui.refresh(); }, wear },
+    // снимки скинов рисуются по одному, чтобы панель открывалась сразу
+    frame: (dt) => { ST.update(dt); if (slot !== 'sets' || n++ % 2) return; const e = ui.root.querySelector<HTMLElement>('[data-sk]:empty'); if (!e) return; const id = e.dataset.sk!; e.innerHTML = `<img src="${ui.pics.body(wearSkin(face(), SKIN_SET[id]), bg(id))}" alt="">`; },
+    closed: () => { ST.close(); g.setLook(g.save.look); },
   };
 }
 
 // ── Внешность (создание персонажа и парикмахерская) ─────────────────────────
-export const faceHtml = (l: Look, full = false) => `${full ? '' : ''}<div class="sec">Причёска</div><div class="seg">${HAIRS.map((n, i) => `<button class="chip${l.hair === i ? ' on' : ''}" data-a="hair:${i}">${n}</button>`).join('')}</div><div class="sec">Цвет волос</div><div class="sw">${HAIR_COLORS.map((c, i) => `<button class="swt${l.hairC === i ? ' on' : ''}" style="--c:${c}" data-a="hairC:${i}" aria-label="Цвет волос ${i + 1}"></button>`).join('')}</div>${l.sex ? '' : `<div class="sec">Лицо</div><div class="seg">${FACES.map((n, i) => `<button class="chip${l.face === i ? ' on' : ''}" data-a="face:${i}">${n}</button>`).join('')}</div>`}`;
-export const faceActs = (get: () => Look, set: (l: Look) => void) => ({ hair: (i: string) => set({ ...get(), hair: +i }), hairC: (i: string) => set({ ...get(), hairC: +i }), face: (i: string) => set({ ...get(), face: +i }) });
+export const faceHtml = (l: Look, full = false) => `${full ? '' : ''}<div class="sec">Причёска</div><div class="seg">${HAIRS.map((n, i) => `<button class="chip${l.hair === i ? ' on' : ''}" data-a="hair:${i}">${n}</button>`).join('')}</div><div class="sec">Цвет волос</div><div class="sw">${HAIR_COLORS.map((c, i) => `<button class="swt${l.hairC === i ? ' on' : ''}" style="--c:${c}" data-a="hairC:${i}" aria-label="Цвет волос ${i + 1}"></button>`).join('')}</div>${l.sex ? '' : `<div class="sec">Лицо</div><div class="seg">${FACES.map((n, i) => `<button class="chip${l.face === i ? ' on' : ''}" data-a="face:${i}">${n}</button>`).join('')}</div>`}<div class="sec">Черты лица</div><div class="seg">${SHAPES.map((n, i) => `<button class="chip${l.shape === i ? ' on' : ''}" data-a="shape:${i}">${n}</button>`).join('')}</div>`;
+export const faceActs = (get: () => Look, set: (l: Look) => void) => ({ hair: (i: string) => set({ ...get(), hair: +i }), hairC: (i: string) => set({ ...get(), hairC: +i }), face: (i: string) => set({ ...get(), face: +i }), shape: (i: string) => set({ ...get(), shape: +i }) });
 
 /** Жесты: маленькая панель у правого края. */
 function emotes(ui: UI) {
