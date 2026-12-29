@@ -1,0 +1,39 @@
+{
+  "name": "priboy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ПРИБОЙ — оригинальная мобильная RP-игра с открытым миром",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:single": "vite build --mode single",
+    "build:yandex": "vite build --mode yandex",
+    "build:android": "vite build --mode android",
+    "build:all": "npm run build && npm run build:single && npm run build:yandex && npm run build:android",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "server": "node server/index.ts",
+    "server:build": "esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=server/dist/index.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "three": "^0.180.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@fontsource/golos-text": "^6.0.0",
+    "@fontsource/unbounded": "^6.0.1",
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.180.0",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
+    "typescript": "5.9",
+    "vite": "^7.3.8",
+    "vite-plugin-singlefile": "2.3",
+    "vitest": "^3.2.7"
+  }
+}
