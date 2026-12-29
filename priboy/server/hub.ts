@@ -1,6 +1,6 @@
 // Живой город: подключения, положение игроков, чат, действия с деньгами.
 import type { WebSocket } from 'ws';
-import { JOB, levelOf, PACKS, STARTER } from '../shared/catalog.ts';
+import { FINISHES, JOB, levelOf, PACKS, RIMS, STARTER, WRAPS } from '../shared/catalog.ts';
 import { apply, cleanName, newSave, PLATE_RE, STORY, type Action, type Save } from '../shared/economy.ts';
 import { getPose, MSG_POSE, NET_CARS, NET_MODES, packSnap, POSE_BYTES, PROTO, stateHash, type CarSkin, type PeerInfo, type Pose, type ServerMsg } from '../shared/proto.ts';
 import { cleanLook, type Look } from '../shared/wardrobe.ts';
@@ -75,7 +75,8 @@ export class Client {
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
-const LIVERY = ['none', 'taxi', 'police', 'ambulance', 'courier'];
+const LIVERY = ['none', 'taxi', 'police', 'ambulance', 'courier', 'fire'];
+const upTo = (v: unknown, max: number) => Math.min(max, Math.max(0, Number(v) | 0));
 /** Вид машины приходит от игрока, поэтому пропускаем только известные значения. */
 function cleanSkin(c: unknown): CarSkin | null {
   if (!c || typeof c !== 'object') return null;
@@ -88,8 +89,12 @@ function cleanSkin(c: unknown): CarSkin | null {
     id,
     paint: HEX.test(String(o.paint)) ? String(o.paint) : '#f4f6f6',
     plate: PLATE_RE.test(plate) ? plate : 'М017ОР',
-    rim: Math.min(4, Math.max(0, Number(o.rim) | 0)),
-    spoiler: Math.min(3, Math.max(0, Number(o.spoiler) | 0)),
+    rim: upTo(o.rim, RIMS.length - 1),
+    spoiler: upTo(o.spoiler, 3),
+    fin: upTo(o.fin, FINISHES.length - 1),
+    wrap: upTo(o.wrap, WRAPS.length - 1),
+    wrapC: HEX.test(String(o.wrapC)) ? String(o.wrapC) : '',
+    tint: upTo(o.tint, 2),
     neon: HEX.test(String(o.neon)) ? String(o.neon) : '',
     livery: LIVERY.includes(String(o.livery)) ? String(o.livery) : 'none',
     ...(board ? { board } : {}),

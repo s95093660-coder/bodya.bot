@@ -62,8 +62,8 @@ describe.concurrent('сервер', () => {
   });
   it('соседи видят друг друга, дальние — нет; ушедший пропадает', async () => {
     const a = await new Bot().in({ name: 'Рядом 1' }), b = await new Bot().in({ name: 'Рядом 2' }), c = await new Bot().in({ name: 'Далеко' }); a.pose(5000, 0); b.pose(100, -600); a.pose(90, -600); await wait(60); a.pose(90, -600); c.pose(-700, 700);
-    b.raw({ t: 'skin', c: { id: 'volna', paint: '#ff0000', plate: 'А001АА', rim: 99, spoiler: -5, neon: 'x', livery: 'взлом', board: '<b>' }, look: { top: 'нет' } }); await wait(260);
-    const p = a.all.filter((m) => m.t === 'peer') as any[]; expect(p.map((q) => q.name)).toContain('Рядом 2'); expect(p.map((q) => q.name)).not.toContain('Далеко'); expect(p.at(-1).car).toEqual({ id: 'volna', paint: '#ff0000', plate: 'А001АА', rim: 4, spoiler: 0, neon: '', livery: 'none' }); expect(p.at(-1).look.top).toBe('tee_white');
+    b.raw({ t: 'skin', c: { id: 'volna', paint: '#ff0000', plate: 'А001АА', rim: 99, spoiler: -5, neon: 'x', livery: 'взлом', board: '<b>', fin: 77, wrap: -3, wrapC: 'url(x)', tint: 9 }, look: { top: 'нет' } }); await wait(260);
+    const p = a.all.filter((m) => m.t === 'peer') as any[]; expect(p.map((q) => q.name)).toContain('Рядом 2'); expect(p.map((q) => q.name)).not.toContain('Далеко'); expect(p.at(-1).car).toEqual({ id: 'volna', paint: '#ff0000', plate: 'А001АА', rim: 7, spoiler: 0, neon: '', livery: 'none', fin: 4, wrap: 0, wrapC: '', tint: 2 }); expect(p.at(-1).look.top).toBe('tee_white');
     const s = a.snaps.at(-1)!; expect(s.map((q) => q.id)).toEqual([b.id]); expect(s[0].p.x).toBeCloseTo(100, 1); expect(c.snaps.length).toBe(0); b.out(); expect((await a.wait('gone'))?.id).toBe(b.id); a.out(); c.out();
   });
   it('чат: доходит до всех, мат закрыт, ссылки и поток сообщений — нет', async () => {

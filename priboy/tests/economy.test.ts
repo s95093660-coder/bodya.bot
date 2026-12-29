@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BIZ, CAR_PRICE, DAILY, HOMES, JOB, JOBS, levelOf, PACKS, PROMO, RACES, SEASON, SEASON_FREE, SEASON_PREM, STARTER, TASKS, VIP_PRICE } from '../shared/catalog';
+import { BIZ, CAR_PRICE, DAILY, FINISHES, HOMES, JOB, JOBS, levelOf, PACKS, PAINTS, PROMO, RACES, SEASON, SEASON_FREE, SEASON_PREM, STARTER, TASKS, VIP_PRICE, WRAP_COLORS } from '../shared/catalog';
 import { apply, bizIncome, DAY, dayOf, migrate, newSave, RACE_DAILY, STORY, tasksFor, type Action, type Save } from '../shared/economy';
 import { cleanLook, CLOTH, CLOTHES, DEFAULT_LOOK, SHAPES, SKIN_SET, SKIN_SETS, SLOTS, wearSkin } from '../shared/wardrobe';
+import { CARS } from '../src/entities/carspec';
 import { getPose, NET_CARS, NET_MODES, packPose, packSnap, readSnap, stateHash } from '../shared/proto';
 
 const T0 = Date.UTC(2026, 5, 1, 9), rich = (): Save => ({ ...newSave('Тест', T0), made: true, rub: 5e7, pearl: 5000, xp: 2e6 });
@@ -26,6 +27,14 @@ describe('экономика', () => {
   });
   it('перепродажа машины и тюнинга не приносит прибыли', () => {
     for (const id of Object.keys(CAR_PRICE)) { const s = rich(); s.homes = ['room']; apply(s, { t: 'buyCar', id: 'strizh', paint: '#f4f6f6', plate: 'А001АА' }, T0); s.xp = 2e6; const m0 = s.rub; apply(s, { t: 'buyCar', id, paint: '#f4f6f6', plate: 'А001АА' }, T0); const i = s.cars.length - 1; for (const p of ['engine', 'gear', 'grip', 'brake'] as const) for (let k = 0; k < 5; k++) apply(s, { t: 'part', i, p }, T0); apply(s, { t: 'sellCar', i }, T0); expect(s.rub, id).toBeLessThan(m0); }
+  });
+  it('заводские диски и спойлер в каталоге те же, что у кузова', () => { for (const c of CARS) { const P = CAR_PRICE[c.id]; if (!c.price) { expect(P, c.id).toBeUndefined(); continue; } expect([P.price, P.tank, P.rim], c.id).toEqual([c.price, c.tank, c.rim]); } for (const id of Object.keys(CAR_PRICE)) expect(CARS.some((c) => c.id === id), id).toBe(true); });
+  it('отделка, плёнка и тонировка: платно, без повторов, чужие числа не проходят', () => {
+    const s = rich(); apply(s, { t: 'buyCar', id: 'laguna', paint: PAINTS[0].c, plate: 'А001АА' }, T0); const c = s.cars[0], m = s.rub, p = s.pearl; expect([c.fin, c.wrap, c.wrapC, c.tint]).toEqual([0, 0, '', 0]);
+    expect(apply(s, { t: 'finish', i: 0, n: 0 }, T0).ok).toBe(false); expect(apply(s, { t: 'finish', i: 0, n: 2 }, T0).ok).toBe(true); expect(s.rub).toBe(m - FINISHES[2].price); expect(apply(s, { t: 'finish', i: 0, n: 4 }, T0).ok).toBe(true); expect(s.pearl).toBe(p - FINISHES[4].pearl!);
+    expect(apply(s, { t: 'wrap', i: 0, n: 3, c: '#123456' }, T0).ok).toBe(false); expect(apply(s, { t: 'wrap', i: 0, n: 3, c: WRAP_COLORS[1] }, T0).ok).toBe(true); expect(apply(s, { t: 'wrap', i: 0, n: 3, c: WRAP_COLORS[1] }, T0).ok).toBe(false); expect(apply(s, { t: 'wrap', i: 0, n: 3, c: WRAP_COLORS[2] }, T0).ok).toBe(true); expect(apply(s, { t: 'wrap', i: 0, n: 0, c: 'что угодно' }, T0).ok).toBe(true); expect([c.wrap, c.wrapC]).toEqual([0, '']);
+    expect(apply(s, { t: 'tint', i: 0, n: 2 }, T0).ok).toBe(true); for (const t of ['finish', 'wrap', 'tint'] as const) for (const n of [-1, 99, 1.5, NaN, 'constructor'] as number[]) expect(apply(s, { t, i: 0, n, c: WRAP_COLORS[0] } as Action, T0).ok).toBe(false);
+    const old = JSON.parse(JSON.stringify(s)) as Save; for (const k of ['fin', 'wrap', 'wrapC', 'tint']) delete (old.cars[0] as unknown as Record<string, unknown>)[k]; expect([migrate(old, T0).cars[0].fin, migrate(old, T0).cars[0].wrapC]).toEqual([0, '']); expect(migrate(s, T0).cars[0].tint).toBe(2); sane(s);
   });
   it('бизнес копит не дольше восьми часов, а со статусом — шестнадцать', () => {
     const s = rich(), b = BIZ[0]; apply(s, { t: 'biz', id: b.id }, T0); expect(bizIncome(s, T0 + 3600000)).toBe(b.hour); expect(bizIncome(s, T0 + 30 * 3600000)).toBe(b.hour * 8); apply(s, { t: 'vip' }, T0); expect(bizIncome(s, T0 + 30 * 3600000)).toBe(b.hour * 16);

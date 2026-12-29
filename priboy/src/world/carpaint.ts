@@ -64,7 +64,7 @@ const VERTN = `
 const WRAP = `
   float gWrap(vec3 p,vec3 n){ int w=int(uFinish.w+.5); if(w==0) return 0.; float t=p.z/uBody.z, y=(p.y-uBody.w)/.5, x=abs(p.x)/uBody.y, a=0.;
     if(w==1){ a=step(abs(x-.24),.10)*step(.35,n.y+.55*step(.9,abs(n.z))); }
-    else if(w==2){ float d=p.y-uBody.w-.10*p.z/uBody.z; a=smoothstep(.055,.045,abs(d+.20))+smoothstep(.018,.010,abs(d+.29)); a*=step(.35,abs(n.x)+abs(n.z)*.4); }
+    else if(w==2){ float d=p.y-uBody.w-.10*p.z/uBody.z; a=smoothstep(.055,.045,abs(d+.20))+smoothstep(.018,.010,abs(d+.29)); a*=step(.74,x)*step(.25,abs(n.x)+abs(n.z)); }
     else if(w==3){ float d=p.y-uBody.w+.10*sin(p.z*3.2+.6)+.05*sin(p.z*7.1)-.12*t; a=smoothstep(.012,-.012,d+.16); }
     else if(w==4){ vec2 c=vec2(p.z,p.y+p.x*.6)*5.5; vec2 i=floor(c),f=fract(c); float h=h21(i+floor(f.x+f.y)*17.); a=step(.52,h)*smoothstep(-.9,.55,-t+.35*h21(i*1.7)); }
     else if(w==5){ float d=t*1.25+(p.y-uBody.w)*.9; a=smoothstep(-.03,.03,d-.12)*step(d,.62)+smoothstep(-.03,.03,d-.70)*step(d,.78); a*=step(.3,abs(n.x)+n.y); }
@@ -81,7 +81,7 @@ function make(cu: CarUniforms, glass: boolean): THREE.MeshLambertMaterial {
 /** Поворот вокруг стойки: у машин она вертикальна, у мотоциклов наклонена назад на k. */
 vec3 steerTurn(vec3 p,float a,float k){ vec3 u=normalize(vec3(0.,1.,-k)); float c=cos(a),s=sin(a); return p*c+cross(u,p)*s+u*dot(u,p)*(1.-c); }`,
     vertBegin: VERT, fragHead: HEAD + (glass ? '' : WRAP),
-    // виды: 0 краска, 1 вторая краска, 2 стекло, 3 хром, 4 пластик и резина, 5 фара, 6 стоп, 7 номер и надписи, 8 цвет, 9 и 10 мигалки, 11 поворотник, 12 салон, 13 чёрный глянец, 14 металл, 15 днище, 16 надпись на борту, 17 стекло фары
+    // виды: 0 краска, 1 вторая краска, 2 стекло, 3 хром, 4 пластик и резина, 5 фара, 6 стоп, 7 номер и надписи, 8 цвет, 9 и 10 мигалки, 11 поворотник, 12 салон, 13 чёрный глянец, 14 металл, 15 днище, 16 надпись на борту, 17 стекло фары, 18 светящийся короб
     fragColor: glass ? `float gK=vCar.x, gD=detail(); diffuseColor.rgb=vec3(.012,.018,.020);` : `
       float gK=vCar.x, gD=detail(), gS=min(gD*1.25,1.), gC=smoothstep(.87,.97,gD); vec3 col=vCol.rgb; float gW=0.;
       if(gK<.5||gK>.9&&gK<1.5){ vec3 b=gK<.5?uPaint:uPaint2; gW=gWrap(vLocal,normalize(vLN)); col=mix(b,uWrapCol,gW)*vCol.rgb*mix(gS,1.,gC); }
@@ -107,7 +107,9 @@ vec3 steerTurn(vec3 p,float a,float k){ vec3 u=normalize(vec3(0.,1.,-k)); float 
       else if(gK<4.5){ outgoingLight+=envCar(R)*(.012+.10*pow(1.-nv,4.))*rx; }
       else if(gK<5.5){ float p=gS; outgoingLight=mix(outgoingLight*(.25+.9*p),envCar(R),(.10+.6*pow(1.-nv,3.))+.25*p)+vec3(1.,.95,.84)*uLights.x*(.25+3.4*p*p)*(.45+.55*nv); }
       else if(gK<6.5){ float p=gS; outgoingLight=mix(outgoingLight*(.55+.8*p),envCar(R),.05+.55*pow(1.-nv,3.5))+vec3(1.,.045,.025)*(uLights.y*(.6+2.6*p)+uLights.x*(.12+.75*p)); }
-      else if(gK<7.5||gK>15.5){ outgoingLight+=diffuseColor.rgb*uNight*.35; }
+      else if(gK>17.5){ outgoingLight+=diffuseColor.rgb*(.10+1.25*uNight); }
+      else if(gK<7.5){ outgoingLight+=diffuseColor.rgb*mix(uNight*.35,.45+.75*uNight,step(.505,vTuv.y)); }
+      else if(gK>15.5){ outgoingLight+=diffuseColor.rgb*uNight*.12; }
       else if(gK>8.5&&gK<9.5) outgoingLight+=vec3(1.,.06,.04)*uLights.w*4.*step(.5,fract(uTime*2.2))+envCar(R)*.08;
       else if(gK>9.5&&gK<10.5) outgoingLight+=vec3(.08,.25,1.)*uLights.w*5.*step(.5,fract(uTime*2.2+.5))+envCar(R)*.08;
       else if(gK>10.5&&gK<11.5) outgoingLight+=envCar(R)*(.05+.4*pow(1.-nv,3.5))+vec3(1.,.5,.05)*(abs(uLights.z)>1.5?1.:step(.5,uLights.z*sign(vLocal.x)))*2.6*step(.5,fract(uTime*1.6));

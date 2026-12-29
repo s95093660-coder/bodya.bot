@@ -17,6 +17,7 @@ import { SURF, WATER_Y } from '../world/ground';
 import { U } from '../world/materials';
 import { CamRig, type CamTarget } from './camera';
 import { Crew } from './crew';
+import { citizen, PARKED } from './fleet';
 import { CarBody, collideCars, IDLE, type Drive, type World } from './carbody';
 import { Fx, Marker } from './fx';
 import { Gfx, type Quality } from './gfx';
@@ -174,7 +175,7 @@ export class Game {
   forceOut() { if (this.player.car) this.exitTo(); this.player.busy = null; if (this.doing) this.endDoing(false); }
 
   // ── Своя машина ───────────────────────────────────────────────────────────
-  styleOf(c: OwnedCar): Partial<CarStyle> { return { paint: c.paint, plate: c.plate, neon: c.neon || undefined, look: { rim: c.rim, spoiler: c.spoiler, livery: 'none' } }; }
+  styleOf(c: OwnedCar): Partial<CarStyle> { return { paint: c.paint, plate: c.plate, neon: c.neon || undefined, finish: c.fin, wrap: c.wrap, wrapCol: c.wrapC || undefined, look: { rim: c.rim, spoiler: c.spoiler, tint: c.tint / 2, livery: 'none' } }; }
   tune(b: CarBody, c: OwnedCar) { b.mAcc = 1 + c.parts.engine * 0.07; b.mTop = 1 + c.parts.gear * 0.05; b.mGrip = 1 + c.parts.grip * 0.05; b.mBrake = 1 + c.parts.brake * 0.09; }
   addVehicle(id: string, style: Partial<CarStyle>, role: Vehicle['role'], x: number, z: number, yaw: number, livery: Livery = 'none'): Vehicle { const v = new Vehicle(id, style, role, livery); v.body.place(x, z, yaw, this.city.ground); this.gfx.scene.add(v.group); this.vehicles.push(v); return v; }
   dropVehicle(v: Vehicle) { if (this.player.car === v) this.exitTo(); const i = this.vehicles.indexOf(v); if (i >= 0) this.vehicles.splice(i, 1); for (const [k, q] of this.parkUsed) if (q === v) this.parkUsed.delete(k); if (this.own === v) this.own = null; v.dispose(); }
@@ -236,7 +237,7 @@ export class Game {
 
   private parked(dt: number) {
     if ((this.parkT -= dt) > 0) return; this.parkT = 0.5; const n = this.vehicles.filter((v) => v.role === 'parked').length, max = this.gfx.quality === 'low' ? 4 : 9; if (n >= max) return;
-    const L = this.city.parking; for (let k = 0; k < 8; k++) { const i = (Math.random() * L.length) | 0, s = L[i]; if (this.parkUsed.has(i)) continue; const d = Math.hypot(s.x - this.px, s.z - this.pz); if (d < 40 || d > 150 || (this.visible(s.x, s.z, 3) && d < 110) || this.vehiclesNear(s.x, s.z, 4) || (i * 7919) % 10 > 5) continue; const id = ['nerpa', 'volna', 'nord', 'val', 'baklan', 'pelikan', 'nord'][(i * 31 + ((this.time / 60) | 0)) % 7], v = this.addVehicle(id, { paint: ['#f1f3f2', '#8b9399', '#20262b', '#2f5f8f', '#a62f24', '#3f6b46', '#d8c79a', '#1f7f86'][(i * 13) % 8], look: { rim: SPEC[id].rim } }, 'parked', s.x, s.z, s.yaw + ((i * 3) % 2 ? Math.PI : 0)); v.fuel = 0.3 + Math.random() * 0.6; v.dirt = Math.random() * 0.6; this.parkUsed.set(i, v); return; }
+    const L = this.city.parking; for (let k = 0; k < 8; k++) { const i = (Math.random() * L.length) | 0, s = L[i]; if (this.parkUsed.has(i)) continue; const d = Math.hypot(s.x - this.px, s.z - this.pz); if (d < 40 || d > 150 || (this.visible(s.x, s.z, 3) && d < 110) || this.vehiclesNear(s.x, s.z, 4) || (i * 7919) % 10 > 5) continue; const id = PARKED[(i * 31 + ((this.time / 60) | 0)) % PARKED.length], v = this.addVehicle(id, citizen(id), 'parked', s.x, s.z, s.yaw + ((i * 3) % 2 ? Math.PI : 0)); v.fuel = 0.3 + Math.random() * 0.6; v.dirt = Math.random() * 0.6; this.parkUsed.set(i, v); return; }
   }
   private world(dt: number) {
     const E = this.gfx.env, d = wrapPi(((this.clockHour() + this.hour0 - E.hour) / 24) * Math.PI * 2); if (this.save.made && this.save.story > 3) E.hour = (E.hour + clamp((d / (Math.PI * 2)) * 24, -1, 1) * dt * 0.4 + 24) % 24;

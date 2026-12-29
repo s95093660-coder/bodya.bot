@@ -35,6 +35,8 @@ export function carMap(id: string): { value: THREE.Texture } {
     const t = new THREE.Texture(src as HTMLImageElement); t.format = THREE.RedFormat; t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; u.value = t;
   }; img.src = url; return u;
 }
+/** Загружена ли карта деталей: снимок для карточки ждёт её. */
+export const mapReady = (id: string) => !MAPS[`../assets/cars/${id}.webp`] || carMap(id).value !== blank;
 export async function loadCars(scale = 1) {
   mapScale = scale; raw = await loadPak(binUrl); const len = new DataView(raw).getUint32(0, true); H = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, len))) as Head; base = 4 + len; MATS = H.mats.map(([name, kind, c]) => ({ name, kind, c: hexLin(c) }));
 }

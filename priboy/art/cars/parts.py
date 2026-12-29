@@ -115,7 +115,7 @@ def spoilers(b):
 
 def decal(b, z0, z1, y0, y1, off=.004, n=(9, 4)):
     """Накладка для надписи на борту, повторяет изгиб двери."""
-    z, y = np.meshgrid(np.linspace(z0, z1, n[0]), np.linspace(y0, y1, n[1])); x = xsurf(b, y, z, b.lower) + off; return Acc().grid(np.stack([x, y, z], -1), 'decal', (1, 0, 0)).out()
+    z, y = np.meshgrid(np.linspace(z0, z1, n[0]), np.linspace(y0, y1, n[1])); x = xsurf(b, y, z) + off; return Acc().grid(np.stack([x, y, z], -1), 'decal', (1, 0, 0)).out()
 
 def furnish(b, lods):
     """Собирает половины, цельные детали и сведения для игры."""

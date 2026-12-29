@@ -52,17 +52,25 @@ export const bizRate = (b: BizDef, lvl: number) => Math.round(b.hour * (1 + 0.35
 export const bizUpCost = (b: BizDef, lvl: number) => Math.round((b.price * 0.32 * lvl) / 1000) * 1000;
 export const BIZ_MAX = 5;
 
-/** Машины: цена и уровень доступа. Технические данные — у клиента. */
-export const CAR_PRICE: Record<string, { price: number; lvl: number; tank: number }> = {
-  strizh: { price: 38000, lvl: 1, tank: 6 }, nerpa: { price: 65000, lvl: 1, tank: 30 }, volna: { price: 120000, lvl: 2, tank: 40 }, nord: { price: 340000, lvl: 4, tank: 50 }, krab: { price: 520000, lvl: 6, tank: 45 },
-  pelikan: { price: 780000, lvl: 7, tank: 70 }, val: { price: 1450000, lvl: 9, tank: 80 }, baklan: { price: 2900000, lvl: 12, tank: 75 }, katran: { price: 6200000, lvl: 16, tank: 65 }, kosatka: { price: 19500000, lvl: 22, tank: 100 },
+/** Машины: цена, уровень доступа, бак, заводские диски и спойлер. Технические данные — у клиента. */
+export const CAR_PRICE: Record<string, { price: number; lvl: number; tank: number; rim: number; sp?: number }> = {
+  strizh: { price: 38000, lvl: 1, tank: 6, rim: 0 }, nerpa: { price: 65000, lvl: 1, tank: 30, rim: 0 }, volna: { price: 120000, lvl: 2, tank: 40, rim: 0 }, nord: { price: 340000, lvl: 4, tank: 50, rim: 1 }, iskra: { price: 460000, lvl: 5, tank: 45, rim: 6 }, krab: { price: 520000, lvl: 6, tank: 45, rim: 3 },
+  pelikan: { price: 780000, lvl: 7, tank: 70, rim: 0 }, shtorm: { price: 1250000, lvl: 8, tank: 18, rim: 1 }, val: { price: 1450000, lvl: 9, tank: 80, rim: 2 }, bars: { price: 1650000, lvl: 10, tank: 90, rim: 2 }, laguna: { price: 1900000, lvl: 10, tank: 55, rim: 5 }, utes: { price: 2200000, lvl: 11, tank: 85, rim: 2 },
+  baklan: { price: 2900000, lvl: 12, tank: 75, rim: 4 }, burevestnik: { price: 3600000, lvl: 13, tank: 75, rim: 1 }, katran: { price: 6200000, lvl: 16, tank: 65, rim: 3, sp: 1 }, kosatka: { price: 19500000, lvl: 22, tank: 100, rim: 4, sp: 2 },
 };
 export const PAINTS: { c: string; name: string; price: number; pearl?: number }[] = [
   { c: '#f4f6f6', name: 'Белая пена', price: 4000 }, { c: '#14181c', name: 'Чёрный бархат', price: 4000 }, { c: '#8b9399', name: 'Мокрый асфальт', price: 4000 }, { c: '#d8c79a', name: 'Слоновая кость', price: 4000 }, { c: '#8fc7c2', name: 'Мятный бриз', price: 6000 }, { c: '#1f5fa8', name: 'Глубина', price: 6000 }, { c: '#0f7f86', name: 'Морская волна', price: 6000 }, { c: '#2f6b3a', name: 'Сосновый бор', price: 6000 }, { c: '#c8281c', name: 'Алый парус', price: 8000 }, { c: '#ff4a26', name: 'Коралл', price: 12000 }, { c: '#ffb52e', name: 'Солнце', price: 12000 }, { c: '#7a4fd0', name: 'Аметист', price: 16000 },
   { c: '#ff6fae', name: 'Фламинго', price: 0, pearl: 60 }, { c: '#25e0c8', name: 'Биолюминесценция', price: 0, pearl: 90 }, { c: '#caa24a', name: 'Старое золото', price: 0, pearl: 120 },
 ];
 export const NEONS: { c: string; name: string; price: number; pearl?: number }[] = [{ c: '', name: 'Без подсветки', price: 0 }, { c: '#25c2b7', name: 'Лагуна', price: 32000 }, { c: '#ff5a3c', name: 'Закат', price: 32000 }, { c: '#7a5cff', name: 'Шторм', price: 38000 }, { c: '#ff4fa0', name: 'Маяк', price: 0, pearl: 50 }];
-export const RIMS = ['Штамповка', 'Пять лучей', 'Шестерня', 'Двойной луч', 'Турбина'];
+export const RIMS = ['Штамповка', 'Пять лучей', 'Шестерня', 'Двойной луч', 'Турбина', 'Сетка', 'Клинок', 'Классика'];
+type Skin = { name: string; price: number; pearl?: number };
+/** Отделка краски; порядок совпадает с FINISH у клиента. */
+export const FINISHES: Skin[] = [{ name: 'Глянец', price: 3000 }, { name: 'Металлик', price: 16000 }, { name: 'Мат', price: 28000 }, { name: 'Сатин', price: 36000 }, { name: 'Хамелеон', price: 0, pearl: 140 }];
+/** Плёнки: рисунок поверх краски; номер совпадает с шейдером. */
+export const WRAPS: Skin[] = [{ name: 'Без плёнки', price: 0 }, { name: 'Гоночные полосы', price: 18000 }, { name: 'Боковая линия', price: 15000 }, { name: 'Волна', price: 26000 }, { name: 'Осколки', price: 34000 }, { name: 'Росчерк', price: 26000 }, { name: 'Тигр', price: 0, pearl: 90 }, { name: 'Пиксели', price: 0, pearl: 70 }, { name: 'Градиент', price: 30000 }];
+export const WRAP_COLORS = ['#14181c', '#f4f6f6', '#c8281c', '#ff8a2a', '#e3b23c', '#2f6b3a', '#25c2b7', '#1f5fa8', '#7a4fd0', '#ff6fae'];
+export const TINTS: Skin[] = [{ name: 'Заводские', price: 0 }, { name: 'Лёгкая тонировка', price: 9000 }, { name: 'Глухая тонировка', price: 18000 }];
 export const SPOILERS = ['Без спойлера', 'Губа', 'Крыло', 'Гоночное крыло'];
 export type Part = 'engine' | 'gear' | 'grip' | 'brake';
 export const PARTS: { id: Part; name: string; about: string; icon: string }[] = [

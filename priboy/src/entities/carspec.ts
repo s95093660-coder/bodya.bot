@@ -40,4 +40,4 @@ export const CARS: CarSpec[] = [
 ];
 export const SPEC: Record<string, CarSpec> = Object.fromEntries(CARS.map((c) => [c.id, c]));
 /** Окраски служебных машин. */
-export type Livery = 'none' | 'taxi' | 'police' | 'ambulance' | 'courier';
+export type Livery = 'none' | 'taxi' | 'police' | 'ambulance' | 'courier' | 'fire';

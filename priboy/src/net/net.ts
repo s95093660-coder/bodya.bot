@@ -103,7 +103,7 @@ export class Net {
   update(dt: number) {
     const g = this.g; if (!this.online) return; const P = g.player, now = performance.now();
     if ((this.poseT -= dt) <= 0) { this.poseT = 0.1; if (this.ws && this.ws.bufferedAmount < 4000) this.ws.send(packPose(this.pose())); }
-    if ((this.skinT -= dt) <= 0) { this.skinT = 0.6; const v = P.car, st = v?.vis.style, c: CarSkin | null = v && st ? { id: v.spec.id, paint: st.paint, plate: st.plate, rim: st.look?.rim ?? v.spec.rim, spoiler: st.look?.spoiler ?? 0, neon: st.neon ?? '', livery: st.look?.livery ?? 'none', board: st.board } : null, s = JSON.stringify([c, P.h.look]); if (s !== this.skinS) { this.skinS = s; this.raw({ t: 'skin', c, look: P.h.look }); } }
+    if ((this.skinT -= dt) <= 0) { this.skinT = 0.6; const v = P.car, st = v?.vis.style, c: CarSkin | null = v && st ? { id: v.spec.id, paint: st.paint, plate: st.plate, rim: st.look?.rim ?? v.spec.rim, spoiler: st.look?.spoiler ?? 0, neon: st.neon ?? '', livery: st.look?.livery ?? 'none', board: st.board, fin: st.finish ?? 0, wrap: st.wrap ?? 0, wrapC: st.wrapCol ?? '', tint: Math.round((st.look?.tint ?? 0) * 2) } : null, s = JSON.stringify([c, P.h.look]); if (s !== this.skinS) { this.skinS = s; this.raw({ t: 'skin', c, look: P.h.look }); } }
     if ((this.pingT -= dt) <= 0) { this.pingT = 4; this.raw({ t: 'ping', c: now }); }
     const T = (Date.now() + this.off0 - DELAY) >>> 0, near = [...this.peers.values()].sort((a, b) => Math.hypot(a.x - g.px, a.z - g.pz) - Math.hypot(b.x - g.px, b.z - g.pz)); near.forEach((p, i) => this.move(p, T, dt, i < (g.gfx.quality === 'low' ? 10 : 26)));
   }
@@ -114,7 +114,7 @@ export class Net {
     const sp = Math.hypot(q.vx, q.vz); p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.moving = sp; p.mode = NET_MODES[q.mode] ?? 'free'; const id = NET_CARS[q.car - 1];
     if (id && draw) {
       if (p.car && p.car.spec.id !== id) this.unseat(p);
-      if (!p.car) { const s = p.skin?.id === id ? p.skin : null, v = g.addVehicle(id, { paint: s?.paint, plate: s?.plate, neon: s?.neon || undefined, board: s?.board, look: { rim: s?.rim, spoiler: s?.spoiler } }, 'remote', x, z, yaw, (s?.livery ?? 'none') as Livery); v.driver = -9; v.locked = true; p.car = v; }
+      if (!p.car) { const s = p.skin?.id === id ? p.skin : null, v = g.addVehicle(id, { paint: s?.paint, plate: s?.plate, neon: s?.neon || undefined, board: s?.board, finish: s?.fin, wrap: s?.wrap, wrapCol: s?.wrapC || undefined, look: { rim: s?.rim, spoiler: s?.spoiler, tint: (s?.tint ?? 0) / 2 } }, 'remote', x, z, yaw, (s?.livery ?? 'none') as Livery); v.driver = -9; v.locked = true; p.car = v; }
       const v = p.car, f = Math.sin(yaw) * q.vx + Math.cos(yaw) * q.vz; v.body.follow(dt, x, z, yaw, f, q.steer * 0.55, g.city.ground); v.lights = !!(q.flags & FLAG.lights); v.siren = !!(q.flags & FLAG.siren); v.body.braking = !!(q.flags & FLAG.brake); if (q.flags & FLAG.horn && Math.random() < dt * 3) g.audio.at('honk', x, z, 0.6);
     } else if (p.car) this.unseat(p);
     const cam = g.cam.cam.position, d = Math.hypot(x - cam.x, z - cam.z); if (!draw || d > (id ? 60 : 170)) { if (p.h) p.h.root.visible = false; return; } if (!p.h) { p.h = new Human(p.look, 1); g.gfx.scene.add(p.h.root); } const h = p.h; h.root.visible = d < 12 || g.visible(x, z, 2); h.lod(d < 22 ? 1 : 0);

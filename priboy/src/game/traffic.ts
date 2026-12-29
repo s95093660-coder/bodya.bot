@@ -1,13 +1,12 @@
 // Трафик: машины едут по полосам, соблюдают светофоры, уступают на перекрёстках и пропускают пешеходов.
 import * as THREE from 'three';
 import { clamp, damp, wrapPi } from '../core/math';
-import { SPEC, type Livery } from '../entities/carspec';
-import { randomPlate } from '../entities/carvisual';
+import type { Livery } from '../entities/carspec';
 import { Human } from '../entities/rig';
-import { DEFAULT_LOOK } from '../../shared/wardrobe';
 import type { City } from '../world/city';
 import type { REdge, RNode } from '../world/roads';
 import { IDLE, type World } from './carbody';
+import { citizen, pickCar, rider } from './fleet';
 import { Curve, endNode, hasZebra, lanePose, LANES, lightFor, moves, startNode, stopAt, trimIn, trimOut, type Move, type Pose, type Way } from './lanes';
 import { Vehicle } from './vehicle';
 
@@ -19,8 +18,6 @@ export interface TCar {
   /** Пока не 0 — водитель стоит у обочины (авария, остановка полицией). */
   hold: number; side: number;
 }
-const TYPES: [string, number, Livery][] = [['nerpa', 16, 'none'], ['volna', 17, 'none'], ['nord', 24, 'none'], ['nord', 9, 'taxi'], ['val', 9, 'none'], ['baklan', 5, 'none'], ['pelikan', 8, 'none'], ['katran', 2.2, 'none'], ['morzh', 4, 'none'], ['kit', 5, 'none'], ['strizh', 6, 'courier'], ['nord', 2, 'police']];
-const PAINT = ['#f1f3f2', '#e9e4d6', '#8b9399', '#20262b', '#2f5f8f', '#a62f24', '#3f6b46', '#d8c79a', '#7f8a90', '#b8bfc2', '#1f7f86', '#5a3a56', '#c98a3a', '#dfe6e8', '#33424c'];
 const tmp: Pose = { x: 0, z: 0, yaw: 0 };
 
 export class Traffic {
@@ -32,22 +29,17 @@ export class Traffic {
   sirens: { x: number; z: number; yaw: number; v: number }[] = [];
   constructor(scene: THREE.Object3D, city: City, W: World) { this.scene = scene; this.city = city; this.W = W; }
 
-  private pick(e: REdge): [string, Livery] {
-    let sum = 0; const ok = TYPES.filter(([id]) => (id === 'kit' ? e.type === 'port' || e.type === 'highway' : id === 'morzh' ? e.type === 'avenue' || e.type === 'street' : id === 'strizh' ? e.type !== 'highway' : e.type !== 'port' || id !== 'baklan')); for (const t of ok) sum += t[1]; let q = Math.random() * sum;
-    for (const t of ok) if ((q -= t[1]) <= 0) return [t[0], t[2]]; return ['nord', 'none'];
-  }
   private make(id: string, lv: Livery): Vehicle {
-    const key = id + lv, p = this.pool.get(key)?.pop(), paint = lv === 'taxi' ? '#ffc21f' : lv === 'police' ? '#f4f6f6' : lv === 'courier' ? '#ffc44d' : id === 'morzh' ? '#25a79c' : id === 'kit' ? ['#2f5f8f', '#a62f24', '#e9e4d6'][(Math.random() * 3) | 0] : id === 'katran' ? ['#ff4a26', '#ffb52e', '#1f5fa8'][(Math.random() * 3) | 0] : PAINT[(Math.random() * PAINT.length) | 0];
-    const v = p ?? new Vehicle(id, { paint, look: { livery: lv, rim: SPEC[id].rim } }, 'traffic', lv);
-    if (p) { v.vis.apply({ ...v.vis.style, paint, plate: randomPlate() }); v.hp = 100; v.refreshPower(); }
-    v.driver = -1; v.dirt = Math.random() * 0.5; this.scene.add(v.group); return v;
+    const p = this.pool.get(id + lv)?.pop(), st = citizen(id, lv), v = p ?? new Vehicle(id, st, 'traffic', lv);
+    if (p) { v.vis.apply(st); v.hp = 100; v.refreshPower(); }
+    v.driver = -1; v.dirt = Math.random() * 0.45; this.scene.add(v.group); return v;
   }
   /** Ставит машину на полосу; возвращает null, если место занято. */
   spawn(w: Way, s: number, blobs: Blob[], id?: string, lv: Livery = 'none'): TCar | null {
     lanePose(w, s, tmp); for (const b of blobs) if (Math.hypot(b.x - tmp.x, b.z - tmp.z) < 10 + b.r) return null; for (const c of this.cars) if (Math.hypot(c.v.x - tmp.x, c.v.z - tmp.z) < 13) return null;
-    const [i, l] = id ? [id, lv] : this.pick(w.e), v = this.make(i, l), sp = w.e.speed * (0.8 + Math.random() * 0.3); v.body.place(tmp.x, tmp.z, tmp.yaw, this.W.ground); v.lights = false; v.siren = false; v.blink = 0;
+    const [i, l] = id ? [id, lv] : pickCar(w.e), v = this.make(i, l), sp = w.e.speed * (0.8 + Math.random() * 0.3); v.body.place(tmp.x, tmp.z, tmp.yaw, this.W.ground); v.lights = false; v.siren = false; v.blink = 0;
     const c: TCar = { v, w, s, sp: sp * 0.7, st: 'lane', mv: null, cv: null, wait: 0, t: 0, ghost: 0, k: 0.86 + Math.random() * 0.26, honk: 0, rider: null, blocked: 0, hold: 0, side: 0 };
-    if (i === 'strizh') { const h = new Human({ ...DEFAULT_LOOK, sex: Math.random() < 0.4 ? 1 : 0, top: 'vest_stri', bottom: 'jeans_black', hat: 'helmet' }, 1); h.sit(v.group, v.vis.model, 'moto'); h.update(0.05, 0, true); c.rider = h; }
+    if (v.spec.cls === 'moto') { const h = new Human(rider(i), 1); h.sit(v.group, v.vis.model, 'moto'); h.update(0.05, 0, true); c.rider = h; }
     this.cars.push(c); return c;
   }
   remove(c: TCar) { this.leave(c); const i = this.cars.indexOf(c); if (i >= 0) this.cars.splice(i, 1); if (c.rider) { c.rider.dispose(); c.rider = null; } c.v.group.removeFromParent(); const k = c.v.spec.id + (c.v.vis.style.look?.livery ?? 'none'), l = this.pool.get(k) ?? []; if (l.length < 4) { l.push(c.v); this.pool.set(k, l); } else c.v.dispose(); }

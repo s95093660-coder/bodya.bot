@@ -6,7 +6,7 @@ import { MATS, mesh, pack, type CarRec, type Mesh } from './carpack';
 import type { CarSpec, Livery } from './carspec';
 
 type P3 = [number, number, number];
-export const CK = { paint: 0, paint2: 1, glass: 2, chrome: 3, plastic: 4, head: 5, brake: 6, plate: 7, color: 8, beaconR: 9, beaconB: 10, blinker: 11, interior: 12, gloss: 13, metal: 14, under: 15, decal: 16, lens: 17 } as const;
+export const CK = { paint: 0, paint2: 1, glass: 2, chrome: 3, plastic: 4, head: 5, brake: 6, plate: 7, color: 8, beaconR: 9, beaconB: 10, blinker: 11, interior: 12, gloss: 13, metal: 14, under: 15, decal: 16, lens: 17, sign: 18 } as const;
 /** Диски по номеру из каталога мастерской. */
 export const RIM_ID = ['steel', 'five', 'gear', 'twin', 'turbine', 'mesh', 'blade', 'retro'];
 const RIM_RAYS: [number, number, string][] = [[8, 0.45, '#8f979b'], [5, 0.42, '#c3c8cc'], [6, 0.4, '#2b2f32'], [10, 0.4, '#c3c8cc'], [9, 0.55, '#c3c8cc'], [12, 0.5, '#c79a45'], [5, 0.5, '#c3c8cc'], [24, 0.8, '#dfe4e6']];
@@ -105,12 +105,13 @@ function make(s: CarSpec, look: CarLook): CarModel {
     const half = get(rec.half), P = rec.parts ?? {}, K = pack().kit, sp = look.spoiler ?? 0, both = (m: Mesh | null) => { b.add(m); b.add(m, { mirror: true }); }; both(half); b.add(get(rec.full)); const T = get(rec.turn); if (T) { b.wheel = 16; both(T); b.wheel = 255; } if (P.box && (liv === 'courier' || look.text)) both(get(P.box)); if (sp && P['spoiler' + sp]) both(get(P['spoiler' + sp]));
     for (const [n, x, y, z, sx, sy, sz, turn, mir] of rec.kit ?? []) { if (q === 2 && !n.startsWith('mirror')) continue; if (q === 1 && n === 'binnacle') continue; const m = get(K[n]); b.add(m, { at: [x, y, z], s: [sx, sy, sz], turn }); if (mir) b.add(m, { mirror: true, at: [-x, y, z], s: [sx, sy, sz], turn }); }
     for (const p of rec.plates ?? []) if (p) plate(b, p[0], p[1], p[2], p[3], q, p[4]);
-    if ((liv !== 'none' || look.text) && P.decal) for (const e of [1, -1]) text(b, get(P.decal)!, e);
-    if (rec.roof && liv === 'taxi') { const [, y, z] = rec.roof; b.add(get(K.taxi), { at: [0, y - 0.012, z], mat: { paint2: [CK.color, '#ffc928'] } }); if (q < 2) for (const e of [1, -1]) { b.set(CK.plate); b.patch([[[-0.2 * e, y + 0.03, z + e * 0.089], [0.2 * e, y + 0.03, z + e * 0.089]], [[-0.2 * e, y + 0.128, z + e * 0.068], [0.2 * e, y + 0.128, z + e * 0.068]]], [0, 0.2, e], [0.04, 0.53, 0.96, 0.99]); } }
-    if (rec.roof && (liv === 'police' || liv === 'ambulance')) b.add(get(K.lightbar), { at: [0, rec.roof[1] - 0.012, rec.roof[2]], s: [Math.min(1, s.W / 1.8), 1.1, 1], mat: liv === 'ambulance' ? { beaconR: [CK.beaconB, '#1f45c8'] } : undefined });
+    if ((liv !== 'none' || look.text && !rec.board) && P.decal) for (const e of [1, -1]) text(b, get(P.decal)!, e);
+    if (look.text && rec.board) { const [y, z, w, h, t] = rec.board, c = Math.cos(t), k = Math.sin(t), at = (u: number, v: number): P3 => [u * w, y + v * h * c, z + v * h * k + 0.004]; b.set(CK.plate); b.patch([[at(-1, -1), at(1, -1)], [at(-1, 1), at(1, 1)]], [0, 0, 1], [0.01, 0.594, 0.99, 0.905]); }
+    if (rec.roof && liv === 'taxi') { const [, y, z] = rec.roof; b.add(get(K.taxi), { at: [0, y - 0.012, z], mat: { paint2: [CK.sign, '#ffc928'] } }); if (q < 2) for (const e of [1, -1]) { b.set(CK.plate); b.patch([[[-0.2 * e, y + 0.03, z + e * 0.089], [0.2 * e, y + 0.03, z + e * 0.089]], [[-0.2 * e, y + 0.128, z + e * 0.068], [0.2 * e, y + 0.128, z + e * 0.068]]], [0, 0.2, e], [0.04, 0.53, 0.96, 0.99]); } }
+    if (rec.roof && (liv === 'police' || liv === 'ambulance' || liv === 'fire')) b.add(get(K.lightbar), { at: [0, rec.roof[1] - 0.012, rec.roof[2]], s: [Math.min(1, s.W / 1.8), 1.1, 1], mat: liv !== 'police' ? { beaconR: [CK.beaconB, '#1f45c8'] } : undefined });
     for (let i = 0; i < wheels; i++) wheel(b, centers[i], i, s, moto ? 0 : Math.sign(centers[i].x), look.rim ?? s.rim, q);
     return b.build(q < 2);
   });
-  return { lods, centers, wheels, seat: rec.seat ?? [s.W * 0.22, 0.3, 0.1], floor: rec.floor ?? s.gc + 0.1, tuck: s.id === 'shtorm' ? 1 : 0, exhaust: rec.exhaust ?? [], lampF: rec.lampF ?? [], lampR: rec.lampR ?? [], beacon: liv === 'police' || liv === 'ambulance' ? rec.roof ?? [0, s.H + 0.1, 0] : null, rec };
+  return { lods, centers, wheels, seat: rec.seat ?? [s.W * 0.22, 0.3, 0.1], floor: rec.floor ?? s.gc + 0.1, tuck: s.id === 'shtorm' ? 1 : 0, exhaust: rec.exhaust ?? [], lampF: rec.lampF ?? [], lampR: rec.lampR ?? [], beacon: liv === 'police' || liv === 'ambulance' || liv === 'fire' ? rec.roof ?? [0, s.H + 0.1, 0] : null, rec };
 }
 

@@ -19,7 +19,7 @@ export interface Sms { from: string; text: string; color: string; t: number }
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const SMS_COLOR: Record<string, string> = { 'Дед Матвей': '#ffc44d', 'Капитан Рудаков': '#9fb4c2', 'Михалыч': '#ff9a4d', 'Лера Штиль': '#b49cff', 'Тётя Зина': '#ff8fb3', 'Гоша Компрессор': '#6cb8ff', 'Инга Вольская': '#25c2b7' };
 /** Какие события сюжета вызывает покупка или действие. */
-const STORY_EV: Partial<Record<Action['t'], [string, string?]>> = { food: ['eat'], biz: ['buy', 'biz'], buyCar: ['buy', 'car'], home: ['buy', 'home'], paint: ['tune'], neon: ['tune'], rim: ['tune'], spoiler: ['tune'], part: ['tune'], repair: ['tune'], collect: ['collect'] };
+const STORY_EV: Partial<Record<Action['t'], [string, string?]>> = { food: ['eat'], biz: ['buy', 'biz'], buyCar: ['buy', 'car'], home: ['buy', 'home'], paint: ['tune'], neon: ['tune'], rim: ['tune'], spoiler: ['tune'], finish: ['tune'], wrap: ['tune'], tint: ['tune'], part: ['tune'], repair: ['tune'], collect: ['collect'] };
 
 export class UI {
   g: Game; root: HTMLElement; touch: Touch; map!: CityMap; pics: Pics;
@@ -35,7 +35,7 @@ export class UI {
   rub = rub;
   private hud: HTMLElement; private fx: Record<'hurt' | 'flash' | 'black', HTMLElement>;
   private sh: Sheet | null = null; private shEl: HTMLElement | null = null; private scrim: HTMLElement | null = null;
-  private $: Record<string, HTMLElement> = {};
+  private $: Record<string, HTMLElement> = {}; private nPic = 0;
   private ob: Objective | null = null; private obKey = ''; private money = -1; private t = 0; private tMini = 0; private tSlow = 0; private hurtK = 0; private v3 = new THREE.Vector3();
   private mode0: 'foot' | 'car' | 'race' = 'foot'; private hot: { e: HTMLElement; until: number }[] = []; private subUntil = 0; private radUntil = 0; private chatEl: HTMLElement | null = null; private feed: { e: HTMLElement; until: number }[] = []; private nicks: HTMLElement[] = []; private banQ: (() => void)[] = []; private banOn = false; private dlg = false; private modals = 0; private fishEl: HTMLElement | null = null; private moved = 0; private hints: HTMLElement[] = [];
   private touchSeen = matchMedia('(pointer: coarse)').matches;
@@ -94,7 +94,7 @@ export class UI {
     if (this.subUntil && this.t > this.subUntil) { this.subUntil = 0; show($.sub, false); } if (this.radUntil && this.t > this.radUntil) { this.radUntil = 0; show($.rad, false); }
     for (let i = this.hot.length - 1; i >= 0; i--) { const h = this.hot[i]; if (this.t > h.until) { this.hot.splice(i, 1); h.e.classList.add('out'); setTimeout(() => h.e.remove(), 260); } } for (let i = this.feed.length - 1; i >= 0; i--) if (this.t > this.feed[i].until) { this.feed[i].e.remove(); this.feed.splice(i, 1); }
     if (this.hints.length && ((this.moved += P.speed * dt) > 7 || P.car)) { for (const h of this.hints) h.remove(); this.hints = []; }
-    this.sh?.frame?.(dt); for (const f of this.tickers) f(dt);
+    this.sh?.frame?.(dt); if (this.sh && this.shEl && ++this.nPic % 2 === 0) this.pics.fill(this.shEl); for (const f of this.tickers) f(dt);
     if (this.playing !== (this.g.started && !this.modal)) { this.playing = this.g.started && !this.modal; platform.gameplay(this.playing); }
   }
   private slow(dt: number) {
@@ -255,9 +255,9 @@ export class UI {
   refresh() { if (this.sh && this.sh.live !== false) this.paint(false); }
   repaint() { this.paint(false); }
   private paint(first: boolean) {
-    const s = this.sh, e = this.shEl; if (!s || !e) return; const b0 = e.querySelector('.body'), top = b0?.scrollTop ?? 0, tr = e.querySelector('.track')?.scrollLeft ?? 0, tb = e.querySelector('.tabs')?.scrollLeft ?? 0, S = this.g.save, foot = s.foot?.();
+    const s = this.sh, e = this.shEl; if (!s || !e) return; const b0 = e.querySelector('.body'), top = b0?.scrollTop ?? 0, side = ['.track', '.tabs', '.cars'].map((k) => [k, e.querySelector(k)?.scrollLeft ?? 0] as const), S = this.g.save, foot = s.foot?.();
     if (s.big && !first) return; e.innerHTML = `${s.phone ? `<div class="pst"><span>${hm(this.g.gfx.env.hour)}</span><span>${ic(this.g.net.online ? 'users' : 'cloud', 15)}${this.g.net.online ? num(this.g.net.count) : 'офлайн'}</span></div>` : ''}<header>${s.back ? `<button class="ib" data-a="back" aria-label="Назад">${ic('left', 22)}</button>` : `<i class="flag" style="background:${FLAG[s.flag ?? 'K'] ?? FLAG.K}"></i>`}<h2>${esc(s.title)}</h2>${s.bal === false ? '' : `<div class="bal"><span>${rub(S.rub)}</span><span class="p">${ic('pearl', 14)}${num(S.pearl)}</span></div>`}${s.locked ? '' : `<button class="ib" data-a="close" aria-label="Закрыть">${ic('x', 21)}</button>`}</header>${s.big ? s.html() : `<div class="body">${s.html()}</div>`}${foot ? `<footer>${foot}</footer>` : ''}`;
-    if (!first) { const b = e.querySelector('.body'); if (b) b.scrollTop = top; const t = e.querySelector('.track'); if (t) t.scrollLeft = tr; const q = e.querySelector('.tabs'); if (q) q.scrollLeft = tb; } s.drawn?.(e, first);
+    if (!first) { const b = e.querySelector('.body'); if (b) b.scrollTop = top; for (const [k, x] of side) { const t = e.querySelector(k); if (t) t.scrollLeft = x; } } s.drawn?.(e, first);
   }
   close(swap = false) { const s = this.sh; if (!s) return; this.sh = null; this.scrim?.remove(); this.scrim = this.shEl = null; this.hideHud(!this.g.started); s.closed?.(); if (!swap) this.g.audio.sfx('close'); }
   closeAll() { this.close(true); this.closeChat(); this.root.querySelector('.emo')?.remove(); }

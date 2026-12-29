@@ -1,10 +1,8 @@
 // Места города: что можно сделать в каждой точке и кто там стоит.
 import * as THREE from 'three';
-import { BIZ, HOMES, JOBS, SHELLS } from '../../shared/catalog';
+import { BIZ, CAR_PRICE, HOMES, JOBS, SHELLS } from '../../shared/catalog';
 import { DEFAULT_LOOK, type Look } from '../../shared/wardrobe';
 import { Human, type Mode } from '../entities/rig';
-import { CARS, SPEC } from '../entities/carspec';
-import type { CarStyle } from '../entities/carvisual';
 import { KIND_COLOR, type IconName } from '../ui/icons';
 import { dampAngle, wrapPi } from '../core/math';
 import { Marker, PoiSign } from './fx';
@@ -66,26 +64,18 @@ export class Places {
   private showroom() {
     const g = this.g, P = g.city.poi, near = Math.hypot(P.dealer.x - g.px, P.dealer.z - g.pz) < 110;
     if (near && !this.stands.length) for (let i = 0; i < 4; i++) this.stands.push(this.stand(i));
-    else if (!near && this.stands.length) { for (const v of this.stands) g.dropVehicle(v); this.stands = []; this.shown = null; }
+    else if (!near && this.stands.length) { for (const v of this.stands) g.dropVehicle(v); this.stands = []; }
   }
+  /** Выставка у автосалона: четыре машины на подиумах. */
   private stand(i: number): Vehicle {
-    const s = this.g.city.poi['stand' + i], id = ['katran', 'val', 'baklan', 'krab'][i];
-    return this.exhibit(id, { paint: ['#ff4a26', '#f4f6f6', '#14181c', '#ffb52e'][i], plate: 'П000РБ', look: { rim: CARS.find((c) => c.id === id)!.rim, spoiler: id === 'katran' ? 1 : 0 } }, s);
-  }
-  private exhibit(id: string, style: Partial<CarStyle>, s: { x: number; z: number; yaw: number }): Vehicle { const v = this.g.addVehicle(id, style, 'job', s.x, s.z, s.yaw); v.locked = true; v.driver = 0; return v; }
-  /** Показ выбранной машины на первом подиуме; null возвращает выставочную. */
-  private shown: string | null = null;
-  demo(id: string | null, style: Partial<CarStyle> = {}): Vehicle {
-    const g = this.g; if (!this.stands.length) this.showroom(); if (!this.stands.length) for (let i = 0; i < 4; i++) this.stands.push(this.stand(i));
-    for (let i = 1; i < 4; i++) this.stands[i].hidden = !!id;
-    const v = this.stands[0]; if (id && this.shown === id) { v.vis.apply({ ...v.vis.style, ...style } as CarStyle); return v; } if (!id && !this.shown) return v;
-    g.dropVehicle(v); this.shown = id; return (this.stands[0] = id ? this.exhibit(id, style, g.city.poi.stand0) : this.stand(0));
+    const p = this.g.city.poi['stand' + i], [id, paint, wrap, wrapCol] = ([['katran', '#ff4a26', 0, ''], ['laguna', '#1fb3a6', 0, ''], ['burevestnik', '#20262b', 1, '#e08a1e'], ['utes', '#5f7f3a', 0, '']] as [string, string, number, string][])[i], P = CAR_PRICE[id];
+    const v = this.g.addVehicle(id, { paint, plate: 'П000РБ', finish: 1, wrap, wrapCol: wrapCol || undefined, look: { rim: P.rim, spoiler: P.sp ?? 0 } }, 'job', p.x, p.z, p.yaw); v.locked = true; v.driver = 0; return v;
   }
   /** Тест-драйв: минута за рулём любой машины, потом возврат к салону. */
   trial: { v: Vehicle; t: number } | null = null;
   async testDrive(id: string, paint: string) {
     const g = this.g; if (g.jobs.active || g.races.active || g.police.stars || this.trial) { g.ui.toast('Сначала закончи дела', 'info', 'car'); return; } const D = g.city.poi.dealer, p = g.curb(D.x, D.z, 4) ?? D;
-    await g.fade(() => { const v = g.addVehicle(id, { paint, plate: 'П000РБ', look: { rim: SPEC[id].rim, spoiler: id === 'katran' ? 1 : id === 'kosatka' ? 2 : 0 } }, 'job', p.x, p.z, p.yaw); v.fuel = 1; g.enter(v); g.cam.yaw = p.yaw; this.trial = { v, t: 60 }; }); g.ui.toast('Минута за рулём твоя', 'good', 'car');
+    await g.fade(() => { const v = g.addVehicle(id, { paint, plate: 'П000РБ', finish: 1, look: { rim: CAR_PRICE[id].rim, spoiler: CAR_PRICE[id].sp ?? 0 } }, 'job', p.x, p.z, p.yaw); v.fuel = 1; g.enter(v); g.cam.yaw = p.yaw; this.trial = { v, t: 60 }; }); g.ui.toast('Минута за рулём твоя', 'good', 'car');
   }
   private endTrial() { const g = this.g, T = this.trial; if (!T) return; this.trial = null; g.ui.objective(null); void g.fade(() => { if (g.player.car === T.v) g.forceOut(); g.dropVehicle(T.v); const D = g.city.poi.dealer; g.teleport(D.x, D.z, D.yaw + Math.PI); }).then(() => g.ui.open('dealer')); }
   private trialStep(dt: number) { const g = this.g, T = this.trial!; T.t -= dt; g.goal = null; g.ui.objective({ icon: 'car', title: `Тест-драйв: ${T.v.spec.name}`, sub: 'Вернёмся в салон сами', timer: T.t }); if (T.t <= 0 || g.player.car !== T.v || T.v.hp <= 0) this.endTrial(); }

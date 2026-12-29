@@ -1,8 +1,9 @@
 // Картинки для интерфейса: портреты персонажей и машины. Рисуются тем же рендером, что и игра.
 import * as THREE from 'three';
 import type { Look } from '../../shared/wardrobe';
-import { CarVisual } from '../entities/carvisual';
-import { SPEC, type Livery } from '../entities/carspec';
+import { mapReady } from '../entities/carpack';
+import { CarVisual, type CarStyle } from '../entities/carvisual';
+import { SPEC } from '../entities/carspec';
 import { Human } from '../entities/rig';
 import type { Game } from '../game/game';
 import { U } from '../world/materials';
@@ -34,13 +35,19 @@ export class Pics {
     });
   }
   has(l: Look, bg: string) { return this.cache.has('b' + JSON.stringify(l) + bg); }
-  car(id: string, paint: string, look: { rim?: number; spoiler?: number; livery?: Livery } = {}, bg = '#0b2630'): string {
-    return this.get('c' + id + paint + (look.rim ?? '') + (look.spoiler ?? '') + (look.livery ?? '') + bg, () => {
-      const s = SPEC[id], v = new CarVisual(s, { paint, plate: 'М017ОР', look: { rim: s.rim, ...look } }), k = Math.max(s.L, s.H * 1.9);
-      this.cam.fov = 24; this.cam.position.set(k * 1.42, s.H * 0.72 + k * 0.32, k * 1.75); this.cam.lookAt(0, s.H * 0.46, 0);
-      const url = this.shoot(v.mesh, 276, 150, bg); v.dispose(); return url;
+  /** Карточка машины. Пока карта деталей не загружена, возвращает пустую строку. */
+  car(id: string, st: Partial<CarStyle>, bg = '#0b2630'): string {
+    if (!mapReady(id)) return ''; const { plate: _p, ...k0 } = st;
+    return this.get('c' + id + JSON.stringify(k0) + bg, () => {
+      const s = SPEC[id], v = new CarVisual(s, { paint: s.color, plate: 'М017ОР', ...st, look: { rim: s.rim, ...st.look } }), k = Math.max(s.L, s.H * 1.9); v.lod(0); v.mesh.castShadow = false;
+      this.cam.fov = 17; const d = k * 2.62; this.cam.position.set(d * 0.62, s.H * 0.5 + d * 0.2, d * 0.78); this.cam.lookAt(0, s.H * 0.47, 0); U.uStudio.value = 1;
+      const url = this.shoot(v.mesh, 276, 150, bg); U.uStudio.value = 0; v.dispose(); return url;
     });
   }
+  /** Место под снимок машины в разметке окна: сам снимок появится в ближайших кадрах. */
+  slot(id: string, st: Partial<CarStyle>, bg = '#0b2630'): string { const k = JSON.stringify([id, st, bg]); return `<span class="pic" data-cp="${k.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></span>`; }
+  /** Дорисовывает по одному снимку за раз, чтобы окно открывалось сразу. */
+  fill(root: HTMLElement) { const e = [...root.querySelectorAll<HTMLElement>('[data-cp]:empty')].find((x) => { const [id] = JSON.parse(x.dataset.cp!) as [string]; return mapReady(id); }); if (!e) return; const [id, st, bg] = JSON.parse(e.dataset.cp!) as [string, Partial<CarStyle>, string], u = this.car(id, st, bg); if (u) e.innerHTML = `<img src="${u}" alt="">`; else e.innerHTML = '<i></i>'; }
 
   private get(key: string, make: () => string): string {
     let u = this.cache.get(key); if (u) return u;

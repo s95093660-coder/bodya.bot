@@ -45,7 +45,7 @@ export class Studio {
   look(l: Look, turn = true) { if (!this.human) return; this.human.setLook(l); if (turn) { this.a = 0.34; this.va = 0; this.turn = 1; } }
   /** Показывает машину: снимок отражения строится той же сеткой, перевёрнутой под полом. */
   auto(v: CarVisual, view: View, ring = '#25c2b7') {
-    this.start(view); this.drop(); this.car = v; this.scene.add(v.mesh); const m = v.mesh.clone(); m.scale.y = -1; this.mirror.add(m); this.a = 0.72; this.spin = 0.16; this.glow(ring); this.size(v.spec.L * 0.62, v.spec.W * 0.5, v.spec.L * 0.5); this.tint.copy(this.want);
+    const same = !!this.car; if (same) { this.v = { ...view }; } else { this.start(view); this.a = 0.72; } this.drop(); this.car = v; v.lod(0); v.mesh.castShadow = false; this.scene.add(v.mesh); const m = new THREE.Mesh(v.mesh.geometry, v.mesh.material); m.scale.y = -1; this.mirror.add(m); this.spin = 0.16; this.glow(ring); this.size(v.spec.L * 0.62, v.spec.W * 0.5, v.spec.L * 0.5); if (!same) this.tint.copy(this.want);
   }
   private drop() { if (this.car) { this.car.mesh.removeFromParent(); this.car = null; } this.mirror.clear(); }
   private size(r: number, w: number, l: number) { this.stage.scale.setScalar(r * 3.6); this.ring.scale.setScalar(r * 1.25); this.floor.uniforms.uR.value = r; this.floor.uniforms.uK.value.set(w, l); }
@@ -62,7 +62,7 @@ export class Studio {
     if (Math.abs(I.dragY) > 0.1) this.p = clamp(this.p + I.dragY * 0.0045, -0.02, 0.62); I.dragX = I.dragY = 0; if (I.zoom) this.zoom = clamp(this.zoom * (1 + I.zoom * 0.09), 0.55, 1.35);
     this.cur.h = damp(this.cur.h, this.v.h, 7, dt); this.cur.d = damp(this.cur.d, this.v.d * this.zoom, 7, dt); this.tint.lerp(this.want, 1 - Math.exp(-6 * dt)); this.ring.material.color.copy(this.tint);
     this.turn = Math.max(0, this.turn - dt * 1.35); const a = this.a - this.turn * this.turn * (3 - 2 * this.turn) * Math.PI * 2;
-    if (this.human) { this.human.root.rotation.y = a; this.human.update(dt, 0); this.floor.uniforms.uA.value = a; } if (this.car) { this.car.mesh.rotation.y = this.a; for (const m of this.mirror.children) m.rotation.y = this.a; this.floor.uniforms.uA.value = this.a; }
+    if (this.human) { this.human.root.rotation.y = a; this.human.update(dt, 0); this.floor.uniforms.uA.value = a; } if (this.car) { const c = this.car.mesh; c.rotation.y = this.a; for (const m of this.mirror.children as THREE.Mesh[]) { m.rotation.y = this.a; m.geometry = c.geometry; m.material = c.material; } this.floor.uniforms.uA.value = this.a; }
   }
   render(r: THREE.WebGLRenderer) {
     const w = innerWidth, h = innerHeight, wide = w > h, C = this.cam, fov = this.v.fov ?? 26, tall = wide ? 1 : 1.18; C.fov = fov; C.aspect = w / h;

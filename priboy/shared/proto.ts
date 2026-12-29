@@ -3,7 +3,7 @@ import type { Save } from './economy.ts';
 
 export const PROTO = 1;
 /** Порядок важен: по сети едет номер. Новые добавлять только в конец. */
-export const NET_CARS = ['strizh', 'nerpa', 'volna', 'nord', 'krab', 'pelikan', 'val', 'baklan', 'katran', 'kosatka', 'morzh', 'kit'];
+export const NET_CARS = ['strizh', 'nerpa', 'volna', 'nord', 'krab', 'pelikan', 'val', 'baklan', 'katran', 'kosatka', 'morzh', 'kit', 'iskra', 'laguna', 'burevestnik', 'utes', 'bars', 'shtorm'];
 export const NET_MODES = ['free', 'moto', 'seat', 'carry', 'fish', 'swim', 'down', 'talk', 'phone', 'wave', 'dance', 'cheer', 'bench', 'work', 'handsup'];
 export const FLAG = { lights: 1, siren: 2, brake: 4, horn: 8, sprint: 16 } as const;
 /** Положение игрока. car: 0 — пешком, иначе номер машины + 1. */
@@ -33,7 +33,7 @@ export function readSnap(b: ArrayBuffer): { t: number; list: { id: number; p: Po
 }
 
 /** Внешний вид машины игрока — то, что видят остальные. */
-export interface CarSkin { id: string; paint: string; plate: string; rim: number; spoiler: number; neon: string; livery: string; board?: string }
+export interface CarSkin { id: string; paint: string; plate: string; rim: number; spoiler: number; neon: string; livery: string; board?: string; /** отделка, плёнка, её цвет, тонировка */ fin?: number; wrap?: number; wrapC?: string; tint?: number }
 /** Отпечаток важной части состояния: по нему сервер замечает расхождение с клиентом. */
 export function stateHash(s: Save): number {
   const v = [s.rub, s.pearl, s.xp, s.story, s.cars.length, s.homes.length, s.cloth.length, s.fish.length, s.shells.length, s.season.free.length + s.season.prem.length, Object.values(s.biz).reduce((a, b) => a + b.lvl, 0)]; let h = 2166136261;
