@@ -25,10 +25,10 @@ def mix(v, x, k): return v + (x - v) * k
 class Sheet:
     """Лист с четырьмя видами. at(вид) даёт точки поверхности для каждого пикселя."""
     def __init__(s, b, px=PX, front=None, k=1.9):
-        s.b, s.px = b, px; m = .02; s.s = px / (b.L + 2 * m); s.yt = front or b.belt + .12; s.y0 = .06; s.fs = min(s.s * k, (px / 2 - 4) / (b.W / 2 + m)); hs, ht, hf = [int(math.ceil(q)) for q in ((b.H + .02 - s.y0) * s.s, (b.W / 2 + .06) * s.s, (s.yt - s.y0) * s.fs)]; s.rows = [0, hs + 2, hs + ht + 4]; s.h = (hs + ht + hf + 4 + 7) // 8 * 8; s.size = (hs, ht, hf); s.val = np.full((s.h, px), .8, 'f4'); s.m = m
-        x0 = -b.L / 2 - m; s.maps = [[s.s / px, -x0 * s.s / px, s.s / s.h, (-s.y0 * s.s + s.rows[0]) / s.h], [s.s / s.h, s.rows[1] / s.h, s.fs / s.h, (-s.y0 * s.fs + s.rows[2]) / s.h], [s.fs / px, 0., (px // 2) / px, 0.]]
+        s.b, s.px = b, px; m = .02; s.za, zb = getattr(b, 'zb', (-b.L / 2, b.L / 2)); s.s = px / (zb - s.za + 2 * m); s.yt = front or b.belt + .12; s.y0 = .06; s.fs = min(s.s * k, (px / 2 - 4) / (b.W / 2 + m)); hs, ht, hf = [int(math.ceil(q)) for q in ((b.H + .02 - s.y0) * s.s, (b.W / 2 + .06) * s.s, (s.yt - s.y0) * s.fs)]; s.rows = [0, hs + 2, hs + ht + 4]; s.h = (hs + ht + hf + 4 + 7) // 8 * 8; s.size = (hs, ht, hf); s.val = np.full((s.h, px), .8, 'f4'); s.m = m
+        x0 = s.za - m; s.maps = [[s.s / px, -x0 * s.s / px, s.s / s.h, (-s.y0 * s.s + s.rows[0]) / s.h], [s.s / s.h, s.rows[1] / s.h, s.fs / s.h, (-s.y0 * s.fs + s.rows[2]) / s.h], [s.fs / px, 0., (px // 2) / px, 0.]]
     def grid(s, w):
-        b = s.b; i = lambda n, k: (np.arange(n) + .5) / k; hs, ht, hf = s.size; z = i(s.px, s.s) - b.L / 2 - s.m
+        b = s.b; i = lambda n, k: (np.arange(n) + .5) / k; hs, ht, hf = s.size; z = i(s.px, s.s) + s.za - s.m
         if w == 'side': return np.meshgrid(z, i(hs, s.s) + s.y0)
         if w == 'top': return np.meshgrid(z, i(ht, s.s))
         return np.meshgrid(i(s.px // 2, s.fs), i(hf, s.fs) + s.y0)

@@ -1,8 +1,9 @@
 // Персонажи: сетки и атлас сделаны в мастерской art/people, здесь из них собирается один образ — одна сетка на человека.
 import * as THREE from 'three';
-import binUrl from '../assets/people/people.bin?url';
+import binUrl from '../assets/people/people.pak?url';
 import colUrl from '../assets/people/people.webp';
 import nrmUrl from '../assets/people/people-n.webp';
+import { loadPak } from '../core/bin';
 import { hexLin } from '../core/math';
 import { CLOTH, HAIR_COLORS, SKINS, type Look } from '../../shared/wardrobe';
 
@@ -18,10 +19,6 @@ interface Part { n: number; pos: [Int16Array, Int16Array]; uv: Uint16Array; nrm:
 let H: Head | null = null, raw: ArrayBuffer, base = 0;
 export const people = { color: { value: null as THREE.Texture | null }, normal: { value: null as THREE.Texture | null }, ready: false };
 
-async function bytes(url: string): Promise<ArrayBuffer> {
-  if (url.startsWith('data:')) { const s = atob(url.slice(url.indexOf(',') + 1)), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; }
-  const r = await fetch(url); if (!r.ok) throw new Error('people ' + r.status); return r.arrayBuffer();
-}
 const image = (url: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('image')); i.src = url; });
 function texture(i: HTMLImageElement, half: boolean, srgb: boolean, aniso: number) {
   let src: HTMLImageElement | HTMLCanvasElement = i;
@@ -30,7 +27,7 @@ function texture(i: HTMLImageElement, half: boolean, srgb: boolean, aniso: numbe
 }
 /** Загружает сетки и атлас. half — половинный атлас для слабых телефонов. */
 export async function loadPeople(half: boolean, aniso: number, bump: boolean) {
-  const [b, c, n] = await Promise.all([bytes(binUrl), image(colUrl), bump ? image(nrmUrl) : null]);
+  const [b, c, n] = await Promise.all([loadPak(binUrl), image(colUrl), bump ? image(nrmUrl) : null]);
   raw = b; const len = new DataView(b).getUint32(0, true); H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, len))) as Head; base = 4 + len;
   people.color.value = texture(c, half, true, aniso); if (n) people.normal.value = texture(n, half, false, aniso); people.ready = true;
 }

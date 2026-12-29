@@ -46,7 +46,7 @@ def rim_blade(x, y, z):
     r, w, _ = sector(y, z, 5); p = C((0, -.20), (.2, -.19), (.45, -.17), (.7, -.10), (1, -.02)); hw = C((.15, .10), (.45, .075), (.7, .16), (.95, .30))(r); s = rmaxs(.02, np.abs(w) - hw, x - p(r) + np.abs(w) * .25, p(r) - .15 - x, r - .95); cut = rmax(np.abs(w) - C((.5, -.05), (.7, .02), (.95, .17))(r), .52 - r, .03); s = rmax(s, -cut, .02); return rmin(rmin(s, hub(x, y, z, .19, -.17, .14), .045), barrel(x, r), .04)
 def rim_retro(x, y, z):
     r = np.hypot(y, z); prof = C((0, .02), (.12, .015), (.22, -.05), (.4, -.075), (.6, -.05), (.75, -.03), (.88, -.06), (.96, -.03)); _, w, _ = sector(y, z, 24); d = np.abs(x - prof(r) - .012 * np.cos(np.arctan2(z, y) * 24) * step(.45, .55, r) * step(.86, .74, r)) - .02; return rmin(np.maximum(d, r - .95), barrel(x, r), .02)
-RIMS = [('steel', rim_steel, 'dark', 8), ('five', rim_five, 'metal', 5), ('gear', rim_gear, 'blackrim', 6), ('twin', rim_twin, 'metal', 10), ('turbine', rim_turbine, 'metal', 9), ('mesh', rim_mesh, 'gold', 12), ('blade', rim_blade, 'metal', 5), ('retro', rim_retro, 'chrome', 24)]
+RIMS = [('steel', rim_steel, 'steel', 8), ('five', rim_five, 'metal', 5), ('gear', rim_gear, 'blackrim', 6), ('twin', rim_twin, 'metal', 10), ('turbine', rim_turbine, 'metal', 9), ('mesh', rim_mesh, 'gold', 12), ('blade', rim_blade, 'metal', 5), ('retro', rim_retro, 'chrome', 24)]
 def rims():
     o = {}
     for name, f, mat, n in RIMS:
@@ -95,5 +95,5 @@ def kit():
 if __name__ == '__main__':
     import pickle; t = time.time()
     if 'rims' in sys.argv or len(sys.argv) < 2: R = rims(); pickle.dump(R, open(WORK + '/rims.pkl', 'wb')); print({k: [len(l[1]) for l in v] for k, v in R.items()})
-    if 'kit' in sys.argv or len(sys.argv) < 2: K = kit(); pickle.dump(K, open(WORK + '/kit.pkl', 'wb')); print({k: [len(l[1]) for l in v] for k, v in K.items()})
+    if 'kit' in sys.argv or len(sys.argv) < 2: K = kit(); pickle.dump(K, open(WORK + '/common.pkl', 'wb')); print({k: [len(l[1]) for l in v] for k, v in K.items()})
     print(round(time.time() - t, 1), 'с')

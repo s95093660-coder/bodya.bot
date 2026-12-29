@@ -63,6 +63,7 @@ def cockpit(b, A, l, q):
     c = getattr(b, 'cock', None)
     if not c: return
     z0, z1, yf = c['back'], c['fire'], b.gc + c.get('floor', .10); n = 9 if q == 0 else 5; Z = np.linspace(z0, z1, n); by = np.array([min(b.belt, float(ysurf(b, .02, z)) - .03) if not b.cabin_on else b.belt for z in Z]); w = np.array([min(float(xsurf(b, .60, z, b.lower)), float(b.wide(np.array(.6), np.array(z)))) for z in Z]) - .06; up = np.array([float(np.minimum(b.cabx(np.array(b.belt), np.array(z)) - .012, w[i] + .05)) for i, z in enumerate(Z)]) if b.cabin_on else w + .03
+    if 'edge' in c: up = np.array([c['edge'](z) for z in Z]); by = np.array([float(ysurf(b, u_ + .012, z, .4)) for u_, z in zip(up, Z)]) - .012; w = np.minimum(w, up + .05)
     R_ = [np.stack([0 * Z, 0 * Z + yf, Z], 1), np.stack([w - .10, 0 * Z + yf, Z], 1), np.stack([w - .03, 0 * Z + yf + .08, Z], 1), np.stack([w - .05, by * .55 + yf * .45, Z], 1), np.stack([w - .02, by - .07, Z], 1), np.stack([up, by + .012, Z], 1)]
     A.grid(np.stack(R_[:3], 1), 'under', (0, 1, 0), .8); A.grid(np.stack(R_[2:5], 1), 'inside', lambda g: np.stack([0 * g[..., 0] - 1, 0 * g[..., 0] + .2, 0 * g[..., 0]], -1), np.array([.45, .75, .95])[None]); A.grid(np.stack(R_[4:6], 1), 'trim' if c.get('light') else 'inside', (-.6, 1, 0), 1.)
     for z, i, s_ in ((z1, -1, -1), (z0, 0, 1)): h = by[i] + (.02 if s_ < 0 else 0); A.grid([[[0, yf, z], [w[i], yf, z]], [[0, h, z], [up[i], h, z]]], 'inside', (0, 0, s_), .55)
@@ -71,6 +72,7 @@ def cockpit(b, A, l, q):
         a = c.get('arm', (z0 + .45 * (z1 - z0), z1 - .55)); y = by.mean() - .20
         for (p, r) in ([a] if np.ndim(a[0]) == 0 else a): zz = np.linspace(p, r, 5); ww = np.interp(zz, Z, w) - .055; G = np.array([[(ww[i] + .02, y - .05, zz[i]), (ww[i] - .055, y - .02, zz[i]), (ww[i] - .055, y + .012, zz[i]), (ww[i] + .02, y + .02, zz[i])] for i in range(5)]); A.grid(G, 'trim', lambda g: np.stack([0 * g[..., 0] - 1, 0 * g[..., 0] + .5, 0 * g[..., 0]], -1), 1.)
     if c.get('tunnel', True): h, t0, t1 = c.get('tunh', .24), c.get('tun0', z0 + .3), z1 - .25; A.grid([[(0, yf + h, t0), (0, yf + h + .02, t1)], [(.085, yf + h, t0), (.085, yf + h + .02, t1)], [(.105, yf + h - .03, t0), (.105, yf + h - .02, t1)], [(.12, yf, t0), (.12, yf, t1)]], 'inside', (.4, 1, 0), .9); A.grid([[(0, yf, t0), (.12, yf, t0)], [(0, yf + h, t0), (.085, yf + h, t0)]], 'inside', (0, 0, -1), .7)
+    if q == 0 and b.cabin_on and b.ws[1]: zm = zroof(b, 0., b.ws[1] - .02) - .045; ym = float(ysurf(b, .02, zm)) - .092; A.box((.05, ym, zm), (.05, .026, .010), 'gloss'); A.box((.006, ym + .045, zm + .012), (.006, .024, .008), 'plastic')   # зеркало заднего вида
     if b.cabin_on and not c.get('open'):   # потолок и стойки изнутри
         v, t, lab, nr = l; cc = v[t].mean(1); x, y, z = cc.T; k = (lab[t[:, 0]] != M['glass']) & (y > b.belt + .02) & (b.cabin(x, y, z) < b.lower(x, y, z)); T = t[k][:, ::-1]; use = np.unique(T); m = np.full(len(v), -1); m[use] = np.arange(len(use)); nn = nr[use]; vv = v[use] - nn * .020; vv[:, 0] = np.where(v[use][:, 0] < 1e-3, 0, np.maximum(vv[:, 0], 0)); lb = np.where(nn[:, 1] > .75, M['trim'], M['inside']); A.add(vv, m[T], lb, -nn, .85)
     d = c.get('dash')
@@ -78,6 +80,12 @@ def cockpit(b, A, l, q):
         zt, zb, yt, h = d['z0'], d['z1'], d.get('y', b.belt) + d.get('up', 0.), d.get('h', .30); L_ = loop([(zt + .02, yt - .04, .02), (zb + .10, yt + .012, .05), (zb + .01, yt - .035, .04), (zb + .03, yt - .12, .03), (zb + .12, yt - h, .05), (zt, yt - h, .02)], .03); hw = d.get('w', .66)
         f = lambda x, y, z: rmax(psdf(L_, z + .10 * x * x * d.get('curve', 1.), y).reshape(np.shape(x)), np.abs(x) - hw, .02); Zs = lambda x, y, z: [('gloss', rmaxs(.004, x - .125, np.abs(y - yt + .075) - .042, z - zb - .10)), ('chrome', np.maximum(np.abs(np.abs(x - .40) - .0) - .055, np.maximum(np.abs(y - yt + .075) - .0035, z - zb - .1))), ('trim', np.maximum(y - yt + .125, -(y - yt + .165))), ('inside', 0 * x - 1)]
         for r in part(f, (0, yt - h - .03, zb - .12), (hw + .04, yt + .05, zt + .06), .0125, Zs, (420, 120), half=True, err=.02, nw=.25)[q:q + 1]: A.add(r[0], r[1], r[2], r[3], .9)
+
+def lining(b, A, l, use_, d=.03, lab='trim', up='trim'):
+    """Изнанка кузова: копия выбранных граней, сдвинутая внутрь."""
+    v, t, lb, n = l[:4]; c = v[t].mean(1); k = use_(c, lb[t[:, 0]]); T = t[k][:, ::-1]
+    if not len(T): return
+    i = np.unique(T); m = np.full(len(v), -1); m[i] = np.arange(len(i)); vv = v[i] - n[i] * d; vv[:, 0] = np.where(v[i][:, 0] < 1e-3, 0, np.maximum(vv[:, 0], 0)); A.add(vv, m[T], np.where(n[i][:, 1] > .7, M[up], M[lab]), -n[i], .9)
 
 def wipers(b, A):
     if not b.cabin_on or not b.ws[1]: return
@@ -116,24 +124,26 @@ def furnish(b, lods):
         A = Acc().add(l[0], l[1], l[2], l[3], 1., 1.); b.wells(A, l, q)
         if q < 2: cockpit(b, A, l, q)
         if q == 0: wipers(b, A)
-        b.more(A, q); half.append(A.out())
+        b.more(A, q); b.inner(A, l, q); half.append(A.out())
     P = {}
     if getattr(b, 'sp', None): P.update(spoilers(b))
     if getattr(b, 'dec', None): P['decal'] = [decal(b, *b.dec), decal(b, *b.dec, n=(5, 2)), decal(b, *b.dec, n=(3, 2), off=.008)]
     z = lambda x, y, s_: round(zface(b, x, y, s_), 4); I = info; I['kit'] = [[n, *[round(float(c), 4) for c in r]] for n, *r in b.kit()]; pf, pr = getattr(b, 'plates', (.33, .6)); tilt = lambda y, s_: round(math.atan2(zface(b, 0, y + .04, s_) - zface(b, 0, y - .04, s_), .08), 4)
-    I['plates'] = [[y, round(zface(b, .18, y, s_) + s_ * getattr(b, 'plateoff', .012), 4), tilt(y, s_), s_] if y else None for y, s_ in ((pf, 1), (pr, -1))]; I['lampF'] = [[s_ * x, y, z(x, y, 1)] for x, y in b.lF for s_ in ((-1, 1) if x else (1,))]; I['lampR'] = [[s_ * x, y, z(x, y, -1)] for x, y in b.lR for s_ in ((-1, 1) if x else (1,))]; I['roof'] = [0, round(float(ysurf(b, 0., b.rz)), 4), b.rz]; I['seat'] = list(b.driver); I['exhaust'] = [[x, y, z(abs(x), max(y, b.gc + .14), -1) - .02] for x, y, _ in b.exh]
-    return half, P, info
+    I['plates'] = [[y, round(zface(b, .18, y, s_) + s_ * (getattr(b, 'plateoff', (.012, .012))[0 if s_ > 0 else 1]), 4), tilt(y, s_), s_] if y else None for y, s_ in ((pf, 1), (pr, -1))]; I['lampF'] = [[s_ * x, y, z(x, y, 1)] for x, y in b.lF for s_ in ((-1, 1) if x else (1,))]; I['lampR'] = [[s_ * x, y, z(x, y, -1)] for x, y in b.lR for s_ in ((-1, 1) if x else (1,))]; I['roof'] = [0, round(float(ysurf(b, 0., b.rz)), 4), b.rz]; I['seat'] = [abs(b.driver[0]), *b.driver[1:]]; I['floor'] = round(b.gc + getattr(b, 'cock', {}).get('floor', .10), 3); I['exhaust'] = [[x, y, z(abs(x), max(y, b.gc + .14), -1) - .02] for x, y, _ in b.exh]
+    b.fix(I); return half, P, info
 
 # ---------- значения по умолчанию ----------
 def _more(s, A, q): pass
+def _inner(s, A, l, q): pass
+def _fix(s, I): pass
 def _kit(s):
     """Детали из общего набора: имя, сдвиг, масштаб, наклон, отражать ли."""
-    o = []; c = getattr(s, 'cock', None); x, y, z = s.driver
+    o = []; c = getattr(s, 'cock', None); x, y, z = abs(s.driver[0]), *s.driver[1:]
     if c:
-        o += [(c.get('seat', 'seat'), -x, y, z, 1, 1, 1, 0, 1), ('steer', x, s.wheelpos[0], s.wheelpos[1], 1, 1, 1, 0, 0), ('binnacle', x, s.wheelpos[0] + .045, s.wheelpos[1] + .20, 1, 1, 1, 0, 0)]
+        o += [(c.get('seat', 'seat'), x, y, z, 1, 1, 1, 0, 1), ('steer', x, s.wheelpos[0], s.wheelpos[1], 1, 1, 1, 0, 0), ('binnacle', x, s.wheelpos[0] + .045, s.wheelpos[1] + .20, 1, 1, 1, 0, 0)]
         if c.get('bench'): o.append(('bench', 0, c['bench'][1], c['bench'][0], c['bench'][2] if len(c['bench']) > 2 else 1, 1, 1, 0, 0))
     if s.mir: n, my, mz = s.mir[:3]; k = s.mir[3] if len(s.mir) > 3 else 1; o.append((n, float(xsurf(s, my, mz)) - .012, my, mz, k, k, k, 0, 1))
     for hy, hz in s.han: o.append((s.hank, float(xsurf(s, hy, hz)) - .002, hy, hz, 1, 1, 1, 0, 1))
-    for ex, ey, r in s.exh: o.append(('tip', ex, ey, zface(s, abs(ex), max(ey, s.gc + .14), -1) + .055, r, r, .075, 0, 0))
+    for ex, ey, r in s.exh: o.append(('tip', ex, ey, zface(s, abs(ex), max(ey, s.gc + .14), -1) + .112, r, r, .075, 0, 0))
     return o
-Body.wells = wells; Body.more = _more; Body.kit = _kit; Body.mir = None; Body.han = (); Body.hank = 'handle'; Body.exh = (); Body.lF = ((.7, .7),); Body.lR = ((.7, .8),); Body.rz = -.2; Body.driver = (-.37, .50, -.05); Body.wheelpos = (.80, .42)
+Body.wells = wells; Body.more = _more; Body.inner = _inner; Body.fix = _fix; Body.kit = _kit; Body.mir = None; Body.han = (); Body.hank = 'handle'; Body.exh = (); Body.lF = ((.7, .7),); Body.lR = ((.7, .8),); Body.rz = -.2; Body.driver = (-.37, .50, -.05); Body.wheelpos = (.80, .42)

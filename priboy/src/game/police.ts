@@ -8,11 +8,11 @@ import { collideCars } from './carbody';
 import { Driver } from './driver';
 import type { Game } from './game';
 import { lanePath } from './lanes';
+import { COP } from './crew';
 import { Vehicle } from './vehicle';
 
 interface Unit { v: Vehicle; d: Driver; re: number; off: Human | null; ox: number; oz: number; oy: number; oyaw: number; ov: number; far: number; hit: number }
 export interface SpeedCam { x: number; z: number; y: number; yaw: number; limit: number; cool: number }
-const COP = { ...DEFAULT_LOOK, top: 'uni_police', bottom: 'pants_work', shoes: 'boots', hat: 'cap_police', hair: 1 };
 
 export class Police {
   heat = 0; units: Unit[] = []; cams: SpeedCam[] = []; unseen = 0; arrest = 0; private spawnT = 0; private lx = 0; private lz = 0; private g: Game; private shown = 0; max = 5; flash = 0;

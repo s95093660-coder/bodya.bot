@@ -6,6 +6,7 @@ import { buildCity, type City } from '../world/city';
 import { Environment } from '../world/environment';
 import { HALF, SURF, WATER_Y } from '../world/ground';
 import { makeCharMaterial, makeGlowMaterial, makeLeafDepth, makeLeafMaterial, makeTerrainMaterial, makeWorldMaterial, U } from '../world/materials';
+import { loadCars } from '../entities/carpack';
 import { loadPeople } from '../entities/human';
 import type { Fx } from './fx';
 import type { Studio } from './studio';
@@ -42,7 +43,7 @@ export class Gfx {
     const wait = () => new Promise<void>((r) => setTimeout(r, 0)), q = this.q;
     this.r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: q.aa, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: !!(window as { __shot?: boolean }).__shot });
     this.r.toneMapping = THREE.CustomToneMapping; this.r.shadowMap.enabled = q.shadow > 0; this.r.shadowMap.type = q.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; this.r.info.autoReset = true;
-    const folk = loadPeople(!q.aa, q.soft ? 8 : 2, q.shadow > 0); folk.catch(() => 0);
+    const folk = Promise.all([loadPeople(!q.aa, q.soft ? 8 : 2, q.shadow > 0), loadCars(q.aa ? 1 : 0.5)]); folk.catch(() => 0);
     step(0.04, 'Рисуем фасады'); await wait();
     const at = await buildAtlas(q.atlas, (k) => step(0.04 + k * 0.4, 'Рисуем фасады')); at.tex.anisotropy = q.soft ? 8 : 2; U.uAtlas.value = at.tex;
     step(0.46, 'Строим Прибойск'); await wait();

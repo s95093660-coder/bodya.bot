@@ -1,7 +1,8 @@
 // Внешний вид конкретной машины: меш, краска, номер, свет, колёса.
 import * as THREE from 'three';
-import { makeCarMaterial, type CarUniforms } from '../world/materials';
+import { makeCarGlass, makeCarMaterial, type CarUniforms } from '../world/carpaint';
 import { carModel, type CarLook, type CarModel } from './carmesh';
+import { carMap } from './carpack';
 import type { CarSpec, Livery } from './carspec';
 
 const LIVERY_TEXT: Record<Livery, [string, string, string]> = { none: ['', '#000', '#fff'], taxi: ['ТАКСИ', '#ffd23f', '#14171a'], police: ['ПОЛИЦИЯ', '#1f4fa0', '#ffffff'], ambulance: ['СКОРАЯ', '#f3f3ee', '#d63a2f'], courier: ['СТРИЖ', '#ffd23f', '#20180a'] };
@@ -29,21 +30,24 @@ export function plateTexture(num: string, livery: Livery = 'none', board = ''): 
 const LET = 'АВЕКМНОРСТУХ';
 export function randomPlate(r = Math.random): string { const l = () => LET[Math.floor(r() * LET.length)], d = () => Math.floor(r() * 10); let n = `${d()}${d()}${d()}`; if (n === '000') n = '017'; return `${l()}${n}${l()}${l()}`; }
 
-export interface CarStyle { paint: string; paint2?: string; plate: string; look?: CarLook; gloss?: number; neon?: string; board?: string }
+export interface CarStyle { paint: string; paint2?: string; plate: string; look?: CarLook; gloss?: number; neon?: string; board?: string; /** плёнка и её цвет */ wrap?: number; wrapCol?: string; /** отделка: номер из FINISH */ finish?: number }
+/** Отделка краски: блеск, металлик, перелив. */
+export const FINISH: [number, number, number][] = [[1, 0, 0], [1, 1, 0], [0.12, 0, 0], [1, 0.6, 1], [1, 1, 0]];
 
 export class CarVisual {
-  mesh: THREE.Mesh; model: CarModel; u: CarUniforms; spec: CarSpec; style!: CarStyle; private low = false;
+  mesh: THREE.Mesh; model: CarModel; u: CarUniforms; spec: CarSpec; style!: CarStyle; private q = -1; private solid: THREE.Material; private glass: THREE.Material;
   constructor(spec: CarSpec, style: CarStyle) {
-    this.spec = spec; this.model = carModel(spec, style.look);
-    this.u = { uPaint: { value: new THREE.Color() }, uPaint2: { value: new THREE.Color('#f3f3ee') }, uLights: { value: new THREE.Vector4() }, uWheel: { value: new THREE.Vector4() }, uCenters: { value: this.model.centers }, uGloss: { value: 1 }, uPlate: { value: null }, uNeon: { value: new THREE.Color(0) } };
-    this.mesh = new THREE.Mesh(this.model.geo, makeCarMaterial(this.u));
-    this.mesh.castShadow = true; this.mesh.receiveShadow = false;
-    this.apply(style);
+    this.spec = spec; this.model = carModel(spec, style.look); const v4 = (x = 0, y = 0, z = 0, w = 0) => ({ value: new THREE.Vector4(x, y, z, w) }), M = this.model.rec.map;
+    this.u = { uPaint: { value: new THREE.Color() }, uPaint2: { value: new THREE.Color('#f3f3ee') }, uLights: v4(), uWheel: v4(), uCenters: { value: this.model.centers }, uFinish: v4(1, 0, 0, 0), uWrapCol: { value: new THREE.Color('#14181a') }, uPlate: { value: null }, uMap: carMap(spec.id), uMapA: v4(...(M?.[0] ?? [])), uMapB: v4(...(M?.[1] ?? [])), uMapC: v4(...(M?.[2] ?? [])), uBody: v4(0.35, spec.W / 2, spec.L / 2, spec.belt) };
+    this.solid = makeCarMaterial(this.u); this.glass = makeCarGlass(this.u); this.mesh = new THREE.Mesh(this.model.lods[1], [this.solid, this.glass]); this.mesh.castShadow = true; this.mesh.receiveShadow = false;
+    this.apply(style); this.lod(1);
   }
   apply(st: CarStyle) {
-    this.style = st; this.model = carModel(this.spec, st.look); this.mesh.geometry = this.low ? this.model.low : this.model.geo; this.u.uCenters.value = this.model.centers;
-    this.u.uPaint.value.set(st.paint); this.u.uPaint2.value.set(st.paint2 ?? '#f3f3ee'); this.u.uGloss.value = st.gloss ?? 1; this.u.uPlate.value = plateTexture(st.plate, st.look?.livery ?? 'none', st.board); this.u.uNeon.value.set(st.neon ?? '#000000');
+    this.style = st; this.model = carModel(this.spec, { ...st.look, text: !!st.board }); this.u.uCenters.value = this.model.centers; const q = Math.max(0, this.q); this.q = -1; this.lod(q); const F = FINISH[st.finish ?? 0] ?? FINISH[0];
+    this.u.uPaint.value.set(st.paint); this.u.uPaint2.value.set(st.paint2 ?? '#f3f3ee'); this.u.uFinish.value.set(F[0] * (st.gloss ?? 1), F[1], F[2], st.wrap ?? 0); this.u.uWrapCol.value.set(st.wrapCol ?? '#14181a'); this.u.uBody.value.x = 0.35 + 0.6 * (st.look?.tint ?? 0); this.u.uPlate.value = plateTexture(st.plate, st.look?.livery ?? 'none', st.board);
   }
-  lod(low: boolean) { if (low !== this.low) { this.low = low; this.mesh.geometry = low ? this.model.low : this.model.geo; } }
-  dispose() { (this.mesh.material as THREE.Material).dispose(); this.mesh.removeFromParent(); }
+  /** Подробность: 0 — вплотную, 1 — рядом, 2 — вдали (стёкла непрозрачны, один вызов отрисовки). */
+  lod(q: number) { if (q === this.q) return; this.q = q; this.mesh.geometry = this.model.lods[q]; this.mesh.material = q < 2 ? [this.solid, this.glass] : this.solid; }
+  get level() { return this.q; }
+  dispose() { this.solid.dispose(); this.glass.dispose(); this.mesh.removeFromParent(); }
 }

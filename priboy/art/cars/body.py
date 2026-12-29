@@ -5,7 +5,7 @@ from shape import *
 # Материалы граней: номер → (вид поверхности в шейдере игры, цвет). Порядок записан в файл машин.
 MAT = [('paint', 0, '#ffffff'), ('paint2', 1, '#ffffff'), ('glass', 2, '#0d1316'), ('chrome', 3, '#e8ecee'), ('plastic', 4, '#1b1e20'), ('head', 5, '#dfe7ea'), ('tail', 6, '#a3120e'), ('amber', 11, '#e8871e'), ('reverse', 5, '#d9dcdc'),
        ('gloss', 13, '#0b0d0e'), ('metal', 14, '#c3c8cc'), ('rubber', 4, '#141618'), ('inside', 12, '#22262a'), ('seat', 12, '#4a4038'), ('trim', 12, '#8d8478'), ('under', 15, '#0c0d0e'), ('grille', 13, '#101314'), ('beaconR', 9, '#c02018'), ('beaconB', 10, '#1f45c8'),
-       ('plate', 7, '#ffffff'), ('dark', 14, '#3a3f44'), ('caliper', 14, '#b3261c'), ('decal', 16, '#ffffff'), ('lens', 17, '#ffffff'), ('drl', 5, '#ffffff'), ('copper', 14, '#8a5a34'), ('wood', 12, '#6b4426'), ('blackrim', 14, '#1d2023'), ('gold', 14, '#c79a45')]
+       ('plate', 7, '#ffffff'), ('dark', 14, '#3a3f44'), ('caliper', 14, '#b3261c'), ('decal', 16, '#ffffff'), ('lens', 17, '#ffffff'), ('drl', 5, '#ffffff'), ('copper', 14, '#8a5a34'), ('wood', 12, '#6b4426'), ('blackrim', 14, '#1d2023'), ('gold', 14, '#c79a45'), ('steel', 14, '#a2a9ae'), ('wood2', 12, '#8a6a45'), ('white', 8, '#eceae2'), ('red', 8, '#b3261c'), ('yellow', 8, '#f0b020'), ('canvas', 12, '#2a2f33'), ('cut', 15, '#000000')]
 M = {n: i for i, (n, _, _) in enumerate(MAT)}
 G_ = lambda d, w: np.exp(-(d / w) ** 2)
 def soft(d, e=0.006): return (np.sqrt(d * d + e * e) + d) * 0.5
@@ -68,20 +68,20 @@ class Body:
         """Список (материал, поле). Первая подходящая зона побеждает."""
         o = []
         if s.cabin_on:
-            w = rmaxs(.004, s.dlo(y, z), .28 - x); p = s.post(y, z); o += [('glass', rmax(w, .0 - p, .012)), ('gloss', w), (s.trimk, rmaxs(.004, s.dlo(y, z, s.trimw), .28 - x))]
+            on = np.maximum(.28 - x, s.cabx(y, z) - .055 - x); w = rmaxs(.004, s.dlo(y, z), on); p = s.post(y, z); o += [('glass', rmax(w, .0 - p, .012)), ('gloss', w), (s.trimk, rmaxs(.004, s.dlo(y, z, s.trimw), on))]
             if s.ws[1]: o += [('glass', s.shield(x, y, z)), ('gloss', s.shield(x, y, z, s.frit))]
             if s.rw[1]: o += [('glass', s.back(x, y, z)), ('gloss', s.back(x, y, z, s.frit))]
         return o + s.extra(x, y, z) + [('plastic', y - s.skirt(z))]
-    skirt = C((-9, 0), (9, 0))
+    skirt = C((-9, 0), (9, 0)); archin = .13
     def extra(s, x, y, z): return []
 
 def build(b, verbose=True):
     """Поверхность половины кузова: вершины, грани, материал каждой грани."""
-    t0 = time.time(); f = b.skin; v, t = surface(f, *b.bounds(), b.h); v, t = split(v, t, b.arch(v[:, 1], v[:, 2])); k = b.arch(*v[t].mean(1)[:, 1:].T) > 0; t = t[k]
+    t0 = time.time(); f = b.skin; hole = lambda x, y, z: np.maximum(b.arch(y, z), b.W / 2 - b.tw - b.archin - x); v, t = surface(f, *b.bounds(), b.h); v, t = split(v, t, hole(*v.T)); k = hole(*v[t].mean(1).T) > 0; t = t[k]
     names = [n for n, _ in b.zones(*v[:2].T)]; lab = np.zeros(len(t), int); done = np.zeros(len(t), bool)
     for i in range(len(names)): phi = b.zones(*v.T)[i][1]; v, t = split(v, t, phi)
     v = project(f, v, n=2); v[np.abs(v[:, 0]) < 1e-4, 0] = 0; v, t, _ = weld(v, t, tol=1e-5); lab = np.zeros(len(t), int); done = np.zeros(len(t), bool); c = v[t].mean(1); Z = b.zones(*c.T)
     for n, p in Z: k = (p < 0) & ~done; lab[k] = M[n]; done |= k
-    n = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); a = np.linalg.norm(n, axis=1); ok = a > 1e-10; t, lab, n = t[ok], lab[ok], n[ok] / a[ok, None]; lab[(n[:, 1] < -.72) & (v[t].mean(1)[:, 1] < b.gc + .16)] = M['under']
+    n = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); a = np.linalg.norm(n, axis=1); ok = a > 1e-10; t, lab, n = t[ok], lab[ok], n[ok] / a[ok, None]; k = lab != M['cut']; t, lab, n = t[k], lab[k], n[k]; lab[(n[:, 1] < -.72) & (v[t].mean(1)[:, 1] < b.gc + .16)] = M['under']
     if verbose: print(type(b).__name__, 'сырая сетка', len(t), 'граней', round(time.time() - t0, 1), 'с')
     return v, t, lab

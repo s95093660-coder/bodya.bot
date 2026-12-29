@@ -47,7 +47,7 @@ export class Traffic {
     lanePose(w, s, tmp); for (const b of blobs) if (Math.hypot(b.x - tmp.x, b.z - tmp.z) < 10 + b.r) return null; for (const c of this.cars) if (Math.hypot(c.v.x - tmp.x, c.v.z - tmp.z) < 13) return null;
     const [i, l] = id ? [id, lv] : this.pick(w.e), v = this.make(i, l), sp = w.e.speed * (0.8 + Math.random() * 0.3); v.body.place(tmp.x, tmp.z, tmp.yaw, this.W.ground); v.lights = false; v.siren = false; v.blink = 0;
     const c: TCar = { v, w, s, sp: sp * 0.7, st: 'lane', mv: null, cv: null, wait: 0, t: 0, ghost: 0, k: 0.86 + Math.random() * 0.26, honk: 0, rider: null, blocked: 0, hold: 0, side: 0 };
-    if (i === 'strizh') { const h = new Human({ ...DEFAULT_LOOK, sex: Math.random() < 0.4 ? 1 : 0, top: 'vest_stri', bottom: 'jeans_black', hat: 'helmet' }, 1); h.mode = 'moto'; for (let k = 0; k < 40; k++) h.update(0.05, 0, true); const q = v.vis.model.seat; h.root.position.set(0, q[1] - 0.9, q[2]); v.group.add(h.root); c.rider = h; }
+    if (i === 'strizh') { const h = new Human({ ...DEFAULT_LOOK, sex: Math.random() < 0.4 ? 1 : 0, top: 'vest_stri', bottom: 'jeans_black', hat: 'helmet' }, 1); h.sit(v.group, v.vis.model, 'moto'); h.update(0.05, 0, true); c.rider = h; }
     this.cars.push(c); return c;
   }
   remove(c: TCar) { this.leave(c); const i = this.cars.indexOf(c); if (i >= 0) this.cars.splice(i, 1); if (c.rider) { c.rider.dispose(); c.rider = null; } c.v.group.removeFromParent(); const k = c.v.spec.id + (c.v.vis.style.look?.livery ?? 'none'), l = this.pool.get(k) ?? []; if (l.length < 4) { l.push(c.v); this.pool.set(k, l); } else c.v.dispose(); }

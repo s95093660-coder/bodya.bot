@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, damp } from '../core/math';
 import { SPEC, type CarSpec, type Livery } from '../entities/carspec';
+import type { CarModel } from '../entities/carmesh';
 import { CarVisual, randomPlate, type CarStyle } from '../entities/carvisual';
 import { makeGlowMaterial } from '../world/materials';
 import { CarBody, perf } from './carbody';
@@ -18,11 +19,11 @@ function beams() {
   beamMat = makeGlowMaterial('beam'); beamMat.polygonOffset = true; beamMat.polygonOffsetFactor = -3; beamMat.polygonOffsetUnits = -6;
   return beamGeo;
 }
-/** Ореолы фар и стоп-сигналов. */
-function halos(spec: CarSpec): THREE.BufferGeometry {
-  const p: number[] = [], c: number[] = [], q: number[] = [], s: number[] = [], ix: number[] = [], L = spec.L / 2, x = spec.cls === 'moto' ? 0 : spec.W * 0.36, y = spec.cls === 'moto' ? 0.9 : spec.gc + 0.5 + (spec.H > 2 ? 0.25 : 0);
-  const add = (px: number, py: number, pz: number, r: number, k: [number, number, number]) => { const b = p.length / 3; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(px, py, pz); c.push(...k); q.push(u, v); s.push(r); } ix.push(b, b + 1, b + 2, b, b + 2, b + 3); };
-  for (const e of x ? [-1, 1] : [1]) { add(e * x, y, L + 0.05, 0.85, [1, 0.93, 0.76]); add(e * x, y + 0.1, -L - 0.05, 0.5, [0.75, 0.05, 0.03]); }
+/** Ореолы фар и стоп-сигналов — там же, где лампы у модели. */
+function halos(spec: CarSpec, m: CarModel): THREE.BufferGeometry {
+  const p: number[] = [], c: number[] = [], q: number[] = [], s: number[] = [], ix: number[] = [], big = spec.H > 2 ? 1.25 : 1;
+  const add = (o: [number, number, number], dz: number, r: number, k: [number, number, number]) => { const b = p.length / 3; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(o[0], o[1], o[2] + dz); c.push(...k); q.push(u, v); s.push(r); } ix.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+  for (const o of m.lampF) add(o, 0.06, (m.lampF.length > 2 ? 0.62 : 0.8) * big, [1, 0.93, 0.76]); for (const o of m.lampR) add(o, -0.06, (m.lampR.length > 2 ? 0.36 : 0.46) * big, [0.75, 0.05, 0.03]);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aCol', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('aQ', new THREE.Float32BufferAttribute(q, 2)); g.setAttribute('aSize', new THREE.Float32BufferAttribute(s, 1)); g.setIndex(ix); g.computeBoundingSphere(); return g;
 }
 const haloCache = new Map<string, THREE.BufferGeometry>();
@@ -45,7 +46,7 @@ export class Vehicle {
     this.vis = new CarVisual(this.spec, { paint: style.paint ?? this.spec.color, plate: style.plate ?? randomPlate(), ...style, look: { livery, ...style.look } });
     this.group.rotation.order = 'YXZ'; this.group.add(this.vis.mesh);
     beams(); this.beam = new THREE.Mesh(beamGeo!, beamMat!); this.beam.position.z = this.spec.L / 2; this.beam.renderOrder = 3; this.beam.visible = false; if (this.spec.cls === 'moto') this.beam.scale.x = 0.5;
-    let h = haloCache.get(id); if (!h) { h = halos(this.spec); haloCache.set(id, h); } sprMat ??= makeGlowMaterial('sprite'); this.halo = new THREE.Mesh(h, sprMat); this.halo.renderOrder = 6; this.halo.visible = false;
+    let h = haloCache.get(id); if (!h) { h = halos(this.spec, this.vis.model); haloCache.set(id, h); } sprMat ??= makeGlowMaterial('sprite'); this.halo = new THREE.Mesh(h, sprMat); this.halo.renderOrder = 6; this.halo.visible = false;
     this.group.add(this.beam, this.halo);
   }
   get x() { return this.body.x; } get z() { return this.body.z; } get y() { return this.body.y; }
@@ -56,7 +57,7 @@ export class Vehicle {
   sync(dt: number, camD: number, night: number, brake: boolean) {
     const b = this.body, g = this.group, u = this.vis.u;
     g.position.set(b.x, b.y, b.z); g.rotation.set(b.bodyPitch, b.yaw, b.bodyRoll);
-    this.vis.lod(camD > 42);
+    this.vis.lod(this.vis.level === 0 ? (camD > 15 ? 1 : 0) : this.vis.level === 1 ? (camD < 13 ? 0 : camD > 46 ? 2 : 1) : camD < 42 ? 1 : 2);
     const on = this.lights || (this.driver !== 0 && night > 0.35);
     u.uLights.value.set(on ? 1 : 0, brake ? 1 : 0, this.blink, this.siren ? 1 : 0);
     u.uWheel.value.set(b.steer, b.spin, clamp(b.land * 0.02, 0, 0.08), this.dirt);
