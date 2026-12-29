@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>Иконка «Прибой»</title>
+<style>html,body{margin:0;background:transparent}svg{display:block}</style>
+<!-- Из этого листа scripts/icons.cjs делает все иконки: ?part=full|back|front -->
+<svg id="s" viewBox="0 0 1024 1024" width="1024" height="1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d4b58"/><stop offset=".34" stop-color="#2a8f8f"/><stop offset=".56" stop-color="#ffb867"/><stop offset=".66" stop-color="#ffd9a0"/></linearGradient>
+    <radialGradient id="sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fffbe9"/><stop offset=".72" stop-color="#ffefc2"/><stop offset="1" stop-color="#ffd98f"/></radialGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2fd0c0"/><stop offset=".45" stop-color="#119a98"/><stop offset="1" stop-color="#0a5f68"/></linearGradient>
+    <linearGradient id="in" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b6f77"/><stop offset="1" stop-color="#0a4a55"/></linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15363f"/><stop offset="1" stop-color="#0a2029"/></linearGradient>
+  </defs>
+  <g id="back">
+    <rect width="1024" height="1024" fill="url(#sky)"/>
+    <circle cx="640" cy="392" r="188" fill="url(#sun)"/>
+    <!-- гребень: волна поднимается слева и закручивается над солнцем -->
+    <path d="M-20 1044V330C40 176 190 92 356 96c150 4 262 92 268 206 5 88-62 150-142 146-60-3-104-46-102-98 1-34 22-60 52-68-74-14-146 30-164 112-26 118 62 236 214 262 170 28 340-16 562-66v454z" fill="url(#wave)"/>
+    <path d="M432 282c-30 8-51 34-52 68-2 52 42 95 102 98 80 4 147-58 142-146-2-46-22-88-56-122 20 40 24 88 2 122-30 46-100 34-138-20z" fill="url(#in)"/>
+    <path d="M-20 330C40 176 190 92 356 96c150 4 262 92 268 206 3 50-18 92-50 118 22-34 26-78 12-118-26-74-116-128-226-130C226 170 84 250 34 392c-20 58-38 88-54 100z" fill="#f6fffb"/>
+    <g fill="#f6fffb"><circle cx="642" cy="446" r="20"/><circle cx="690" cy="400" r="11"/><circle cx="596" cy="478" r="13"/><circle cx="668" cy="498" r="8"/></g>
+    <path d="M-20 1044V812c200-42 330-34 520-22 210 14 340-12 544-52v306z" fill="url(#road)"/>
+    <path d="M-20 820c200-42 330-34 520-22 210 14 340-12 544-52v-26c-204 40-334 64-544 50-190-12-320-20-520 22z" fill="#f6fffb"/>
+  </g>
+  <g id="front"><path d="M70 852c150 40 420 66 548 30 120-34 250-96 330-164 26-30-40-54-120-40L180 760C90 780 20 836 70 852z" fill="#04151b" opacity=".6"/><image id="car" href="car.png" x="-22" y="112" width="1068" height="1068"/></g>
+</svg>
+<script>const p = new URLSearchParams(location.search).get('part') || 'full', s = document.getElementById('s'); if (p === 'back') document.getElementById('front').remove(); if (p === 'front') document.getElementById('back').remove(); if (p !== 'full') document.body.dataset.part = p; s.dataset.part = p;</script>

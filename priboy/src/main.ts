@@ -22,6 +22,7 @@ import { lanePath } from './game/lanes';
 import { Store } from './game/store';
 import { dayOf } from '../shared/economy';
 import { platform } from './platform/platform';
+import { ONLINE } from './ui/panels';
 import { creator, intro, title, type Shot } from './ui/start';
 
 const root = document.getElementById('ui')!, canvas = document.getElementById('view') as HTMLCanvasElement, boot = root.querySelector<HTMLElement>('.boot')!;
@@ -49,12 +50,19 @@ async function main() {
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); g.stop(); store.save(true); fail('Телефону не хватило видеопамяти. Перезапусти игру: прогресс сохранён.'); });
   for (const sku of await platform.pending()) g.act({ t: 'iap', sku });
   (window as unknown as { __priboyBack: () => boolean }).__priboyBack = () => g.ui.back();
-  const back = store.s.made; if (back) home(g); g.start(); platform.ready(); boot.classList.add('out'); setTimeout(() => boot.remove(), 600);
-  await title(g, TITLE, back);
-  if (!back) { await g.ui.fade(1); g.cam.cine = null; await wait(120); void g.ui.fade(0); await creator(g); await g.ui.fade(1); await intro(g, [INTRO, garage(g), arrival(g)]); } else { await g.ui.fade(1); g.cam.cine = null; g.cam.snap(); g.ui.hideHud(false); await wait(80); await g.ui.fade(0); }
+  if (store.s.made) home(g); g.start(); platform.ready(); boot.classList.add('out'); setTimeout(() => boot.remove(), 600);
+  // на сервер входим, пока на экране титр: к нажатию «Играть» профиль уже загружен
+  const net = !ONLINE ? '' : new URLSearchParams(location.search).get('server') || store.set.server || __SERVER_URL__, mine = !!net && g.net.knows(net); let link = net && (store.s.made || mine) ? enter(g, net) : null;
+  await title(g, TITLE); await g.ui.fade(1);
+  if (link) { if (g.net.busy) await Promise.race([link, wait(5000)]); while (!g.net.online && mine && !(await alone(g))) await (link = enter(g, net)); }
+  const back = store.s.made; g.cam.cine = null;
+  if (!back) { await wait(120); void g.ui.fade(0); await creator(g); await g.ui.fade(1); if (net) void g.net.connect(net); await intro(g, [INTRO, garage(g), arrival(g)]); } else { g.cam.snap(); g.ui.hideHud(false); await wait(80); await g.ui.fade(0); }
   g.started = true; g.ui.mode('foot'); if (!back) g.ui.teach(); else if (store.s.daily.day !== dayOf(store.now()) && store.s.story > 1) g.ui.toast('Подарок дня ждёт в телефоне', 'info', 'gift');
-  const net = new URLSearchParams(location.search).get('server') || (__SERVER_URL__ && store.set.server === '' ? __SERVER_URL__ : ''); if (net && back) void g.net.connect(net);
 }
+/** Вход на сервер до начала игры: герой сразу встаёт туда, где живёт его онлайн-профиль. */
+async function enter(g: Game, net: string) { const ok = await g.net.connect(net); if (ok && !g.started && g.save.made) home(g); return ok; }
+/** Сервер молчит, а профиль игрока там. Возвращает true, если игрок согласен побыть один. */
+async function alone(g: Game) { void g.ui.fade(0); const y = (await g.ui.box(`<h2>Сервер не отвечает</h2><p class="txt">Твой онлайн-профиль цел и ждёт на сервере. Можно попробовать ещё раз или пока поиграть одному: это отдельная игра со своим прогрессом.</p>`, [{ t: 'Играть одному' }, { t: 'Повторить', c: 'go' }])) === 0; await g.ui.fade(1); return y; }
 /** Вернувшийся игрок просыпается дома, у гаража или на вокзале. */
 function home(g: Game) { const s = g.save, H = ['homePent', 'homeLoft', 'homeHouse', 'homeFlat', 'homeRoom'], I = ['penthouse', 'loft', 'house', 'flat', 'room'], i = I.findIndex((h) => s.homes.includes(h)), p = g.city.poi[i >= 0 ? H[i] : s.story > 3 ? 'garage' : 'station'], k = 2.4; const x = p.x + Math.sin(p.yaw) * k, z = p.z + Math.cos(p.yaw) * k; g.teleport(g.city.col.free(x, z, 0.4) ? x : p.x, g.city.col.free(x, z, 0.4) ? z : p.z, p.yaw); if (s.cars.length) { const c = g.curb(g.px, g.pz, 4); if (c) g.spawnOwn(c.x, c.z, c.yaw); } }
 /** Второй план вступления: ряд гаражей и та самая дверь. */

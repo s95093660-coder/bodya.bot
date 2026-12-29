@@ -1,6 +1,6 @@
 // Окна игры: телефон с приложениями, магазины, мастерская, гардероб. Каждое окно — функция, которая описывает содержимое.
 import { BIZ, BIZ_MAX, bizRate, bizUpCost, CAR_PRICE, DAILY, FISH, FOOD, FUEL_PRICE, HOMES, JOB, JOBS, levelOf, NEONS, PACKS, PAINTS, PART_MAX, partCost, PARTS, PEARL_RUB, PLATE_PEARL, RACES, rankName, rankOf, RENAME_COST, repairCost, RIMS, rimCost, SEASON, SEASON_FREE, SEASON_PREM, SEASON_PRICE, SHELLS, spoilerCost, SPOILERS, STARTER, TASKS, VIP_DAYS, VIP_PRICE, type JobId, type Part, type Reward } from '../../shared/catalog';
-import { bizIncome, dayOf, isVip, offlineCap, PLATE_RE, seasonXpOf, slots, tasksFor, type OwnedCar } from '../../shared/economy';
+import { bizIncome, dayOf, isVip, offlineCap, PLATE_RE, racesLeft, seasonXpOf, slots, tasksFor, type OwnedCar } from '../../shared/economy';
 import { CLOTH, CLOTHES, FACES, HAIR_COLORS, HAIRS, type Look, type Slot } from '../../shared/wardrobe';
 import { STATIONS } from '../audio/radio';
 import { CARS, SPEC } from '../entities/carspec';
@@ -55,6 +55,10 @@ const APPS: [string, string, string, string][] = [
   ['store', 'Жемчуг', 'pearl', '#ffd3dc'], ['online', 'Онлайн', 'users', '#8bd450'], ['radio', 'Радио', 'radio', '#25c2b7'], ['photo', 'Камера', 'camera', '#f7fbf8'],
   ['sms', 'Сообщения', 'chat', '#6cb8ff'], ['promo', 'Промокод', 'gift', '#ff5a3c'], ['profile', 'Профиль', 'user', '#ffc44d'], ['settings', 'Настройки', 'gear', '#a9c4c8'],
 ];
+
+/** В архиве для Яндекс Игр и в демо-файле своего сервера нет. */
+export const ONLINE = __TARGET__ === 'web' || __TARGET__ === 'android';
+if (!ONLINE) APPS.splice(APPS.findIndex((a) => a[0] === 'online'), 1);
 
 export const panels: Record<string, Make> = {
   // ── Телефон ──────────────────────────────────────────────────────────────
@@ -132,7 +136,7 @@ export const panels: Record<string, Make> = {
   },
 
   dealer: (ui) => {
-    const g = ui.g, L = CARS.filter((c) => c.price > 0).sort((a, b) => a.price - b.price); let i = Math.max(0, L.findLastIndex((c) => CAR_PRICE[c.id].lvl <= levelOf(g.save.xp).lvl && CAR_PRICE[c.id].price <= g.save.rub)), col = '', plate = randomPlate(); const FREE = PAINTS.filter((p) => !p.pearl); let O: Orbit | null = null, keep = false;
+    const g = ui.g, L = CARS.filter((c) => c.price > 0).sort((a, b) => a.price - b.price); let i = Math.max(0, ...L.map((c, k) => (CAR_PRICE[c.id].lvl <= levelOf(g.save.xp).lvl && CAR_PRICE[c.id].price <= g.save.rub ? k : 0))), col = '', plate = randomPlate(); const FREE = PAINTS.filter((p) => !p.pearl); let O: Orbit | null = null, keep = false;
     const put = () => { col = FREE.some((p) => p.c === col) ? col : FREE[(i * 5) % FREE.length].c; const v = g.places.demo(L[i].id, { paint: col, plate, look: { rim: L[i].rim, spoiler: L[i].id === 'katran' ? 1 : L[i].id === 'kosatka' ? 2 : 0 } }); O = O ?? new Orbit(g, () => ({ x: v.x, y: v.y, z: v.z }), { a: v.body.yaw + 0.62, d: 7.4, h: 0.62, min: 4.2, max: 11, spin: 0.12 }); O.d = 4.4 + L[i].L * 0.72; };
     return {
       id: 'dealer', title: 'Автосалон', side: true, flag: 'E',
@@ -215,7 +219,7 @@ export const panels: Record<string, Make> = {
     const g = ui.g; return { id: 'fish', title: 'Рыбный склад', flag: 'J', html() { const L = g.save.fish; if (!L.length) return `<p class="txt">Садок пуст. Рыбу ловят с пирса и с причала: сядь на работу «Рыбак».</p>${btn('go', 'Маршрут к пирсу', 'aq wide')}<div class="sec">Рекорды</div>${records(g.save.bestFish)}`; const by = new Map<string, { n: number; w: number }>(); for (const f of L) { const o = by.get(f.id) ?? { n: 0, w: 0 }; o.n++; o.w += f.w; by.set(f.id, o); } return [...by].map(([id, o]) => { const F = FISH.find((f) => f.id === id)!; return row(tile('fish', 'var(--aqua)'), F.name, `${o.n} шт., ${o.w.toFixed(2).replace('.', ',')} кг по ${rub(F.price)}`, `<b>${rub(o.w * F.price)}</b>`); }).join('') + `<div class="sec">Рекорды</div>${records(g.save.bestFish)}`; }, foot: () => { const sum = g.save.fish.reduce((a, f) => a + (FISH.find((x) => x.id === f.id)?.price ?? 0) * f.w, 0) * (1 + 0.05 * (rankOf(g.save.jobs.fisher?.xp ?? 0) - 1)) * (isVip(g.save, g.store.now()) ? 1.25 : 1); return btn('sell', sum ? `Сдать всё за ${rub(sum)}` : 'Сдавать нечего', 'go wide', !sum); }, acts: { sell: () => { g.act({ t: 'sellFish' }); }, go: () => ui.goTo('pier') } };
   },
   cinema: (ui) => {
-    const g = ui.g; return { id: 'cinema', title: 'Кинотеатр «Парус»', flag: 'L', html() { const s = g.save, n = dayOf(s.adT) === dayOf(g.store.now()) ? s.adN : 0; return `<p class="txt">Перед сеансом крутят рекламу, а зрителям за неё платят. Один ролик — один гонорар.</p>${row(tile('ad', 'var(--sun)'), rub(1800 + levelOf(s.xp).lvl * 450), `Сегодня посмотрено ${n} из 12`)}`; }, foot: () => btn('see', 'Смотреть ролик', 'sun wide', (dayOf(g.save.adT) === dayOf(g.store.now()) ? g.save.adN : 0) >= 12), acts: { see: () => void ui.watch('cash').then(() => ui.refresh()) } };
+    const g = ui.g; return { id: 'cinema', title: 'Кинотеатр «Парус»', flag: 'L', html() { const s = g.save, n = dayOf(s.adT) === dayOf(g.store.now()) ? s.adN : 0; if (!ui.canAds) return '<p class="txt">Афиша пустая: рекламодатели разъехались на зиму. Зато на Набережной всегда есть кого подвезти.</p>'; return `<p class="txt">Перед сеансом крутят рекламу, а зрителям за неё платят. Один ролик — один гонорар.</p>${row(tile('ad', 'var(--sun)'), rub(1800 + levelOf(s.xp).lvl * 450), `Сегодня посмотрено ${n} из 12`)}`; }, foot: () => !ui.canAds ? '' : btn('see', 'Смотреть ролик', 'sun wide', (dayOf(g.save.adT) === dayOf(g.store.now()) ? g.save.adN : 0) >= 12), acts: { see: () => void ui.watch('cash').then(() => ui.refresh()) } };
   },
 
   // ── Бизнес и жильё ───────────────────────────────────────────────────────
@@ -242,7 +246,7 @@ export const panels: Record<string, Make> = {
   // ── Гонки ────────────────────────────────────────────────────────────────
   races: (ui) => {
     const g = ui.g, p = g.city.poi.raceStart, near = () => g.distTo(p.x, p.z) < 16;
-    return { id: 'races', title: 'Гонки', flag: 'F', back: toPhone(ui), html: () => `${near() ? '' : `<p class="txt">Записывает Лера Штиль у старта на Объездной.</p>${btn('go', `Маршрут, ${dist(g.distTo(p.x, p.z))}`, 'aq wide')}`}${RACES.map((r) => { const b = g.save.races[r.id], l = levelOf(g.save.xp).lvl; return row(tile(r.kind === 'drift' ? 'wheel' : 'flag', '#ff9a4d'), r.name, `${r.about}<br>Приз ${rub(r.prize[0])}, взнос ${rub(r.fee)}${b?.best ? `<br>Рекорд ${r.kind === 'drift' ? num(b.best) : lap(b.best)}, побед: ${b.wins}` : ''}`, l < r.lvl ? lock(r.lvl) : near() ? btn('run:' + r.id, 'На старт', 'go s') : '', l < r.lvl); }).join('')}`, acts: { go: () => ui.goTo('raceStart'), run: (id) => { ui.close(); void g.races.start(id); } } };
+    return { id: 'races', title: 'Гонки', flag: 'F', back: toPhone(ui), html: () => `${near() ? '' : `<p class="txt">Записывает Лера Штиль у старта на Объездной.</p>${btn('go', `Маршрут, ${dist(g.distTo(p.x, p.z))}`, 'aq wide')}`}${RACES.map((r) => { const b = g.save.races[r.id], l = levelOf(g.save.xp).lvl; return row(tile(r.kind === 'drift' ? 'wheel' : 'flag', '#ff9a4d'), r.name, `${r.about}<br>Приз ${rub(r.prize[0])}, взнос ${rub(r.fee)}<br>${racesLeft(g.save, r.id, g.store.now()) ? `Полный приз сегодня ещё ${count(racesLeft(g.save, r.id, g.store.now()), 'раз', 'раза', 'раз')}` : 'Полные призы на сегодня кончились, дальше платят пятую часть'}${b?.best ? `<br>Рекорд ${r.kind === 'drift' ? num(b.best) : lap(b.best)}, побед: ${b.wins}` : ''}`, l < r.lvl ? lock(r.lvl) : near() ? btn('run:' + r.id, 'На старт', 'go s') : '', l < r.lvl); }).join('')}`, acts: { go: () => ui.goTo('raceStart'), run: (id) => { ui.close(); void g.races.start(id); } } };
   },
 
   // ── Задания, сезон, магазин ──────────────────────────────────────────────
@@ -275,10 +279,10 @@ export const panels: Record<string, Make> = {
       id: 'store', title: 'Жемчуг', flag: 'I', back: toPhone(ui),
       html() {
         const s = g.save, now = g.store.now(), vip = isVip(s, now), n = dayOf(s.adT) === dayOf(now) ? s.adN : 0;
-        return `${platform.realPay ? '' : `<p class="note">${__TARGET__ === 'single' || __DEMO__ ? 'Демо-режим: деньги не списываются.' : 'Касса не подключена: покупки станут доступны после публикации.'}</p>`}${s.sku.starter ? '' : `<button class="call" data-a="buy:${STARTER.sku}" style="background:#5a2a24">${ic('gift', 26)}<span><b>${STARTER.name}</b><br><small style="font-weight:500">${pearls(STARTER.pearls)}, ${rub(STARTER.cash)} и ${CLOTH[STARTER.cloth].name.toLowerCase()}. Один раз.</small></span><em>${cost(STARTER.sku, STARTER.rub)}</em></button>`}
-          <div class="grid2">${PACKS.map((p) => { const first = !s.sku[p.sku]; return `<button class="card pack" data-a="buy:${p.sku}"><span style="display:flex;align-items:center;gap:6px;font:700 18px/1.2 var(--disp)">${ic('pearl', 20)}${num(p.pearls + p.bonus)}</span><small>${p.name}${p.bonus ? `, +${p.bonus} в подарок` : ''}</small>${first ? `<small style="color:var(--sun)">Первый раз ещё +${num(p.pearls)}</small>` : ''}${p.tag ? `<span class="tag">${p.tag}</span>` : ''}<b style="margin-top:auto;font-size:15px">${cost(p.sku, p.rub)}</b></button>`; }).join('')}</div>
+        const sell = ui.canBuy; return `${sell ? (__DEMO__ && !platform.realPay && !g.net.online ? '<p class="note">Демо-режим: деньги не списываются.</p>' : '') : `<p class="txt">${ONLINE && !g.net.online ? 'Жемчуг за деньги продаётся в онлайне: там покупки хранит сервер и они не потеряются.' : 'Касса сейчас закрыта. Жемчуг можно заработать заданиями и в сезоне.'}</p>${ONLINE && !g.net.online ? btn('open:online', 'Перейти в онлайн', 'go wide') : ''}`}${s.sku.starter || !sell ? '' : `<button class="call" data-a="buy:${STARTER.sku}" style="background:#5a2a24">${ic('gift', 26)}<span><b>${STARTER.name}</b><br><small style="font-weight:500">${pearls(STARTER.pearls)}, ${rub(STARTER.cash)} и ${CLOTH[STARTER.cloth].name.toLowerCase()}. Один раз.</small></span><em>${cost(STARTER.sku, STARTER.rub)}</em></button>`}
+          ${!sell ? '' : `<div class="grid2">${PACKS.map((p) => { const first = !s.sku[p.sku]; return `<button class="card pack" data-a="buy:${p.sku}"><span style="display:flex;align-items:center;gap:6px;font:700 18px/1.2 var(--disp)">${ic('pearl', 20)}${num(p.pearls + p.bonus)}</span><small>${p.name}${p.bonus ? `, +${p.bonus} в подарок` : ''}</small>${first ? `<small style="color:var(--sun)">Первый раз ещё +${num(p.pearls)}</small>` : ''}${p.tag ? `<span class="tag">${p.tag}</span>` : ''}<b style="margin-top:auto;font-size:15px">${cost(p.sku, p.rub)}</b></button>`; }).join('')}</div>`}
           <div class="sec">Статус «Капитан»</div>${row(tile('crown', 'var(--sun)'), vip ? `Активен до ${new Date(s.vip).toLocaleDateString('ru-RU')}` : `${VIP_DAYS} дней`, 'Оплата и опыт +25%, касса бизнеса копится 16 часов вместо 8, золотой ник в онлайне', btn('vip', `${ic('pearl', 14)}${VIP_PRICE}`, 'sun s'))}
-          <div class="sec">Без оплаты</div>${row(tile('ad', 'var(--aqua)'), `Ролик за ${rub(1800 + levelOf(s.xp).lvl * 450)}`, `Сегодня ${n} из 12`, btn('ad', 'Смотреть', 's', n >= 12))}${row(tile('calendar', 'var(--aqua)'), 'Задания дня', 'Жемчуг за дела в городе', btn('open:tasks', 'Открыть', 's'))}<p class="note">Жемчуг ускоряет и украшает, но сильнее всех за деньги не станешь: детали и машины покупают за рубли, которые можно заработать. Случайных сундуков в игре нет.</p>`;
+          <div class="sec">Без оплаты</div>${!ui.canAds ? '' : row(tile('ad', 'var(--aqua)'), `Ролик за ${rub(1800 + levelOf(s.xp).lvl * 450)}`, `Сегодня ${n} из 12`, btn('ad', 'Смотреть', 's', n >= 12))}${row(tile('calendar', 'var(--aqua)'), 'Задания дня', 'Жемчуг за дела в городе', btn('open:tasks', 'Открыть', 's'))}<p class="note">Жемчуг ускоряет и украшает, но сильнее всех за деньги не станешь: детали и машины покупают за рубли, которые можно заработать. Случайных сундуков в игре нет.</p>`;
       },
       acts: { buy: (sku) => void ui.buy(sku), vip: () => { if (g.save.pearl < VIP_PRICE) { ui.toast('Не хватает жемчуга', 'info', 'pearl'); return; } if (g.act({ t: 'vip' }).ok) ui.banner('Капитан', 'Статус активен 30 дней', 'crown'); }, ad: () => void ui.watch('cash').then(() => ui.refresh()) },
     };
@@ -290,16 +294,22 @@ export const panels: Record<string, Make> = {
 
   // ── Люди и профиль ───────────────────────────────────────────────────────
   online: (ui) => {
-    const g = ui.g, S = g.store.set; let url = S.server || __SERVER_URL__;
+    const g = ui.g, S = g.store.set; let url = S.server || __SERVER_URL__, code = '', give = '', other = !__SERVER_URL__ || !!S.server;
     return {
       id: 'online', title: 'Онлайн', flag: 'H', live: false, back: toPhone(ui),
       html() {
-        const N = g.net; if (!N.online) return `<p class="txt">${N.status || 'Сейчас ты играешь один. В онлайне по тем же улицам ездят живые игроки: видно их машины и ники, работает общий чат.'}</p><div class="sec">Адрес сервера</div><input type="text" data-i="url" value="${esc(url)}" placeholder="wss://play.example.ru" autocomplete="off" inputmode="url"><p class="note">Прогресс онлайна хранится на сервере отдельно от одиночной игры: деньги там считает сервер, поэтому накрутить их нельзя.</p>`;
-        return `${row(tile('users', 'var(--green)'), `В городе ${count(N.count, 'игрок', 'игрока', 'игроков')}`, `Задержка ${N.ping} мс`)}<div class="sec">Рядом</div>${[...N.peers.values()].slice(0, 30).map((p) => row(tile('user', p.vip ? 'var(--sun)' : 'var(--sky)'), esc(p.name), `${p.lvl} уровень, ${dist(g.distTo(p.x, p.z))}`, btn('rep:' + p.id, 'Жалоба', 's'))).join('') || '<p class="note">Поблизости никого.</p>'}<div class="sec">Профиль на другом телефоне</div><p class="note">Этот код открывает твой профиль. Никому его не показывай.</p><input type="text" readonly value="${esc(S.token)}">`;
+        const N = g.net; if (!N.online) return `<p class="txt">${esc(N.status) || 'Сейчас ты играешь один. В онлайне по тем же улицам ездят живые игроки: видно их машины и ники, работает общий чат.'}</p>${other ? `<div class="sec">Адрес сервера</div><input type="text" data-i="url" value="${esc(url)}" placeholder="play.example.ru" autocomplete="off" inputmode="url">` : ''}<div class="sec">Профиль с другого телефона</div><input type="text" data-i="code" value="${esc(code)}" maxlength="8" placeholder="Код переноса, если есть" autocomplete="off" autocapitalize="characters"><p class="note">Прогресс онлайна хранится на сервере отдельно от одиночной игры: деньги там считает сервер, поэтому накрутить их нельзя.</p>${other ? '' : btn('other', 'Указать другой сервер', 'wide')}`;
+        const L = [...N.peers.values()].sort((p, q) => g.distTo(p.x, p.z) - g.distTo(q.x, q.z)).slice(0, 30);
+        return `${row(tile('users', 'var(--green)'), `В городе ${count(N.count, 'игрок', 'игрока', 'игроков')}`, `Задержка ${N.ping} мс`)}<div class="sec">Рядом</div>${L.map((p) => row(tile('user', p.vip ? 'var(--sun)' : 'var(--sky)'), esc(p.name), `${p.lvl} уровень, ${dist(g.distTo(p.x, p.z))}`, btn('rep:' + p.id, 'Жалоба', 's'))).join('') || '<p class="note">Поблизости никого.</p>'}<div class="sec">Перенести профиль</div>${give ? `<p class="disp" style="font-size:26px;letter-spacing:.12em;margin:8px 0 2px">${esc(give)}</p><p class="note">Введи этот код на новом телефоне: Онлайн, поле «Код переноса». Действует десять минут, на этом телефоне профиль закроется.</p>` : row(tile('phone', 'var(--aqua)'), 'На другой телефон', 'Машины, деньги и покупки переедут с тобой', btn('link', 'Дать код', 's'))}<div class="sec">Удаление</div>${row(tile('x', 'var(--coral)'), 'Стереть профиль', 'Прогресс и имя на этом сервере исчезнут навсегда', btn('erase', 'Стереть', 's'))}`;
       },
       foot: () => (g.net.online ? btn('top', 'Рейтинг', 'wide') + btn('off', 'Отключиться', 'wide') : btn('on', g.net.busy ? 'Подключаемся…' : 'Подключиться', 'go wide', g.net.busy)),
-      input: { url: (v) => { url = v.trim(); } },
-      acts: { on: () => { S.server = url; g.store.saveSettings(); void g.net.connect(url).then(() => { if (ui.sheet?.id === 'online') ui.open('online'); }); }, off: () => { g.net.disconnect(); ui.open('online'); }, top: () => ui.open('top'), rep: (id) => { g.net.report(+id); ui.toast('Жалоба отправлена администрации', 'good', 'shield'); } },
+      input: { url: (v) => { url = v.trim(); }, code: (v) => { code = v; } },
+      acts: {
+        on: () => { S.server = url === __SERVER_URL__ ? '' : url; g.store.saveSettings(); g.net.code = code.trim().toUpperCase(); const p = g.net.connect(url); ui.repaint(); void p.then(() => { if (ui.sheet?.id === 'online') ui.open('online'); }); }, off: () => { g.net.disconnect(); ui.open('online'); }, top: () => ui.open('top'), other: () => { other = true; ui.repaint(); },
+        link: () => void g.net.link().then((c) => { if (c) give = c; else ui.toast('Сервер не ответил, попробуй ещё раз', 'bad', 'cloud'); ui.repaint(); }),
+        erase: () => void ui.ask('Стереть профиль?', `«${g.save.name}» исчезнет с сервера вместе с машинами, деньгами и покупками. Вернуть его не сможет даже администратор.`, 'Стереть навсегда').then((y) => { if (y) g.net.erase(); }),
+        rep: (id) => { g.net.report(+id); ui.toast('Жалоба отправлена администрации', 'good', 'shield'); },
+      },
     };
   },
   top: (ui) => {

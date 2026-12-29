@@ -41,9 +41,9 @@ export function stateHash(s: Save): number {
 }
 export interface PeerInfo { id: number; name: string; lvl: number; vip: boolean; look: import('./wardrobe.ts').Look; car: CarSkin | null }
 export type ServerMsg =
-  | { t: 'welcome'; id: number; token: string; save: Save; now: number; n: number; count: number; fresh: boolean }
+  | { t: 'welcome'; id: number; token: string; save: Save; now: number; n: number; count: number; fresh: boolean; can: { shop: boolean; ads: boolean } }
   | { t: 'ok'; n: number } | { t: 'save'; n: number; s: Save; err?: string }
   | ({ t: 'peer' } & PeerInfo) | { t: 'gone'; id: number } | { t: 'count'; n: number }
   | { t: 'chat'; id: number; name: string; m: string; c: string } | { t: 'sys'; m: string; big?: boolean }
   | { t: 'top'; l: { name: string; xp: number; vip?: boolean }[] } | { t: 'promo'; ok: boolean; err?: string; text?: string }
-  | { t: 'pay'; id: string; url?: string; err?: string } | { t: 'paid'; id: string; sku: string } | { t: 'pong'; c: number; now: number } | { t: 'kick'; why: string };
+  | { t: 'pay'; id: string; url?: string; err?: string; /** сервер просит почту для чека */ mail?: boolean } | { t: 'paid'; id: string; sku: string } | { t: 'link'; code: string } | { t: 'pong'; c: number; now: number } | { t: 'kick'; why: string; /** профиля больше нет, ключ пора забыть */ lost?: boolean };

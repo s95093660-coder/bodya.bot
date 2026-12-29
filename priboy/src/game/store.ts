@@ -2,8 +2,8 @@
 import { apply, migrate, newSave, type Action, type Result, type Save } from '../../shared/economy';
 import { localStore, platform } from '../platform/platform';
 
-export interface Settings { quality: string; auto: boolean; music: number; sfx: number; sens: number; invert: boolean; steer: 'buttons' | 'wheel' | 'tilt'; fps30: boolean; vibro: boolean; left: boolean; autoAlign: boolean; labels: boolean; hudScale: number; server: string; token: string; station: number; /** ключи профилей: адрес сервера → ключ */ keys?: Record<string, string> }
-const DEF: Settings = { quality: '', auto: true, music: 0.55, sfx: 0.8, sens: 1, invert: false, steer: 'buttons', fps30: false, vibro: true, left: false, autoAlign: true, labels: true, hudScale: 1, server: '', token: '', station: 0 };
+export interface Settings { quality: string; auto: boolean; music: number; sfx: number; sens: number; invert: boolean; steer: 'buttons' | 'wheel' | 'tilt'; fps30: boolean; vibro: boolean; left: boolean; autoAlign: boolean; labels: boolean; hudScale: number; server: string; station: number; /** ключи профилей: адрес сервера → ключ */ keys?: Record<string, string> }
+const DEF: Settings = { quality: '', auto: true, music: 0.55, sfx: 0.8, sens: 1, invert: false, steer: 'buttons', fps30: false, vibro: true, left: false, autoAlign: true, labels: true, hudScale: 1, server: '', station: 0 };
 
 export class Store {
   s: Save = newSave('', Date.now()); set: Settings = { ...DEF };

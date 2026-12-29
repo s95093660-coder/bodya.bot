@@ -1,0 +1,79 @@
+plugins {
+    id 'com.android.application'
+}
+
+def opt = { String key -> (findProperty(key) ?: '').toString() }
+def quoted = { String key -> '"' + opt(key).replace('"', '') + '"' }
+
+// Ключ подписи берётся из переменных окружения: в репозитории его быть не должно.
+def keyFile = System.getenv('PRIBOY_KEYSTORE')
+
+android {
+    namespace 'app.priboysk.game'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId opt('APP_ID')
+        minSdk 24
+        targetSdk 36
+        versionCode opt('VERSION_CODE').toInteger()
+        versionName opt('VERSION_NAME')
+        resourceConfigurations += ['ru', 'en']
+        buildConfigField 'String', 'ADS_REWARDED', quoted('ADS_REWARDED')
+        buildConfigField 'String', 'ADS_INTERSTITIAL', quoted('ADS_INTERSTITIAL')
+        buildConfigField 'boolean', 'ADS_FOR_CHILDREN', (opt('ADS_FOR_CHILDREN') != 'false').toString()
+    }
+    buildFeatures {
+        buildConfig true
+    }
+    signingConfigs {
+        if (keyFile) {
+            release {
+                storeFile file(keyFile)
+                storePassword System.getenv('PRIBOY_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('PRIBOY_KEY_ALIAS') ?: 'priboy'
+                keyPassword System.getenv('PRIBOY_KEY_PASSWORD') ?: System.getenv('PRIBOY_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keyFile) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint {
+        disable 'YandexAdsSdkOutdatedVersion'
+        checkReleaseBuilds false
+    }
+    // общие файлы лицензий из разных библиотек мешают друг другу
+    packaging {
+        resources.excludes += ['META-INF/*.kotlin_module', 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/DEPENDENCIES', 'kotlin/**', 'DebugProbesKt.bin']
+    }
+}
+
+// Игра собирается отдельно (npm run build:android) и кладётся внутрь приложения.
+def web = file('../../dist/android')
+def copyWeb = tasks.register('copyWeb', Sync) {
+    from web
+    into layout.buildDirectory.dir('web/www')
+    doFirst {
+        if (!new File(web, 'index.html').exists()) throw new GradleException('Сначала собери игру: npm run build:android')
+    }
+}
+android.sourceSets.main.assets.srcDir layout.buildDirectory.dir('web')
+tasks.named('preBuild') { dependsOn copyWeb }
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'com.yandex.android:mobileads:8.6.0'
+}

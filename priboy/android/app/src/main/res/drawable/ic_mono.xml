@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- гребень волны для одноцветных тем -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M24,72V58C27,41 39,32 53,32c13,0 23,8 23.500,18c0.400,8 -5,13 -12.500,13c-5.500,0 -9.500,-4 -9,-8.700c0.200,-3 2,-5 4.600,-5.800c-6.500,-1 -13,2.700 -14.500,10c-1.900,10.500 5.500,18 19,18c7.500,0 14,-1.500 20,-4.500z" />
+</vector>

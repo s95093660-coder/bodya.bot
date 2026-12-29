@@ -42,7 +42,7 @@ export default defineConfig(({ mode, command }) => {
     build: {
       outDir: `dist/${target}`,
       emptyOutDir: true,
-      target: 'es2021',
+      target: 'es2020', // старые телефоны: WebView 88 и новее
       assetsInlineLimit: 100_000,
       chunkSizeWarningLimit: 2000,
       sourcemap: false,

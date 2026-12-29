@@ -220,7 +220,7 @@ export class Game {
     await this.fade(() => { const v = this.player.car; this.forceOut(); if (v && v !== this.own) this.dropVehicle(v); this.police.clear(); this.act({ t: 'fine', sum, why: 'arrest' }, true); const p = this.city.poi.police; this.teleport(p.x, p.z, p.yaw); this.player.busy = null; this.player.h.mode = 'free'; }); this.ui.toast('Отпустили под честное слово. Машина на месте — вызови её с телефона', 'info', 'shield'); void this.ad();
   }
   /** Полноэкранная реклама — только в паузах, где игрок ничем не управляет. */
-  async ad() { if (!platform.realAds) return; this.audio.suspend(true); this.paused = true; try { await platform.interstitial(); } finally { this.paused = false; this.lastT = 0; this.audio.suspend(false); } }
+  async ad() { if (!platform.realAds || this.save.vip > this.store.now() || this.save.story < 4) return; this.audio.suspend(true); this.paused = true; try { await platform.interstitial(); } finally { this.paused = false; this.lastT = 0; this.audio.suspend(false); } }
 
   private interact() {
     const P = this.player; let best: Interact | null = null, bs = 1e9; const inCar = !!P.car; if (!P.busy && !this.doing && !this.fadeP && P.down <= 0 && !this.races.active) for (const L of [this.extra, this.places.list]) for (const i of L) { if (inCar ? !i.car : i.foot === false) continue; const d = Math.hypot(i.x - this.px, i.z - this.pz); if (d > i.r || Math.abs(i.y - this.py) > 4 || (inCar && P.car!.body.speed > 4)) continue; const s = d - (i.pr ?? 0) * 10 - (L === this.extra ? 5 : 0); if (s < bs) { bs = s; best = i; } }

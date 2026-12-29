@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ПРИБОЙ</string>
+    <string name="exit_hint">Нажми «Назад» ещё раз, чтобы выйти</string>
+    <string name="no_browser">На телефоне нет браузера</string>
+    <string name="old_title">Нужно обновление</string>
+    <string name="old_text">Системный компонент Android WebView устарел, и город может не открыться. Обнови его в магазине приложений: это бесплатно и занимает минуту.</string>
+    <string name="old_yes">Обновить</string>
+    <string name="old_no">Всё равно играть</string>
+</resources>

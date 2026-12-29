@@ -9,7 +9,7 @@ import type { Game } from '../game/game';
 import { platform, setDemoUi } from '../platform/platform';
 import { clock, count, css, dist, el, esc, hm, ic, lap, num, pearls, rub, show, text } from './dom';
 import { CityMap } from './map';
-import { panels, type Sheet } from './panels';
+import { ONLINE, panels, type Sheet } from './panels';
 import { Pics } from './pics';
 import { Touch } from './touch';
 import { WORLD_LIMIT } from './limits';
@@ -50,7 +50,7 @@ export class UI {
         <button class="giveup" data-h="giveup" data-r="give" hidden>Сдаться</button><div class="toasts" data-r="toasts"></div></div>
       <div class="tr sh"><div class="cash" data-r="cash"></div><div class="sub2"><span class="p" data-r="pearl"></span><span data-r="clk"></span><div class="lvl" data-r="lvl"><b data-r="lvlN"></b></div></div>
         <div class="want" data-r="want" hidden><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="hb"><button class="hbt" data-h="cam" aria-label="Сменить камеру">${ic('camera')}</button><button class="hbt" data-h="radio" data-r="bRadio" aria-label="Радио">${ic('radio')}</button><button class="hbt" data-h="chat" data-r="bChat" aria-label="Чат">${ic('chat')}</button><button class="hbt" data-h="emotes" data-r="bEmo" aria-label="Жесты">${ic('hand')}</button><button class="hbt" data-h="phone" aria-label="Телефон">${ic('phone')}<span class="dot" data-r="badge" hidden></span></button></div></div>
+        <div class="hb"><button class="hbt" data-h="cam" aria-label="Сменить камеру">${ic('camera')}</button><button class="hbt" data-h="radio" data-r="bRadio" aria-label="Радио">${ic('radio')}</button>${ONLINE ? `<button class="hbt" data-h="chat" data-r="bChat" aria-label="Чат">${ic('chat')}</button>` : ''}<button class="hbt" data-h="emotes" data-r="bEmo" aria-label="Жесты">${ic('hand')}</button><button class="hbt" data-h="phone" aria-label="Телефон">${ic('phone')}<span class="dot" data-r="badge" hidden></span></button></div></div>
       <div class="speed sh" data-r="speed" hidden><svg viewBox="0 0 132 92" aria-hidden="true"><path d="M18 82A52 52 0 1 1 114 82" fill="none" stroke="rgba(8,34,43,.72)" stroke-width="11" stroke-linecap="round"/><path data-r="arc" d="M18 82A52 52 0 1 1 114 82" fill="none" stroke="#25c2b7" stroke-width="7" stroke-linecap="round" pathLength="100" stroke-dasharray="0 200"/></svg><div class="v" data-r="spV">0</div><div class="u">км/ч</div><div class="fh"><span data-r="fuel"></span><span data-r="chp"></span></div></div>
       <div class="drift sh" data-r="drift" hidden></div>
       <div class="gpin sh" data-r="pin" hidden><i data-r="pinI"></i><span data-r="pinD"></span></div>
@@ -102,7 +102,7 @@ export class UI {
     text2($.pearl, `${ic('pearl', 15)}${num(s.pearl)}`); text2($.clk, `${ic(g.gfx.env.weather === 'rain' ? 'cloud' : 'clock', 14)}${hm(g.gfx.env.hour)}`); text($.lvlN, String(L.lvl)); css($.lvl, '--xp', `${Math.round((L.cur / L.need) * 100)}%`);
     const n = g.city.roads.nearest(g.px, g.pz), near = n.d < 26, lim = WORLD_LIMIT[n.e.type]; text($.street, near ? n.e.name : this.district()); show($.lim, near && !!P.car); if (near && P.car) { text($.lim, String(lim)); $.lim.classList.toggle('over', P.car.kmh > lim + 19); }
     if (P.car) { const v = P.car; text2($.fuel, `${ic('fuel', 14)}${Math.round(v.fuel * 100)}%`); $.fuel.classList.toggle('warn', v.fuel < 0.12); text2($.chp, `${ic('wrench', 14)}${Math.round(v.hp)}%`); $.chp.classList.toggle('warn', v.hp < 30); }
-    show($.bChat, g.net.online); const b = this.badges(); show($.badge, b > 0); if (b) text($.badge, String(b));
+    if ($.bChat) show($.bChat, g.net.online); const b = this.badges(); show($.badge, b > 0); if (b) text($.badge, String(b));
   }
   /** Сколько дел ждёт в телефоне: подарок, готовые задания, полная касса. */
   badges(): number { const s = this.g.save, now = this.g.store.now(); return (s.daily.day !== dayOf(now) && s.story > 1 ? 1 : 0) + s.tasks.list.filter((t) => !t.done && t.n >= (TASK_N[t.id] ?? 1e9)).length + (bizIncome(s, now) > 5000 ? 1 : 0); }
@@ -190,24 +190,31 @@ export class UI {
   async ask(title: string, body: string, yes: string, no = 'Отмена'): Promise<boolean> { return (await this.box(`<h2>${esc(title)}</h2>${body ? `<p class="txt">${esc(body)}</p>` : ''}`, [{ t: esc(no) }, { t: esc(yes), c: 'go' }])) === 1; }
   shift(j: JobDef, n: number, sum: number) {
     const g = this.g, names: Record<string, [string, string, string]> = { loader: ['ящик', 'ящика', 'ящиков'], courier: ['заказ', 'заказа', 'заказов'], fisher: ['рыба', 'рыбы', 'рыб'], taxi: ['поездка', 'поездки', 'поездок'], bus: ['остановка', 'остановки', 'остановок'], medic: ['вызов', 'вызова', 'вызовов'], trucker: ['рейс', 'рейса', 'рейсов'], police: ['протокол', 'протокола', 'протоколов'] }, w = names[j.id]; const what = `${count(n, w[0], w[1], w[2])}${sum ? `, ${rub(sum)}` : ''}`; if (this.modal || g.fading || g.player.busy || g.police.stars || !sum) { this.toast(`Смена окончена: ${what}`, 'good', j.icon); return; }
-    const cap = Math.min(sum, 3000 + levelOf(g.save.xp).lvl * 700); void this.box(`<h2>Смена окончена</h2><p class="txt">${esc(j.name)}: ${count(n, w[0], w[1], w[2])}</p><div class="gets"><span>${rub(sum)}</span></div>`, [{ t: 'Готово' }, { t: `${ic('ad', 18)}Ещё ${rub(cap)} за ролик`, c: 'sun' }]).then((i) => { if (i === 1) void this.watch('double', cap); });
+    const cap = Math.min(sum, 3000 + levelOf(g.save.xp).lvl * 700); void this.box(`<h2>Смена окончена</h2><p class="txt">${esc(j.name)}: ${count(n, w[0], w[1], w[2])}</p><div class="gets"><span>${rub(sum)}</span></div>`, this.canAds ? [{ t: 'Готово' }, { t: `${ic('ad', 18)}Ещё ${rub(cap)} за ролик`, c: 'sun' }] : [{ t: 'Готово', c: 'go' }]).then((i) => { if (i === 1) void this.watch('double', cap); });
   }
   async raceEnd(R: RaceDef, place: number, tm: number, rec: boolean, r: Result | null): Promise<boolean> {
     const T = place === 0 ? 'Сход с дистанции' : place === 1 ? 'Победа!' : `${place}-е место`, i = await this.box(`<h2>${T}</h2><p class="txt">${esc(R.name)}. ${place ? (R.kind === 'drift' ? `${num(tm)} очков` : `Время ${lap(tm)}`) : 'Ничего страшного, трасса никуда не денется.'}${rec ? ' <b>Личный рекорд!</b>' : ''}</p>${r ? `<div class="gets">${this.gets(r)}</div>` : ''}`, [{ t: `Ещё раз за ${rub(R.fee)}` }, { t: 'Готово', c: 'go' }]); return i === 0;
   }
 
   // ── Реклама и покупки ─────────────────────────────────────────────────
+  /** Есть ли что предложить: ролики и касса зависят от площадки, а в онлайне ещё и от сервера. */
+  get canAds() { return (platform.realAds || __DEMO__) && (!this.g.net.online || this.g.net.can.ads); }
+  get canBuy() { return this.g.net.online ? this.g.net.can.shop : platform.realPay || __DEMO__; }
+  /** Почта для чека: её требует закон, на сервере она не хранится. */
+  async askMail(was: string): Promise<string> {
+    let v = was; const p = this.box(`<h2>Почта для чека</h2><p class="txt">На неё придёт чек об оплате. В игре адрес не сохраняется.</p><input type="email" value="${esc(v)}" placeholder="name@mail.ru" autocomplete="email" style="margin-top:12px">`, [{ t: 'Отмена' }, { t: 'Дальше', c: 'go' }]), i = this.root.querySelector<HTMLInputElement>('.modal input[type=email]')!; i.addEventListener('input', () => { v = i.value.trim(); }); return (await p) === 1 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? v : '';
+  }
   async watch(kind: 'cash' | 'double', sum?: number): Promise<boolean> {
     const g = this.g; if (this.adOpen) return false; this.adOpen = true; g.audio.suspend(true); let ok = false; try { ok = await platform.rewarded(); } catch { ok = false; } finally { this.adOpen = false; g.audio.suspend(document.hidden); }
     if (!ok) { this.toast('Ролик не досмотрен или сейчас недоступен', 'info', 'ad'); return false; } return g.act({ t: 'ad', kind, sum }).ok;
   }
   /** Окно оплаты ЮKassa: открываем новой вкладкой по нажатию, иначе браузер её заблокирует. */
   private payBox: HTMLElement | null = null;
-  async pay(url: string) { this.closePay(); if (!/^https:\/\//.test(url)) return; this.modals++; const s = (this.payBox = el('div', 'scrim', `<div class="modal"><h2>Оплата</h2><p class="txt">Откроется защищённая страница ЮKassa. Вернись сюда после оплаты: жемчуг придёт сам.</p><div class="act"><button class="btn" data-x>Отмена</button><a class="btn go" href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="pointer-events:auto;text-decoration:none">Перейти к оплате</a></div></div>`)); this.root.insertBefore(s, this.fx.black); s.querySelector('[data-x]')!.addEventListener('click', () => { this.closePay(); this.g.net.cancelPay(); }); }
+  async pay(url: string) { this.closePay(); if (!/^https:\/\//.test(url) && !(/^http:\/\//.test(url) && location.protocol === 'http:')) return; this.modals++; const s = (this.payBox = el('div', 'scrim', `<div class="modal"><h2>Оплата</h2><p class="txt">Откроется защищённая страница ЮKassa. Вернись сюда после оплаты: жемчуг придёт сам.</p><div class="act"><button class="btn" data-x>Отмена</button><a class="btn go" href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="pointer-events:auto;text-decoration:none">Перейти к оплате</a></div></div>`)); this.root.insertBefore(s, this.fx.black); s.querySelector('[data-x]')!.addEventListener('click', () => { this.closePay(); this.g.net.cancelPay(); }); }
   closePay() { if (!this.payBox) return; this.payBox.remove(); this.payBox = null; this.modals--; }
   private buying = false;
   async buy(sku: string): Promise<boolean> {
-    const g = this.g; if (this.buying) return false; this.buying = true; try { const r = await platform.buy(sku); if (!r.ok) { if (r.err) this.toast(r.err, 'info', 'wallet'); return false; } if (r.credited) return true; const ok = g.act({ t: 'iap', sku }).ok; g.store.save(true); return ok; } finally { this.buying = false; }
+    const g = this.g; if (this.buying) return false; this.buying = true; try { const r = g.net.online ? await g.net.pay(sku) : await platform.buy(sku); if (!r.ok) { if (r.err) this.toast(r.err, 'info', 'wallet'); return false; } if (r.credited) return true; const ok = g.act({ t: 'iap', sku }).ok; g.store.save(true); return ok; } finally { this.buying = false; }
   }
   private async demoAd(): Promise<boolean> { let n = 3; this.modals++; const s = el('div', 'scrim'), e = el('div', 'modal', `<h2>Рекламная пауза</h2><p class="txt">Это демо: вместо ролика рекламной сети — короткое ожидание.</p><div class="gets"><span class="disp">${n}</span></div>`); s.append(e); this.root.insertBefore(s, this.fx.black); while (n > 0) { e.querySelector('.disp')!.textContent = String(n--); await wait(800); } s.remove(); this.modals--; return true; }
   private async demoPay(sku: string): Promise<boolean> { void sku; return (await this.box('<h2>Тестовая покупка</h2><p class="txt">Это демо-версия: деньги не списываются, товар начислится сразу. В опубликованной игре здесь откроется касса магазина.</p>', [{ t: 'Отмена' }, { t: 'Получить', c: 'go' }])) === 1; }
@@ -224,11 +231,11 @@ export class UI {
 
   // ── Чат ───────────────────────────────────────────────────────────────
   openChat() {
-    const g = this.g; if (!g.net.online) { this.open('online'); return; } if (this.chatEl) { this.closeChat(); return; } const e = (this.chatEl = el('div', 'chat', `<div class="clog"></div><form class="cin"><input type="text" maxlength="120" placeholder="Сообщение" autocomplete="off" enterkeyhint="send"><button class="btn go s" aria-label="Отправить">${ic('send', 18)}</button><button type="button" class="btn s" data-x aria-label="Закрыть">${ic('x', 18)}</button></form>`)); this.root.insertBefore(e, this.fx.black); this.drawChat(); const inp = e.querySelector('input')!; e.querySelector('form')!.addEventListener('submit', (ev) => { ev.preventDefault(); const t = inp.value.trim(); if (t) g.net.chat(t); inp.value = ''; if (!this.touchSeen) this.closeChat(); }); inp.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') this.closeChat(); }); e.querySelector('[data-x]')!.addEventListener('click', () => this.closeChat()); if (!this.touchSeen) setTimeout(() => inp.focus(), 30);
+    const g = this.g; if (!g.net.online) { if (ONLINE) this.open('online'); return; } if (this.chatEl) { this.closeChat(); return; } const e = (this.chatEl = el('div', 'chat', `<div class="clog"></div><form class="cin"><input type="text" maxlength="120" placeholder="Сообщение" autocomplete="off" enterkeyhint="send"><button class="btn go s" aria-label="Отправить">${ic('send', 18)}</button><button type="button" class="btn s" data-x aria-label="Закрыть">${ic('x', 18)}</button></form>`)); this.root.insertBefore(e, this.fx.black); this.drawChat(); const inp = e.querySelector('input')!; e.querySelector('form')!.addEventListener('submit', (ev) => { ev.preventDefault(); const t = inp.value.trim(); if (t) g.net.chat(t); inp.value = ''; if (!this.touchSeen) this.closeChat(); }); inp.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') this.closeChat(); }); e.querySelector('[data-x]')!.addEventListener('click', () => this.closeChat()); if (!this.touchSeen) setTimeout(() => inp.focus(), 30);
   }
   private closeChat() { this.chatEl?.remove(); this.chatEl = null; }
   private drawChat() { const l = this.chatEl?.querySelector('.clog'); if (!l) return; l.innerHTML = this.g.net.log.map((m) => (m.sys ? `<p class="sys">${esc(m.text)}</p>` : `<p><b style="color:${m.color}">${esc(m.name)}</b> ${esc(m.text)}</p>`)).join('') || '<p class="sys">Напиши первым — город услышит.</p>'; l.scrollTop = 1e6; }
-  chatLine(m: { name: string; text: string; sys?: boolean; color: string }) { this.drawChat(); if (this.chatEl) return; const e = el('p', '', m.sys ? `<b style="color:var(--sun)">${esc(m.text)}</b>` : `<b style="color:${m.color}">${esc(m.name)}</b> ${esc(m.text)}`); this.$.feed.append(e); this.feed.push({ e, until: this.t + 7 }); while (this.feed.length > 5) this.feed.shift()!.e.remove(); }
+  chatLine(m: { name: string; text: string; sys?: boolean; color: string }) { this.drawChat(); if (this.chatEl) return; const e = el('p', '', m.sys ? `<b style="color:var(--sun)">${esc(m.text)}</b>` : `<b style="color:${m.color}">${esc(m.name)}</b> ${esc(m.text)}`); this.$.feed.append(e); this.feed.push({ e, until: this.t + 7 }); while (this.feed.length > 4) this.feed.shift()!.e.remove(); }
 
   // ── Окна ──────────────────────────────────────────────────────────────
   open(id: string, arg = '') {

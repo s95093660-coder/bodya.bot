@@ -4,7 +4,9 @@
   const g = dbg.g, I = g.input, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const D = Math.hypot, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const B = (window.BOT = { sim: 0, log: [], trace: false, crashes: 0, repaths: 0 });
-  const t0 = Date.now(); g.store.now = () => t0 + B.sim * 1000;
+  const t0 = Date.now(), clock = g.store.now.bind(g.store); g.store.now = () => (B.real ? clock() : t0 + B.sim * 1000);
+  /** Онлайн-режим: время идёт как настоящее, иначе сервер справедливо не поверит скорости. */
+  B.live = () => { B.real = performance.now() - B.sim * 1000; };
   B.say = (...a) => { const s = `[${(B.sim / 60).toFixed(1)} мин | ${Math.round(g.save.rub)} ₽ | ур. ${BOT.lvl()}] ` + a.join(' '); B.log.push(s); console.log(s); };
   // журнал сообщений игры и мест, где машина застряла
   B.msgs = []; { const T = g.ui.toast.bind(g.ui); g.ui.toast = (t, k, i) => { B.msgs.push(t); if (B.trace || k === 'bad') B.say('· ' + t); T(t, k, i); }; }
@@ -56,7 +58,7 @@
   const ui = () => { const d = document.querySelector('.dlg'); if (d) { d.click(); d.click(); } const m = document.querySelector('.modal .act'); if (m) { const b = B.pick?.(m) ?? m.querySelector('.go') ?? m.querySelector('.btn'); b.click(); } };
   /** Крутит игру, пока cond не вернёт истину; control вызывается перед каждым кадром. */
   B.until = async (cond, max, control = () => idle(), dt = 1 / 30) => {
-    let n = 0; const end = B.sim + max; while (B.sim < end) { if (cond()) { idle(); return true; } if (g.fading) { await sleep(25); g.ui.frame(0.03); continue; } control(dt); g.tick(dt); await null; B.sim += dt; jams(dt); if (++n % 12 === 0) { ui(); await sleep(0); } if (g.ui.modal && n % 3 === 0) await sleep(2); } idle(); return false;
+    let n = 0; const end = B.sim + max; while (B.sim < end) { if (cond()) { idle(); return true; } if (g.fading) { await sleep(25); g.ui.frame(0.03); continue; } control(dt); g.tick(dt); await null; B.sim += dt; jams(dt); if (++n % 12 === 0) { ui(); await sleep(0); } if (B.real) { const lag = B.real + B.sim * 1000 - performance.now(); if (lag > 12) await sleep(lag); } if (g.ui.modal && n % 3 === 0) await sleep(2); } idle(); return false;
   };
   B.wait = (s) => B.until(() => false, s);
   /** Доходит или доезжает до точки. */
@@ -82,7 +84,7 @@
     });
     const dt = B.sim - s0, k = g.jobs.id === id ? g.jobs.count - c0 : 0, cash = g.save.rub - r0; B.say(`${ok && k >= n ? 'OK' : 'СОРВАЛОСЬ'} ${id}: ${k} шт. за ${(dt / 60).toFixed(1)} мин, ${cash} ₽ (${Math.round((cash / dt) * 3600)} ₽/ч), опыт ${g.save.xp - x0}`); return { ok: ok && k >= n, sec: dt, cash, k, earned: g.jobs.earned - e0 };
   };
-  let ft = 0; const fish = (dt) => { const p = g.city.poi.pier, P = g.player; ft += dt; const a = g.extra.find((x) => x.pr === 99); if (P.busy === 'fish') { const st = document.querySelector('.fbtn'); if (st?.classList.contains('now') && ft > 0.3) { ft = 0; g.jobs.use(); } const ten = parseFloat(document.querySelector('.ftu > i')?.style.bottom || '0'); g.ui.reel = ten < 62; return; } if (!a) { walk(dt, p.x, p.z, 1); return; } if (ft > 1.2) { ft = 0; const Y = P.yaw; let best = null; for (let k = 0; k < 16; k++) { const y = Y + (k * Math.PI) / 8; let q = 0; for (let d = 9; d > 3.5; d--) if (g.city.ground.height(P.x + Math.sin(y) * d, P.z + Math.cos(y) * d) < -0.5) q++; if (!best || q > best.q) best = { q, y }; } P.yaw = best.y; a.run(); } };
+  let ft = 0; const fish = (dt) => { const p = g.city.poi.pier, P = g.player; ft += dt; const a = g.extra.find((x) => x.pr === 99); if (P.busy === 'fish') { const st = document.querySelector('.fbtn'); if (st?.classList.contains('now') && ft > 0.3) { ft = 0; g.jobs.use(); } const ten = parseFloat(document.querySelector('.ftu > i')?.style.bottom || '0'); g.ui.reel = ten < 62; return; } if (!a) { const G = g.goal ?? p; walk(dt, G.x, G.z, 1); return; } if (ft > 1.2) { ft = 0; a.run(); } };
   const chase = (dt, G) => { const v = g.player.car, b = v?.body; if (!v) { const c = g.jobs.car; if (D(c.x - g.px, c.z - g.pz) < 3.4) g.enterAny(c); else walk(dt, c.x, c.z, 2.6); return; } const d = D(G.x - b.x, G.z - b.z); if (d > 24) { ride(dt, G.x, G.z, 6, 1.9); if ((B.ct = (B.ct ?? 0) + dt) > 4) { B.ct = 0; way = null; } else if (tgt) tgt = { x: G.x, z: G.z }; return; } way = null; drv ??= new dbg.Driver(); const o = drv.chase(b, dt, G.x, G.z, d < 8 ? 0 : Math.min(26, 6 + d * 0.9)); I.steerSmooth = false; I.vSteer = o.steer; I.vThr = o.thr; I.vBrk = o.brk; I.vHand = d < 8 && b.speed < 1; };
 
   // ── Гонка ───────────────────────────────────────────────────────────────

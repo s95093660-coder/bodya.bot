@@ -2,7 +2,7 @@
 export interface Buy { ok: boolean; err?: string; /** сервер уже начислил сам */ credited?: boolean }
 export interface Platform {
   id: 'web' | 'yandex' | 'android' | 'single';
-  /** Есть ли настоящая реклама и настоящие платежи. */
+  /** Есть ли настоящая реклама и настоящие платежи самой площадки. */
   realAds: boolean; realPay: boolean;
   init(): Promise<void>;
   ready(): void; gameplay(on: boolean): void;
@@ -27,19 +27,20 @@ const mem = new Map<string, string>();
 export type DemoUi = { ad(): Promise<boolean>; pay(sku: string): Promise<boolean> };
 export let demo: DemoUi = { ad: async () => true, pay: async () => false };
 export const setDemoUi = (d: DemoUi) => { demo = d; };
+/** Без настоящей сети и кассы товар выдаёт только демо-сборка. В рабочей игре — честный отказ. */
+const demoAd = async () => __DEMO__ && (await demo.ad());
+const demoPay = async (sku: string): Promise<Buy> => (!__DEMO__ ? { ok: false, err: 'Покупки доступны в онлайне' } : (await demo.pay(sku)) ? { ok: true } : { ok: false, err: 'Покупка отменена' });
 
 class Web implements Platform {
   id: Platform['id'] = __TARGET__ === 'single' ? 'single' : 'web';
   realAds = false; realPay = false;
-  /** Касса сервера: включается, когда игра подключена к своему серверу с ключами ЮKassa. */
-  pay: ((sku: string) => Promise<Buy>) | null = null;
   async init() { if (this.id === 'web' && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => undefined); }
   ready() { /* не требуется */ } gameplay() { /* не требуется */ }
   async load() { return localStore.get(KEY); }
   save(j: string) { localStore.set(KEY, j); }
-  rewarded() { return demo.ad(); }
+  rewarded() { return demoAd(); }
   async interstitial() { /* на своём сайте полноэкранной рекламы нет */ }
-  async buy(sku: string): Promise<Buy> { if (this.pay) return this.pay(sku); return (await demo.pay(sku)) ? { ok: true } : { ok: false, err: 'Покупка отменена' }; }
+  buy(sku: string) { return demoPay(sku); }
   async prices() { return {}; } async pending() { return []; }
   score() { /* таблица рекордов — на сервере */ }
   vibrate(ms: number) { try { navigator.vibrate?.(ms); } catch { /* не поддерживается */ } }
@@ -87,9 +88,9 @@ class Android implements Platform {
   ready() { try { this.b?.ready?.(); } catch { /* старая оболочка */ } } gameplay() { /* не требуется */ }
   async load() { return localStore.get(KEY); }
   save(j: string) { localStore.set(KEY, j); }
-  async rewarded() { return this.realAds ? (await this.call('showRewarded')).ok : demo.ad(); }
+  async rewarded() { return this.realAds ? (await this.call('showRewarded')).ok : demoAd(); }
   async interstitial() { if (this.realAds) await this.call('showInterstitial'); }
-  async buy(sku: string): Promise<Buy> { if (!this.realPay) return (await demo.pay(sku)) ? { ok: true } : { ok: false, err: 'Покупка отменена' }; const r = await this.call('purchase', sku); return r.ok ? { ok: true } : { ok: false, err: r.data || 'Покупка не завершена' }; }
+  async buy(sku: string): Promise<Buy> { if (!this.realPay) return demoPay(sku); const r = await this.call('purchase', sku); return r.ok ? { ok: true } : { ok: false, err: r.data || 'Покупка не завершена' }; }
   async prices() { if (!this.realPay) return {}; try { return JSON.parse((await this.call('prices')).data ?? '{}'); } catch { return {}; } }
   async pending() { if (!this.realPay) return []; try { return JSON.parse((await this.call('pending')).data ?? '[]'); } catch { return []; } }
   score() { /* таблица рекордов — на сервере */ }

@@ -12,6 +12,8 @@ import { Vehicle } from './vehicle';
 interface Rival { v: Vehicle; d: Driver; name: string; lap: number; prev: number; fin: number; off: number }
 /** Центры кругов на парковке, м от точки старта. */
 const ZONES: V2[] = [{ x: -28, z: -18 }, { x: 20, z: -16 }, { x: 18, z: 25 }, { x: -30, z: 24 }, { x: -4, z: 4 }, { x: -30, z: -2 }, { x: 20, z: 4 }];
+/** Очки дрифта за первое, второе и третье место. */
+const DRIFT = [14000, 7000, 2500];
 const NAMES = ['Рыжий', 'Компот', 'Ника Дрифт', 'Боцман', 'Турбо-Витя', 'Мадам Шторм', 'Кеша 3000', 'Седой'];
 export class Races {
   g: Game; def: RaceDef | null = null; rivals: Rival[] = []; st: 'off' | 'grid' | 'run' | 'end' = 'off'; private path: V2[] = []; private t = 0; private cp = 0; private cps: V2[] = []; private lap = 0; private mark = new Marker('#ffc44d', 6, 3.4); private mark2 = new Marker('#25c2b7', 5, 2.2); pts = 0; private last = 4; private place = 1; private off = 0;
@@ -49,7 +51,7 @@ export class Races {
     if (this.st === 'grid') { this.t -= dt; const n = Math.ceil(this.t - 0.6); if (n < this.last && n >= 0 && !g.fading) { this.last = n; if (n > 0 && n <= 3) { g.ui.count(String(n)); g.audio.sfx('beep'); } else if (n === 0) { g.ui.count('Вперёд!'); g.audio.sfx('go'); this.st = 'run'; this.t = 0; g.player.busy = null; } } if (this.st === 'grid') g.player.busy = 'grid'; for (const r of this.rivals) r.v.sync(0, 10, 0, true); if (this.st === 'grid') return; }
     this.t += dt; for (const r of this.rivals) this.rival(r, dt);
     if (this.st === 'end') return; if (!me) { this.finish(0); return; }
-    if (R.kind === 'drift') { const left = 90 - this.t; this.zones(this.t); g.goal = { x: this.mark.x, z: this.mark.z, label: 'Очки ×3', icon: 'target', far: true }; g.ui.objective({ icon: 'flag', title: 'Дрифт', sub: 'В круге очки втрое дороже', timer: left, big: String(Math.round(this.pts + g.driftPts)) }); if (dist(me.x, me.z, g.city.poi.mallpark.x, g.city.poi.mallpark.z) > 150) { g.ui.toast('Ты уехал с площадки', 'bad', 'flag'); this.finish(0); return; } if (left <= 0) { this.pts += Math.round(g.driftPts); this.finish(this.pts > 26000 ? 1 : this.pts > 13000 ? 2 : this.pts > 5000 ? 3 : 4); } return; }
+    if (R.kind === 'drift') { const left = 90 - this.t; this.zones(this.t); g.goal = { x: this.mark.x, z: this.mark.z, label: 'Очки ×3', icon: 'target', far: true }; g.ui.objective({ icon: 'flag', title: 'Дрифт', sub: `Круг втрое дороже. Золото от ${DRIFT[0].toLocaleString('ru-RU')}`, timer: left, big: String(Math.round(this.pts + g.driftPts)) }); if (dist(me.x, me.z, g.city.poi.mallpark.x, g.city.poi.mallpark.z) > 150) { g.ui.toast('Ты уехал с площадки', 'bad', 'flag'); this.finish(0); return; } if (left <= 0) { this.pts += Math.round(g.driftPts); this.finish(1 + DRIFT.filter((n) => this.pts < n).length); } return; }
     const p = this.cps[this.cp]; if (dist(p.x, p.z, me.x, me.z) < 9.5) { g.audio.sfx('check'); if (this.isLast()) { this.finish(1 + this.rivals.filter((r) => r.fin).length); return; } this.cp++; if (this.cp >= this.cps.length) { this.cp = 0; this.lap++; g.ui.count(`Круг ${this.lap + 1}`); } this.aim(); }
     // место: сравниваем пройденный путь
     const n = this.path.length, my = this.lap * n + this.near(me.x, me.z); this.place = 1 + this.rivals.filter((r) => r.fin || r.lap * n + r.d.i % n > my).length; g.ui.objective({ icon: 'flag', title: R.name, sub: R.laps > 1 ? `Круг ${this.lap + 1} из ${R.laps}` : `Отметка ${this.cp + 1} из ${this.cps.length}`, clock: this.t, big: `${this.place}/${this.rivals.length + 1}` });

@@ -8,7 +8,7 @@ import { Human, type Mode } from '../entities/rig';
 import type { Game } from '../game/game';
 import type { Blob } from '../game/traffic';
 import { Vehicle } from '../game/vehicle';
-import { platform, type Buy } from '../platform/platform';
+import type { Buy } from '../platform/platform';
 
 export interface Peer {
   id: number; name: string; lvl: number; vip: boolean; look: Look; skin: CarSkin | null;
@@ -19,7 +19,9 @@ export interface ChatLine { name: string; text: string; color: string; sys?: boo
 const DELAY = 170;
 
 export class Net {
-  online = false; busy = false; status = ''; count = 0; ping = 0; peers = new Map<number, Peer>(); log: ChatLine[] = [];
+  online = false; busy = false; status = ''; count = 0; ping = 0; /** Что умеет этот сервер: принимать оплату, засчитывать рекламу. */ can = { shop: false, ads: false };
+  /** Код переноса профиля с другого телефона, действует один вход. */ code = ''; private mail = ''; private links: ((c: string) => void)[] = [];
+  peers = new Map<number, Peer>(); log: ChatLine[] = [];
   private g: Game; private ws: WebSocket | null = null; private me = 0; private n = 0; private pending: { n: number; a: Action }[] = []; private url = '';
   private poseT = 0; private skinT = 0; private skinS = ''; private pingT = 0; private off0 = 0; private tries = 0; private wantOff = false; private tops: ((l: { name: string; xp: number; vip?: boolean }[]) => void)[] = []; private pays = new Map<string, (r: Buy) => void>(); private away = false;
   constructor(g: Game) { this.g = g; }
@@ -34,27 +36,29 @@ export class Net {
     return new Promise((res) => {
       let done = false; const end = (ok: boolean, why = '') => { if (done) return; done = true; clearTimeout(T); this.busy = false; if (why) this.status = why; res(ok); }; const T = setTimeout(() => { end(false, 'Сервер не отвечает'); ws?.close(); }, 9000);
       let ws: WebSocket | null = null; try { ws = new WebSocket(url); } catch { end(false, 'Неверный адрес сервера'); return; } this.ws = ws; ws.binaryType = 'arraybuffer';
-      ws.onopen = () => this.raw({ t: 'hello', v: PROTO, token: this.key(), name: g.save.name, look: g.save.look, story: g.save.story });
-      ws.onmessage = (e) => { if (typeof e.data !== 'string') { this.snap(e.data as ArrayBuffer); return; } let m: ServerMsg; try { m = JSON.parse(e.data); } catch { return; } if (m.t === 'welcome') { this.welcome(m); end(true); } else if (m.t === 'kick') { this.wantOff = true; this.status = m.why; g.ui.toast(m.why, 'bad', 'shield'); } else this.on(m); };
+      ws.onopen = () => this.raw({ t: 'hello', v: PROTO, token: this.key(), ...(this.code ? { code: this.code } : {}), name: g.save.name, look: g.save.look, story: g.save.story });
+      ws.onmessage = (e) => { if (typeof e.data !== 'string') { this.snap(e.data as ArrayBuffer); return; } let m: ServerMsg; try { m = JSON.parse(e.data); } catch { return; } if (m.t === 'welcome') { this.welcome(m); end(true); } else if (m.t === 'kick') { this.wantOff = true; this.code = ''; this.status = m.why; if (m.lost) this.key(''); g.ui.toast(m.why, 'bad', 'shield'); } else this.on(m); };
       ws.onclose = () => { if (this.ws !== ws) return; this.ws = null; const was = this.online; this.online = false; end(false, this.status === 'Подключаемся…' ? 'Не удалось подключиться' : ''); if (was || this.away) this.dropped(); };
     });
   }
+  /** Есть ли у игрока профиль на этом сервере. */
+  knows(raw: string): boolean { return !!this.g.store.set.keys?.[Net.norm(raw)]; }
   /** Ключ профиля хранится отдельно для каждого сервера. */
-  private key(v?: string): string { const S = this.g.store.set, all = (S.keys ??= {}); if (v) { all[this.url] = v; S.token = v; this.g.store.saveSettings(); } return all[this.url] ?? ''; }
+  private key(v?: string): string { const S = this.g.store.set, all = (S.keys ??= {}); if (v !== undefined) { if (v) all[this.url] = v; else delete all[this.url]; this.g.store.saveSettings(); } return all[this.url] ?? ''; }
   private welcome(m: Extract<ServerMsg, { t: 'welcome' }>) {
-    const g = this.g, back = this.away; this.away = false; this.tries = 0; this.online = true; this.me = m.id; this.count = m.count; this.off0 = m.now - Date.now(); g.store.skew = this.off0; this.key(m.token); this.skinS = ''; this.status = '';
+    const g = this.g, back = this.away; this.can = m.can; this.code = ''; this.away = false; this.tries = 0; this.online = true; this.me = m.id; this.count = m.count; this.off0 = m.now - Date.now(); g.store.skew = this.off0; this.key(m.token); this.skinS = ''; this.status = '';
     if (!back) { g.jobs.stop(); g.races.abort(); g.forceOut(); g.store.save(true); this.pending = []; this.n = m.n; if (g.own) g.dropVehicle(g.own); } else this.pending = this.pending.filter((p) => p.n > m.n);
     g.store.remote = (a) => this.act(a); g.store.adopt(m.save); this.replay(); if (back) for (const p of this.pending) this.raw({ t: 'act', n: p.n, a: p.a, h: 0 });
-    if (!back) { g.setLook(g.save.look); g.ui.toast(m.fresh ? 'Профиль на сервере создан' : 'Ты в онлайне', 'good', 'users'); (platform as { pay?: unknown }).pay = (sku: string) => this.pay(sku); this.line({ name: '', text: `В городе ${m.count}. Не ругайся и не рекламируй: за это молчат сутки.`, color: '', sys: true }); } else g.ui.toast('Связь восстановлена', 'good', 'users');
+    if (!back) { g.setLook(g.save.look); g.ui.toast(m.fresh ? 'Профиль на сервере создан' : 'Ты в онлайне', 'good', 'users'); this.line({ name: '', text: `В городе ${m.count}. Не ругайся и не рекламируй: за это молчат сутки.`, color: '', sys: true }); } else g.ui.toast('Связь восстановлена', 'good', 'users');
   }
-  /** Связь пропала: сорок секунд пробуем вернуться, прогресс при этом не теряется. */
+  /** Связь пропала: пробуем вернуться семь раз, прогресс при этом не теряется. */
   private dropped() {
     if (this.wantOff) { void this.leave(); return; } this.away = true; if (this.tries === 0) this.g.ui.toast('Связь потеряна, возвращаемся…', 'info', 'cloud'); if (++this.tries > 7) { this.away = false; this.tries = 0; this.status = 'Связь с сервером потеряна'; this.g.ui.toast('Сервер недоступен. Ты в одиночной игре', 'bad', 'cloud'); void this.leave(); return; }
-    setTimeout(() => { if (!this.wantOff && !this.online) void this.connect(this.url); }, Math.min(9000, 900 * this.tries));
+    const again = () => { if (this.wantOff || this.online || !this.away) return; if (document.hidden) document.addEventListener('visibilitychange', again, { once: true }); else void this.connect(this.url); }; setTimeout(again, Math.min(9000, 900 * this.tries));
   }
   disconnect() { this.wantOff = true; this.away = false; const w = this.ws; this.ws = null; w?.close(); this.online = false; void this.leave(); }
   /** Возвращает одиночную игру такой, какой она была до входа. */
-  private async leave() { const g = this.g; if (!g.store.remote) return; for (const p of [...this.peers.values()]) this.drop(p); (platform as { pay?: unknown }).pay = null; g.jobs.stop(); g.races.abort(); g.forceOut(); g.store.remote = null; g.store.skew = 0; if (g.own) g.dropVehicle(g.own); await g.store.load(); g.setLook(g.save.look); g.store.emit(); }
+  private async leave() { const g = this.g; if (!g.store.remote) return; for (const p of [...this.peers.values()]) this.drop(p); g.jobs.stop(); g.races.abort(); g.forceOut(); g.store.remote = null; g.store.skew = 0; if (g.own) g.dropVehicle(g.own); await g.store.load(); g.setLook(g.save.look); g.store.emit(); }
   private raw(m: unknown) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
 
   // ── Экономика: клиент считает сразу, сервер проверяет ─────────────────────
@@ -67,13 +71,19 @@ export class Net {
     else if (m.t === 'chat') { const p = this.peers.get(m.id); if (p) { p.say = m.m; p.sayT = g.time + 5; } this.line({ name: m.name, text: m.m, color: m.c }); }
     else if (m.t === 'sys') { if (m.big) g.ui.banner(m.m, 'Объявление города', 'horn'); this.line({ name: '', text: m.m, color: '', sys: true }); }
     else if (m.t === 'top') { for (const f of this.tops.splice(0)) f(m.l); } else if (m.t === 'promo') { if (m.ok) { g.audio.sfx('cash'); g.ui.toast(m.text || 'Промокод принят', 'good', 'gift'); g.ui.open('phone'); } else g.ui.toast(m.err ?? 'Код не подошёл', 'bad', 'alert'); }
-    else if (m.t === 'pay') { const f = this.pays.get(m.id); if (m.err || !m.url) { this.pays.delete(m.id); f?.({ ok: false, err: m.err ?? 'Касса недоступна' }); } else void g.ui.pay(m.url); } else if (m.t === 'paid') { const f = this.pays.get(m.id); this.pays.delete(m.id); if (f) f({ ok: true, credited: true }); g.audio.sfx('cash'); g.ui.toast('Оплата прошла, спасибо!', 'good', 'pearl'); g.ui.closePay(); }
+    else if (m.t === 'link') { for (const f of this.links.splice(0)) f(m.code); }
+    else if (m.t === 'pay') { const f = this.pays.get(m.id); if (m.mail) { void g.ui.askMail(this.mail).then((v) => { if (v) { this.mail = v; this.raw({ t: 'pay', id: m.id, sku: this.skus.get(m.id), mail: v }); } else { this.pays.delete(m.id); f?.({ ok: false, err: 'Покупка отменена' }); } }); } else if (m.err || !m.url) { this.pays.delete(m.id); f?.({ ok: false, err: m.err ?? 'Касса недоступна' }); } else void g.ui.pay(m.url); } else if (m.t === 'paid') { const f = this.pays.get(m.id); this.pays.delete(m.id); if (f) f({ ok: true, credited: true }); g.audio.sfx('cash'); g.ui.toast('Оплата прошла, спасибо!', 'good', 'pearl'); g.ui.closePay(); }
     else if (m.t === 'pong') { this.ping = Math.round(performance.now() - m.c); this.off0 = m.now + this.ping / 2 - Date.now(); g.store.skew = this.off0; }
   }
-  private pay(sku: string): Promise<Buy> { const id = Math.random().toString(36).slice(2, 10); return new Promise((res) => { this.pays.set(id, res); this.raw({ t: 'pay', id, sku }); setTimeout(() => { if (this.pays.delete(id)) res({ ok: false, err: 'Оплата не подтверждена. Если деньги списались, товар придёт сам' }); }, 15 * 60000); }); }
+  private skus = new Map<string, string>();
+  pay(sku: string): Promise<Buy> { if (!this.can.shop) return Promise.resolve({ ok: false, err: 'Касса на этом сервере не подключена' }); const id = Math.random().toString(36).slice(2, 10); this.skus.set(id, sku); return new Promise((res) => { this.pays.set(id, res); this.raw({ t: 'pay', id, sku, mail: this.mail }); setTimeout(() => { if (this.pays.delete(id)) res({ ok: false, err: 'Оплата не подтверждена. Если деньги списались, товар придёт сам' }); }, 15 * 60000); }); }
   cancelPay() { for (const [k, f] of this.pays) { this.pays.delete(k); f({ ok: false, err: 'Если оплата прошла, товар придёт в течение минуты' }); } }
   job(id: string | null) { if (this.online) this.raw({ t: 'job', id }); }
-  chat(m: string) { this.raw({ t: 'chat', m }); } promo(code: string) { this.raw({ t: 'promo', code }); } report(id: number) { this.raw({ t: 'report', id }); } emote(_m: string) { this.poseT = 0; }
+  chat(m: string) { this.raw({ t: 'chat', m }); } promo(code: string) { this.raw({ t: 'promo', code }); } report(id: number) { this.raw({ t: 'report', id }); }
+  /** Код, которым профиль открывают на другом телефоне. */
+  link(): Promise<string> { return new Promise((r) => { this.links.push(r); this.raw({ t: 'link' }); setTimeout(() => { const i = this.links.indexOf(r); if (i >= 0) { this.links.splice(i, 1); r(''); } }, 6000); }); }
+  erase() { this.raw({ t: 'erase', name: this.g.save.name }); }
+  emote(_m: string) { this.poseT = 0; }
   top(): Promise<{ name: string; xp: number; vip?: boolean }[]> { return new Promise((r) => { this.tops.push(r); this.raw({ t: 'top' }); }); }
   private line(l: ChatLine) { this.log.push(l); if (this.log.length > 80) this.log.shift(); this.g.ui.chatLine(l); }
 
