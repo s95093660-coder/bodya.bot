@@ -1,0 +1,370 @@
+// Окна игры: телефон с приложениями, магазины, мастерская, гардероб. Каждое окно — функция, которая описывает содержимое.
+import { BIZ, BIZ_MAX, bizRate, bizUpCost, CAR_PRICE, DAILY, FISH, FOOD, FUEL_PRICE, HOMES, JOB, JOBS, levelOf, NEONS, PACKS, PAINTS, PART_MAX, partCost, PARTS, PEARL_RUB, PLATE_PEARL, RACES, rankName, rankOf, RENAME_COST, repairCost, RIMS, rimCost, SEASON, SEASON_FREE, SEASON_PREM, SEASON_PRICE, SHELLS, spoilerCost, SPOILERS, STARTER, TASKS, VIP_DAYS, VIP_PRICE, type JobId, type Part, type Reward } from '../../shared/catalog';
+import { bizIncome, dayOf, isVip, offlineCap, PLATE_RE, seasonXpOf, slots, tasksFor, type OwnedCar } from '../../shared/economy';
+import { CLOTH, CLOTHES, FACES, HAIR_COLORS, HAIRS, type Look, type Slot } from '../../shared/wardrobe';
+import { STATIONS } from '../audio/radio';
+import { CARS, SPEC } from '../entities/carspec';
+import { randomPlate, type CarStyle } from '../entities/carvisual';
+import type { Mode } from '../entities/rig';
+import type { Quality } from '../game/gfx';
+import { platform } from '../platform/platform';
+import { bar, clock, count, dist, esc, ic, lap, num, pearls, price, rub } from './dom';
+import { KIND_COLOR } from './icons';
+import { BigMap } from './map';
+import { Orbit } from './orbit';
+import type { UI } from './ui';
+
+export interface Sheet {
+  id: string; title: string; flag?: string;
+  /** side — сбоку от трёхмерной сцены, big — на весь экран, phone — экран телефона */
+  side?: boolean; big?: boolean; phone?: boolean; bal?: boolean;
+  /** окно нельзя закрыть, пока шаг не пройден (создание персонажа) */
+  locked?: boolean;
+  /** false — не перерисовывать при изменении состояния (в окне есть поля ввода) */
+  live?: boolean;
+  html(): string; foot?(): string;
+  acts?: Record<string, (arg: string, el: HTMLElement) => void>;
+  input?: Record<string, (v: string, el: HTMLInputElement) => void>;
+  opened?(e: HTMLElement): void; drawn?(e: HTMLElement, first: boolean): void; closed?(): void; frame?(dt: number): void; back?(): void;
+}
+type Make = (ui: UI, arg: string) => Sheet | null;
+
+const tile = (icon: string, color: string, size = 21) => `<span class="tile" style="--t:${color}">${ic(icon, size)}</span>`;
+const row = (left: string, title: string, sub: string, right = '', off = false) => `<div class="row${off ? ' off' : ''}">${left}<div><b>${title}</b><small>${sub}</small></div>${right}</div>`;
+const btn = (act: string, label: string, cls = '', off = false) => `<button class="btn ${cls}" data-a="${act}"${off ? ' disabled' : ''}>${label}</button>`;
+const lock = (lvl: number) => `<span class="lock">${ic('lock', 14)}${lvl} ур.</span>`;
+const stat = (n: string, k: number, v: string, c = 'var(--aqua)') => `<div><span>${n}</span>${bar(k, c)}<em>${v}</em></div>`;
+const toPhone = (ui: UI) => () => ui.open('phone');
+
+export function rewardText(r: Reward): string {
+  return [r.rub ? rub(r.rub) : '', r.pearl ? pearls(r.pearl) : '', r.cloth ? CLOTH[r.cloth].name : '', r.fuel ? 'полный бак' : ''].filter(Boolean).join(' + ');
+}
+const TYPICAL: Record<JobId, number> = { loader: 80, courier: 550, fisher: 0, taxi: 780, bus: 320, medic: 1300, trucker: 1500, police: 0 };
+/** Средняя выплата за одно задание с учётом разряда. */
+export function avgPay(id: JobId, rank: number, vip: boolean): number { const j = JOB[id]; if (id === 'fisher') return Math.round(260 * (1 + 0.05 * (rank - 1)) * (vip ? 1.25 : 1)); return Math.round(((j.base + (j.per100 * TYPICAL[id]) / 100) * (1 + j.bonus * 0.7) * (1 + 0.05 * (rank - 1)) * (vip ? 1.25 : 1)) / 10) * 10; }
+const carStats = (id: string, p?: Record<Part, number>) => {
+  const s = SPEC[id], e = p ?? { engine: 0, gear: 0, grip: 0, brake: 0 }, top = s.top * (1 + e.gear * 0.05) * 3.6, acc = s.acc * (1 + e.engine * 0.07), g = s.grip * (1 + e.grip * 0.05), b = s.brake * (1 + e.brake * 0.09);
+  return `<div class="st4">${stat('Скорость', top / 350, `${Math.round(top)} км/ч`)}${stat('Разгон', acc / 14, `${(27.8 / acc).toFixed(1).replace('.', ',')} с`, 'var(--sun)')}${stat('Управление', (g - 0.7) / 0.9, `${Math.round(((g - 0.7) / 0.9) * 100)}`, 'var(--sky)')}${stat('Тормоза', b / 16, `${Math.round((b / 16) * 100)}`, 'var(--coral)')}</div>`;
+};
+const carLook = (c: OwnedCar) => ({ rim: c.rim, spoiler: c.spoiler });
+
+const APPS: [string, string, string, string][] = [
+  ['map', 'Карта', 'map', '#6cb8ff'], ['jobs', 'Работа', 'box', '#ffc44d'], ['garage', 'Гараж', 'car', '#ff5a3c'], ['tasks', 'Задания', 'calendar', '#25c2b7'],
+  ['bizs', 'Бизнес', 'coffee', '#8bd450'], ['homes', 'Жильё', 'home', '#b49cff'], ['races', 'Гонки', 'flag', '#ff9a4d'], ['season', 'Сезон', 'trophy', '#ffd3dc'],
+  ['store', 'Жемчуг', 'pearl', '#ffd3dc'], ['online', 'Онлайн', 'users', '#8bd450'], ['radio', 'Радио', 'radio', '#25c2b7'], ['photo', 'Камера', 'camera', '#f7fbf8'],
+  ['sms', 'Сообщения', 'chat', '#6cb8ff'], ['promo', 'Промокод', 'gift', '#ff5a3c'], ['profile', 'Профиль', 'user', '#ffc44d'], ['settings', 'Настройки', 'gear', '#a9c4c8'],
+];
+
+export const panels: Record<string, Make> = {
+  // ── Телефон ──────────────────────────────────────────────────────────────
+  phone: (ui) => {
+    const g = ui.g;
+    return {
+      id: 'phone', title: g.save.name || 'Телефон', phone: true, flag: 'P',
+      html() {
+        const s = g.save, now = g.store.now(), L = levelOf(s.xp), inc = bizIncome(s, now), ready = s.tasks.list.filter((t) => !t.done && t.n >= (TASKS.find((x) => x.id === t.id)?.n ?? 1e9)).length, gift = s.daily.day !== dayOf(now) && s.story > 1;
+        return `<div style="display:flex;align-items:center;gap:9px;margin-top:9px;font-size:12.5px;font-weight:600"><span>${L.lvl} уровень, ${rankName(L.lvl).toLowerCase()}</span>${bar(L.cur / L.need, 'var(--sun)')}<span style="color:var(--dim)">${num(L.cur)}/${num(L.need)}</span></div>
+          ${gift ? `<button class="call" data-a="open:tasks">${ic('gift')}<span>Подарок дня готов</span><em>Забрать</em></button>` : ''}${ready ? `<button class="call" data-a="open:tasks">${ic('check')}<span>Выполнено: ${count(ready, 'задание', 'задания', 'заданий')}</span><em>Награда</em></button>` : ''}${inc > 5000 ? `<button class="call" data-a="collect">${ic('coins')}<span>Касса бизнеса</span><em>${rub(inc)}</em></button>` : ''}
+          <div class="apps">${APPS.map(([id, n, i, c]) => `<button class="app" data-a="open:${id}">${tile(i, c, 25)}${n}${id === 'sms' && ui.log.length && !seenSms(ui) ? '<span class="dot">1</span>' : ''}</button>`).join('')}</div>`;
+      },
+      foot: () => btn('call', `${ic('car', 18)}Вызвать машину`, 'wide') + btn('mech', `${ic('wrench', 18)}Механик`, 'wide'),
+      acts: {
+        collect: () => { g.act({ t: 'collect' }); },
+        call: () => { const e = g.callCar(); if (e) ui.toast(e, 'info', 'car'); else { ui.close(); ui.toast('Машина ждёт у дороги', 'good', 'car'); } },
+        mech: () => { const e = g.mechanic(); if (e) ui.toast(e, 'info', 'wrench'); else ui.toast('Машина снова на ходу', 'good', 'wrench'); },
+      },
+    };
+  },
+
+  map: (ui) => {
+    const g = ui.g, bm = new BigMap(ui.map), F: [string, string][] = [['job', 'Работа'], ['service', 'Сервис'], ['shop', 'Магазины'], ['gas', 'Заправки'], ['home', 'Жильё'], ['business', 'Бизнес'], ['fun', 'Отдых']]; let S: HTMLElement | null = null;
+    const info = () => { const w = g.way, e = S?.querySelector('.winfo'); if (e) e.innerHTML = w ? `<button class="btn go s" data-a="close">${ic('arrow', 15)}${esc(w.label)}, ${dist(ui.map.routeLen || g.distTo(w.x, w.z))}</button><button class="btn s" data-a="clear" aria-label="Убрать метку">${ic('x', 17)}</button>` : ''; };
+    return {
+      id: 'map', title: 'Прибойск', big: true, flag: 'X', live: false, back: toPhone(ui),
+      html: () => `<div class="mapui"><div class="seg">${F.map(([k, n]) => `<button class="chip on" data-a="f:${k}"><i style="width:9px;height:9px;border-radius:50%;background:${KIND_COLOR[k]}"></i>${n}</button>`).join('')}</div><div class="seg winfo" style="margin-left:auto"></div></div>`,
+      acts: { f: (k, e) => { if (bm.filter.has(k)) bm.filter.delete(k); else bm.filter.add(k); e.classList.toggle('on', bm.filter.has(k)); bm.refresh(); }, clear: () => { g.way = null; ui.map.gps(9); info(); bm.refresh(); } },
+      opened(e) { S = e; e.insertBefore(bm.el, e.querySelector('.mapui')); bm.onPick = (x, z, n) => { g.waypoint(x, z, n); ui.map.gps(9); info(); }; info(); },
+      frame: () => bm.frame(),
+    };
+  },
+
+  // ── Работа ───────────────────────────────────────────────────────────────
+  jobs: (ui) => {
+    const g = ui.g;
+    return {
+      id: 'jobs', title: 'Работа', flag: 'K', back: toPhone(ui),
+      html() { const l = levelOf(g.save.xp).lvl; return JOBS.map((j) => { const p = g.city.poi[j.poi], r = rankOf(g.save.jobs[j.id]?.xp ?? 0), on = g.jobs.id === j.id; return row(tile(j.icon, on ? 'var(--aqua)' : 'var(--sun)'), j.name, l < j.lvl ? j.about : `${rub(avgPay(j.id, r, isVip(g.save, g.store.now())))} за ${j.unit}. Разряд ${r}. ${dist(g.distTo(p.x, p.z))}`, on ? btn('stop', 'Закончить', 's') : l < j.lvl ? lock(j.lvl) : btn('go:' + j.poi, 'Маршрут', 's'), l < j.lvl); }).join(''); },
+      acts: { go: (p) => ui.goTo(p), stop: () => { ui.close(); g.jobs.stop(); } },
+    };
+  },
+  job: (ui, id) => {
+    const g = ui.g, j = JOB[id as JobId]; if (!j) return null;
+    return {
+      id: 'job', title: j.name, flag: 'K',
+      html() {
+        const xp = g.save.jobs[j.id]?.xp ?? 0, r = rankOf(xp), a = 60 * (r - 1) ** 2, b = 60 * r * r, n = g.save.jobs[j.id]?.n ?? 0, l = levelOf(g.save.xp).lvl;
+        return `<p class="txt">${j.about}</p>${row(tile('wallet', 'var(--aqua)'), `Около ${rub(avgPay(j.id, r, isVip(g.save, g.store.now())))} за ${j.unit}`, j.id === 'fisher' ? 'Зависит от рыбы: крупную берут дороже' : 'Чем аккуратнее и быстрее, тем больше')}${row(tile('medal', 'var(--sun)'), `Разряд ${r} из 10`, r < 10 ? `До следующего ещё ${num(b - xp)} очков опыта, плюс 5% к оплате` : 'Мастер своего дела')}${r < 10 ? bar((xp - a) / (b - a), 'var(--sun)') : ''}${n ? `<p class="note">Выполнено: ${num(n)}</p>` : ''}${l < j.lvl ? `<p class="txt"><b>Откроется на ${j.lvl} уровне.</b> Опыт дают работа, сюжет, гонки и находки.</p>` : ''}`;
+      },
+      foot: () => (g.jobs.id === j.id ? btn('stop', 'Закончить смену', 'wide') : btn('start', 'Выйти на смену', 'go wide', levelOf(g.save.xp).lvl < j.lvl)),
+      acts: { start: () => { ui.close(); g.jobs.start(j.id); }, stop: () => { ui.close(); g.jobs.stop(); } },
+    };
+  },
+
+  // ── Гараж ────────────────────────────────────────────────────────────────
+  garage: (ui) => {
+    const g = ui.g;
+    return {
+      id: 'garage', title: 'Гараж', flag: 'E', back: toPhone(ui),
+      html() {
+        const s = g.save; if (!s.cars.length) return `<p class="txt">Своей машины пока нет. По сюжету скоро достанется дедова «Волна-5», а в автосалоне можно выбрать любую.</p>${btn('go', 'Маршрут к автосалону', 'aq wide')}`;
+        return s.cars.map((c, i) => `<div class="row"><img class="pic" alt="" src="${ui.pics.car(c.id, c.paint, carLook(c))}"><div><b>${SPEC[c.id].name}</b><small>${esc(c.plate)} 17, ${num(c.km)} км<br>бак ${Math.round(c.fuel * 100)}%, кузов ${Math.round(c.hp)}%</small></div>${i === s.active ? '<span style="color:var(--aqua);font-weight:700;font-size:13px">Выбрана</span>' : btn('sel:' + i, 'Выбрать', 's')}</div>${s.cars.length > 1 ? `<div style="display:flex;justify-content:flex-end;margin:-4px 0 8px">${btn('sell:' + i, `Продать за ${rub(sellPrice(c))}`, 's')}</div>` : ''}`).join('') + `<p class="note">Места: ${s.cars.length} из ${slots(s)}. Больше мест даёт жильё.</p>`;
+      },
+      foot: () => btn('call', 'Вызвать', 'go wide', !g.save.cars.length) + btn('mech', 'Механик', 'wide', !g.save.cars.length),
+      acts: {
+        go: () => ui.goTo('dealer'),
+        sel: (i) => { if (g.jobs.active || g.races.active) { ui.toast('Сначала закончи смену', 'info', 'car'); return; } g.syncCar(); if (g.act({ t: 'active', i: +i }).ok && g.own) { const o = g.own; if (g.player.car === o) g.forceOut(); g.dropVehicle(o); } },
+        sell: (i) => void (async () => { const c = g.save.cars[+i]; if (await ui.ask(`Продать ${SPEC[c.id].name}?`, `Получишь ${rub(sellPrice(c))}. Вернуть машину будет нельзя.`, 'Продать')) { if (g.own?.owned === +i) { if (g.player.car === g.own) g.forceOut(); g.dropVehicle(g.own); } if (g.act({ t: 'sellCar', i: +i }).ok && g.own && g.own.owned > +i) g.own.owned--; } })(),
+        call: () => { const e = g.callCar(); if (e) ui.toast(e, 'info', 'car'); else { ui.close(); ui.toast('Машина ждёт у дороги', 'good', 'car'); } },
+        mech: () => { const e = g.mechanic(); if (e) ui.toast(e, 'info', 'wrench'); else ui.toast('Машина снова на ходу', 'good', 'wrench'); },
+      },
+    };
+  },
+
+  dealer: (ui) => {
+    const g = ui.g, L = CARS.filter((c) => c.price > 0).sort((a, b) => a.price - b.price); let i = Math.max(0, L.findIndex((c) => CAR_PRICE[c.id].lvl >= levelOf(g.save.xp).lvl)), col = '', plate = randomPlate(); const FREE = PAINTS.filter((p) => !p.pearl); let O: Orbit | null = null, keep = false;
+    const put = () => { col = FREE.some((p) => p.c === col) ? col : FREE[(i * 5) % FREE.length].c; const v = g.places.demo(L[i].id, { paint: col, plate, look: { rim: L[i].rim, spoiler: L[i].id === 'katran' ? 1 : L[i].id === 'kosatka' ? 2 : 0 } }); O = O ?? new Orbit(g, () => ({ x: v.x, y: v.y, z: v.z }), { a: v.body.yaw + 0.62, d: 7.4, h: 0.62, min: 4.2, max: 11, spin: 0.12 }); O.d = 4.4 + L[i].L * 0.72; };
+    return {
+      id: 'dealer', title: 'Автосалон', side: true, flag: 'E',
+      html() {
+        const c = L[i], P = CAR_PRICE[c.id], l = levelOf(g.save.xp).lvl, full = g.save.cars.length >= slots(g.save);
+        return `<div style="display:flex;align-items:center;gap:8px;margin-top:10px"><button class="ib" data-a="prev" aria-label="Предыдущая">${ic('left', 24)}</button><div style="flex:1;text-align:center"><b class="disp" style="font-size:18px">${c.name}</b><div class="note" style="margin:2px 0 0">${i + 1} из ${L.length}</div></div><button class="ib" data-a="next" aria-label="Следующая">${ic('right', 24)}</button></div>
+          <p class="txt">${c.about}</p>${carStats(c.id)}<div class="sec">Цвет</div><div class="sw">${FREE.map((p) => `<button class="swt${p.c === col ? ' on' : ''}" style="--c:${p.c}" data-a="col:${p.c}" aria-label="${p.name}"></button>`).join('')}</div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:12px"><span style="flex:1;font-weight:600;font-size:13px">Номер ${esc(plate)} 17</span>${btn('plate', `${ic('refresh', 15)}Другой`, 's')}</div>${full ? `<p class="note">В гараже нет места (${g.save.cars.length} из ${slots(g.save)}). Купи жильё или продай машину.</p>` : ''}${l < P.lvl ? `<p class="note">Продаётся с ${P.lvl} уровня. Прокатиться можно уже сейчас.</p>` : ''}`;
+      },
+      foot: () => { const c = L[i], P = CAR_PRICE[c.id]; return btn('test', 'Тест-драйв', '', false) + btn('buy', levelOf(g.save.xp).lvl < P.lvl ? `${ic('lock', 16)}${P.lvl} уровень` : `Купить за ${rub(P.price)}`, 'go wide', levelOf(g.save.xp).lvl < P.lvl); },
+      acts: {
+        prev: () => { i = (i + L.length - 1) % L.length; put(); ui.refresh(); }, next: () => { i = (i + 1) % L.length; put(); ui.refresh(); }, col: (c) => { col = c; put(); ui.refresh(); }, plate: () => { plate = randomPlate(); put(); ui.refresh(); },
+        test: () => { const c = L[i]; keep = true; ui.close(); void g.places.testDrive(c.id, col); },
+        buy: () => void (async () => { const c = L[i]; if (!(await ui.ask(`Купить ${c.name}?`, `Цена ${rub(CAR_PRICE[c.id].price)}. Номер ${plate} 17.`, 'Купить'))) return; g.syncCar(); if (!g.act({ t: 'buyCar', id: c.id, paint: col, plate }).ok) return; ui.close(); const p = g.curb(g.px, g.pz, 5); if (p) { g.spawnOwn(p.x, p.z, p.yaw); g.way = { x: p.x, z: p.z, label: 'Новая машина', icon: 'car', r: 5 }; } g.fx.confetti(g.px, g.py, g.pz, 40); g.audio.sfx('win'); ui.banner(c.name, 'Ждёт тебя у дороги', 'car'); })(),
+      },
+      opened: put, frame: (dt) => O?.update(dt), closed: () => { O?.end(); g.places.demo(null); void keep; },
+    };
+  },
+
+  // ── Мастерская ───────────────────────────────────────────────────────────
+  tuning: (ui) => {
+    const g = ui.g, v = g.player.car; if (!v || v !== g.own) { ui.toast('Чужую машину не тюнингуем — приезжай на своей', 'info', 'wrench'); return null; }
+    g.syncCar(); let tab = 'parts'; const i = v.owned, c = () => g.save.cars[i], P = CAR_PRICE[v.spec.id].price; const O = new Orbit(g, () => ({ x: v.x, y: v.y, z: v.z }), { a: v.body.yaw + 0.7, d: 4.4 + v.spec.L * 0.72, h: 0.6, min: 4, max: 11, spin: 0.1 }); const base = () => g.styleOf(c()); let pick: { t: 'paint' | 'neon' | 'rim' | 'spoiler'; v: string | number; cost: number; pearl?: number } | null = null;
+    const show = (o: Partial<CarStyle>) => v.vis.apply({ ...v.vis.style, ...base(), ...o, look: { ...base().look, ...o.look } } as CarStyle), T: [string, string][] = [['parts', 'Детали'], ['paint', 'Краска'], ['rim', 'Диски'], ['spoiler', 'Спойлер'], ['neon', 'Подсветка']]; const moto = v.spec.cls === 'moto';
+    const buyPick = () => { if (!pick) return; const p = pick, r = p.t === 'paint' || p.t === 'neon' ? g.act({ t: p.t, i, c: String(p.v) }) : g.act({ t: p.t, i, n: Number(p.v) }); if (r.ok) { pick = null; g.audio.sfx(p.t === 'paint' ? 'spray' : 'wrench'); g.refreshOwn(); ui.refresh(); } };
+    return {
+      id: 'tuning', title: 'СТО «Винт»', side: true, flag: 'W',
+      html() {
+        const o = c(), rc = repairCost(P, o.hp); let h = `<div class="tabs">${T.filter(([k]) => !moto || (k !== 'spoiler' && k !== 'rim')).map(([k, n]) => `<button class="chip${k === tab ? ' on' : ''}" data-a="tab:${k}">${n}</button>`).join('')}</div>`;
+        if (tab === 'parts') { h += `${o.hp < 99.5 ? row(tile('heart', 'var(--coral)'), 'Кузов', `Целость ${Math.round(o.hp)}%`, btn('fix', `Починить за ${rub(rc)}`, 'go s')) : ''}${PARTS.map((p) => { const l = o.parts[p.id]; return row(tile(p.icon, 'var(--sky)'), p.name, `${p.about}<br>Ступень ${l} из ${PART_MAX}`, l >= PART_MAX ? '<span class="lock">Максимум</span>' : btn('part:' + p.id, rub(partCost(P, l + 1)), 'aq s')); }).join('')}${carStats(o.id, o.parts)}`; }
+        if (tab === 'paint') h += `<div class="grid2">${PAINTS.map((p) => `<button class="card${(pick?.t === 'paint' ? pick.v : o.paint) === p.c ? ' on' : ''}" data-a="pick:paint|${p.c}|${p.price}|${p.pearl ?? 0}"><span style="display:flex;gap:8px;align-items:center"><i style="width:24px;height:24px;border-radius:50%;background:${p.c};box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.3)"></i>${p.name}</span>${o.paint === p.c ? '<small>Стоит сейчас</small>' : price(p.price, p.pearl)}</button>`).join('')}</div>`;
+        if (tab === 'rim') h += `<div class="grid2">${RIMS.map((n, k) => `<button class="card${(pick?.t === 'rim' ? pick.v : o.rim) === k ? ' on' : ''}" data-a="pick:rim|${k}|${rimCost(P)}|0">${n}${o.rim === k ? '<small>Стоят сейчас</small>' : price(rimCost(P))}</button>`).join('')}</div>`;
+        if (tab === 'spoiler') h += `<div class="grid2">${SPOILERS.map((n, k) => `<button class="card${(pick?.t === 'spoiler' ? pick.v : o.spoiler) === k ? ' on' : ''}" data-a="pick:spoiler|${k}|${spoilerCost(P, k)}|0">${n}${o.spoiler === k ? '<small>Стоит сейчас</small>' : price(spoilerCost(P, k))}</button>`).join('')}</div>`;
+        if (tab === 'neon') h += `<div class="grid2">${NEONS.map((p) => `<button class="card${(pick?.t === 'neon' ? pick.v : o.neon) === p.c ? ' on' : ''}" data-a="pick:neon|${p.c}|${p.price}|${p.pearl ?? 0}"><span style="display:flex;gap:8px;align-items:center"><i style="width:24px;height:24px;border-radius:50%;background:${p.c || 'none'};box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.4)"></i>${p.name}</span>${o.neon === p.c ? '<small>Стоит сейчас</small>' : price(p.price, p.pearl)}</button>`).join('')}</div><p class="note">Подсветку лучше видно ночью.</p>`;
+        return h;
+      },
+      foot: () => (pick ? btn('undo', 'Отменить') + btn('apply', pick.pearl ? `Поставить за ${pearls(pick.pearl)}` : `Поставить за ${rub(pick.cost)}`, 'go wide') : `<span class="note" style="margin:0">Крути машину пальцем, выбирай и смотри сразу.</span>`),
+      acts: {
+        tab: (t) => { tab = t; pick = null; show({}); ui.refresh(); }, undo: () => { pick = null; show({}); ui.refresh(); }, apply: buyPick,
+        fix: () => { if (g.act({ t: 'repair', i }).ok) { g.refreshOwn(); g.audio.sfx('wrench'); } }, part: (p) => { if (g.act({ t: 'part', i, p: p as Part }).ok) { g.refreshOwn(); g.audio.sfx('wrench'); } },
+        pick: (a) => { const [t, x, cost, pearl] = a.split('|') as ['paint' | 'neon' | 'rim' | 'spoiler', string, string, string], num1 = t === 'rim' || t === 'spoiler', cur = c()[t]; const val = num1 ? +x : x; if (val === cur) { pick = null; show({}); ui.refresh(); return; } pick = { t, v: val, cost: +cost, pearl: +pearl || undefined }; show(t === 'paint' ? { paint: x } : t === 'neon' ? { neon: x || undefined } : t === 'rim' ? { look: { rim: +x } } : { look: { spoiler: +x } }); ui.refresh(); },
+      },
+      frame: (dt) => O.update(dt), closed: () => { O.end(); g.refreshOwn(); },
+    };
+  },
+
+  // ── Одежда ───────────────────────────────────────────────────────────────
+  clothes: (ui) => wardrobe(ui, true),
+  closet: (ui) => wardrobe(ui, false),
+
+  // ── Деньги ───────────────────────────────────────────────────────────────
+  bank: (ui) => {
+    const g = ui.g; let n = Math.min(10, g.save.pearl) || 10;
+    return {
+      id: 'bank', title: 'Банк «Гавань»', flag: 'S', live: true,
+      html() { const s = g.save, inc = bizIncome(s, g.store.now()); return `${row(tile('wallet', 'var(--aqua)'), rub(s.rub), 'На счету')}${row(tile('coins', 'var(--sun)'), rub(inc), 'Касса твоих бизнесов', btn('collect', 'Забрать', 'aq s', inc < 1))}<div class="sec">Обмен жемчуга</div><p class="note">Одна жемчужина — ${rub(PEARL_RUB)}. Обратно рубли на жемчуг не меняются.</p><div class="seg">${[10, 50, 100, 500].map((k) => `<button class="chip${k === n ? ' on' : ''}" data-a="n:${k}">${ic('pearl', 14)}${k}</button>`).join('')}</div><div style="margin-top:10px">${btn('ex', `Обменять ${pearls(n)} на ${rub(n * PEARL_RUB)}`, 'go wide', s.pearl < n)}</div>${s.fines ? `<p class="note">Штрафов оплачено за всё время: ${rub(s.fines)}.</p>` : ''}`; },
+      acts: { collect: () => { g.act({ t: 'collect' }); }, n: (k) => { n = +k; ui.refresh(); }, ex: () => { g.act({ t: 'exchange', n }); } },
+    };
+  },
+  mfc: (ui) => {
+    const g = ui.g; let nm = g.save.name, pl = g.save.cars[g.save.active]?.plate ?? '';
+    return {
+      id: 'mfc', title: 'МФЦ', flag: 'S', live: false,
+      html: () => `<div class="sec">Сменить имя</div><p class="note">От 2 до 18 символов: буквы, цифры, пробел, дефис.</p><input type="text" maxlength="18" data-i="nm" value="${esc(nm)}" autocomplete="off"><div style="margin-top:9px">${btn('name', `Сменить за ${rub(RENAME_COST)}`, 'aq wide')}</div><div class="sec">Красивый номер</div>${g.save.cars.length ? `<p class="note">Для машины ${SPEC[g.save.cars[g.save.active].id].name}. Формат: буква, три цифры, две буквы. Буквы: А В Е К М Н О Р С Т У Х.</p><input type="text" maxlength="6" data-i="pl" value="${esc(pl)}" autocomplete="off" autocapitalize="characters"><div style="margin-top:9px">${btn('plate', `Оформить за ${pearls(PLATE_PEARL)}`, 'aq wide')}</div>` : '<p class="note">Номер оформляют на машину, а её пока нет.</p>'}<div class="sec">Внешность</div><p class="note">Причёска, борода и цвет волос.</p>${btn('open:barber', 'Сменить причёску', 'wide')}`,
+      input: { nm: (v) => { nm = v; }, pl: (v) => { pl = v.toUpperCase().replace(/\s/g, ''); } },
+      acts: { name: () => { if (g.act({ t: 'rename', name: nm }).ok) { ui.toast('Имя изменено', 'good', 'user'); ui.open('mfc'); } }, plate: () => { if (!PLATE_RE.test(pl)) { ui.toast('Так нельзя. Пример: М017ОР', 'bad', 'alert'); return; } if (g.act({ t: 'plate', i: g.save.active, plate: pl }).ok) { g.refreshOwn(); ui.toast('Номер оформлен', 'good', 'car'); ui.open('mfc'); } } },
+    };
+  },
+  barber: (ui) => { const g = ui.g; let l: Look = { ...g.save.look }; const O = new Orbit(g, () => ({ x: g.player.x, y: g.player.y, z: g.player.z }), { a: g.player.yaw, p: 0.08, d: 1.6, h: 1.52, min: 1, max: 3 }); return { id: 'barber', title: 'Причёска', side: true, flag: 'H', html: () => faceHtml(l), foot: () => btn('ok', 'Готово', 'go wide'), acts: { ...faceActs(() => l, (x) => { l = x; g.setLook(l); ui.refresh(); }), ok: () => { if (g.act({ t: 'look', look: l }, false).ok) ui.close(); } }, frame: (dt) => O.update(dt), closed: () => { O.end(); g.setLook(g.save.look); } }; },
+
+  fuel: (ui) => {
+    const g = ui.g, v = g.player.car; if (!v) return null; const T = v.spec.tank, own = v === g.own; if (own) g.syncCar(); const need = () => T * (1 - v.fuel), done = () => { g.audio.sfx('fuel'); v.refreshPower(); ui.close(); };
+    const pay = (l: number) => { if (own) { if (g.act({ t: 'fuel', i: v.owned, l }).ok) { g.refreshOwn(); done(); } } else if (g.act({ t: 'spend', sum: Math.ceil(Math.min(l, need()) * FUEL_PRICE), why: 'fuel' }).ok) { v.fuel = Math.min(1, v.fuel + l / T); done(); } };
+    return { id: 'fuel', title: 'АЗС «Штиль»', flag: 'D', html: () => `${row(tile('fuel', '#ff9a4d'), v.spec.name, `В баке ${Math.round(v.fuel * T)} из ${T} л. Литр — ${rub(FUEL_PRICE)}`)}${bar(v.fuel, '#ff9a4d')}`, foot: () => { const n = need(); return btn('l:10', `10 л за ${rub(FUEL_PRICE * 10)}`, 'wide', n < 10) + btn('l:' + n, n < 0.5 ? 'Бак полон' : `Полный бак за ${rub(Math.ceil(n * FUEL_PRICE))}`, 'go wide', n < 0.5); }, acts: { l: (x) => pay(+x) } };
+  },
+  food: (ui, title) => {
+    const g = ui.g; return { id: 'food', title: title || 'Кафе', flag: 'O', html: () => FOOD.map((f) => row(tile(f.icon, 'var(--coral)'), f.name, `Здоровье +${f.hp}`, btn('eat:' + f.id, rub(f.price), 'go s', g.save.rub < f.price))).join('') + (g.save.rub < 120 ? `<p class="note">Нет денег? Перенеси пару ящиков в порту или посмотри ролик в кинотеатре.</p>` : ''), acts: { eat: (id) => { const f = FOOD.find((x) => x.id === id)!; if (!g.act({ t: 'food', id }).ok) return; g.player.hp = Math.min(100, g.player.hp + f.hp); ui.close(); ui.pop(`Здоровье +${f.hp}`, 'heart'); } } };
+  },
+  fish: (ui) => {
+    const g = ui.g; return { id: 'fish', title: 'Рыбный склад', flag: 'J', html() { const L = g.save.fish; if (!L.length) return `<p class="txt">Садок пуст. Рыбу ловят с пирса и с причала: сядь на работу «Рыбак».</p>${btn('go', 'Маршрут к пирсу', 'aq wide')}<div class="sec">Рекорды</div>${records(g.save.bestFish)}`; const by = new Map<string, { n: number; w: number }>(); for (const f of L) { const o = by.get(f.id) ?? { n: 0, w: 0 }; o.n++; o.w += f.w; by.set(f.id, o); } return [...by].map(([id, o]) => { const F = FISH.find((f) => f.id === id)!; return row(tile('fish', 'var(--aqua)'), F.name, `${o.n} шт., ${o.w.toFixed(2).replace('.', ',')} кг по ${rub(F.price)}`, `<b>${rub(o.w * F.price)}</b>`); }).join('') + `<div class="sec">Рекорды</div>${records(g.save.bestFish)}`; }, foot: () => { const sum = g.save.fish.reduce((a, f) => a + (FISH.find((x) => x.id === f.id)?.price ?? 0) * f.w, 0) * (1 + 0.05 * (rankOf(g.save.jobs.fisher?.xp ?? 0) - 1)) * (isVip(g.save, g.store.now()) ? 1.25 : 1); return btn('sell', sum ? `Сдать всё за ${rub(sum)}` : 'Сдавать нечего', 'go wide', !sum); }, acts: { sell: () => { g.act({ t: 'sellFish' }); }, go: () => ui.goTo('pier') } };
+  },
+  cinema: (ui) => {
+    const g = ui.g; return { id: 'cinema', title: 'Кинотеатр «Парус»', flag: 'L', html() { const s = g.save, n = dayOf(s.adT) === dayOf(g.store.now()) ? s.adN : 0; return `<p class="txt">Перед сеансом крутят рекламу, а зрителям за неё платят. Один ролик — один гонорар.</p>${row(tile('ad', 'var(--sun)'), rub(1800 + levelOf(s.xp).lvl * 450), `Сегодня посмотрено ${n} из 12`)}`; }, foot: () => btn('see', 'Смотреть ролик', 'sun wide', (dayOf(g.save.adT) === dayOf(g.store.now()) ? g.save.adN : 0) >= 12), acts: { see: () => void ui.watch('cash').then(() => ui.refresh()) } };
+  },
+
+  // ── Бизнес и жильё ───────────────────────────────────────────────────────
+  bizs: (ui, id) => {
+    const g = ui.g, one = id && id !== 'phone' ? BIZ.filter((b) => b.id === id) : null; const here = (p: string) => g.distTo(g.city.poi[p].x, g.city.poi[p].z) < 12;
+    return {
+      id: 'bizs', title: one ? one[0].name : 'Бизнес', flag: 'G', back: one ? undefined : toPhone(ui),
+      html() {
+        const s = g.save, now = g.store.now(), l = levelOf(s.xp).lvl, inc = bizIncome(s, now);
+        return `${Object.keys(s.biz).length ? row(tile('coins', 'var(--sun)'), rub(inc), `Копится до ${offlineCap(s, now) / 3600000} часов, даже когда игра закрыта`, btn('collect', 'Забрать', 'aq s', inc < 1)) : one ? '' : '<p class="txt">Бизнес зарабатывает сам, даже когда игра закрыта. Начать проще всего с кофейни.</p>'}${(one ?? BIZ).map((b) => { const o = s.biz[b.id], h = here(b.poi); return row(tile(b.icon, o ? 'var(--green)' : 'var(--dim)'), b.name, o ? `Уровень ${o.lvl} из ${BIZ_MAX}: ${rub(bizRate(b, o.lvl))} в час` : `${b.about}<br>${rub(b.hour)} в час`, o ? (o.lvl >= BIZ_MAX ? '<span class="lock">Максимум</span>' : btn('up:' + b.id, `Улучшить<br>${rub(bizUpCost(b, o.lvl))}`, 's')) : l < b.lvl ? lock(b.lvl) : h ? btn('buy:' + b.id, rub(b.price), 'go s') : btn('go:' + b.poi, rub(b.price), 's'), l < b.lvl && !o); }).join('')}${one ? '' : '<p class="note">Купить дело можно на месте: нажми на цену, проложим маршрут.</p>'}`;
+      },
+      acts: { collect: () => { g.act({ t: 'collect' }); }, up: (b) => { g.act({ t: 'bizUp', id: b }); }, go: (p) => ui.goTo(p), buy: (b) => void (async () => { const B = BIZ.find((x) => x.id === b)!; if (await ui.ask(`Купить: ${B.name}?`, `${rub(B.price)}. Доход ${rub(B.hour)} в час.`, 'Купить')) if (g.act({ t: 'biz', id: b }).ok) { ui.close(); g.fx.confetti(g.px, g.py, g.pz, 40); g.audio.sfx('win'); ui.banner(B.name, 'Теперь твоё дело', B.icon); } })() },
+    };
+  },
+  homes: (ui, id) => {
+    const g = ui.g, one = id && id !== 'phone' ? HOMES.filter((h) => h.id === id) : null;
+    return {
+      id: 'homes', title: one ? one[0].name : 'Жильё', flag: 'T', back: one ? undefined : toPhone(ui),
+      html: () => (one ?? HOMES).map((h) => { const p = g.city.poi[h.poi], own = g.save.homes.includes(h.id), near = g.distTo(p.x, p.z) < 12; return row(tile('home', own ? 'var(--violet)' : 'var(--dim)'), h.name, `${h.about}`, own ? (near ? btn('sleep', 'Поспать', 'aq s') : btn('go:' + h.poi, 'Домой', 's')) : near ? btn('buy:' + h.id, rub(h.price), 'go s', g.save.rub < h.price) : btn('go:' + h.poi, rub(h.price), 's')); }).join('') + (one && g.save.homes.includes(one[0].id) ? `<div class="sec">Гардероб</div><p class="note">Переоденься в то, что уже куплено.</p>${btn('open:closet', 'Открыть шкаф', 'wide')}` : one ? '' : `<p class="note">Дом даёт места для машин и точку, где начинается игра. Сейчас мест: ${slots(g.save)}.</p>`),
+      acts: { go: (p) => ui.goTo(p), sleep: () => { ui.close(); void g.places.sleepAt(0); }, buy: (h) => void (async () => { const H = HOMES.find((x) => x.id === h)!; if (await ui.ask(`Купить: ${H.name}?`, rub(H.price), 'Купить')) if (g.act({ t: 'home', id: h }).ok) { ui.close(); g.fx.confetti(g.px, g.py, g.pz, 40); g.audio.sfx('win'); ui.banner(H.name, 'Добро пожаловать домой', 'home'); } })() },
+    };
+  },
+
+  // ── Гонки ────────────────────────────────────────────────────────────────
+  races: (ui) => {
+    const g = ui.g, p = g.city.poi.raceStart, near = () => g.distTo(p.x, p.z) < 16;
+    return { id: 'races', title: 'Гонки', flag: 'F', back: toPhone(ui), html: () => `${near() ? '' : `<p class="txt">Записывает Лера Штиль у старта на Объездной.</p>${btn('go', `Маршрут, ${dist(g.distTo(p.x, p.z))}`, 'aq wide')}`}${RACES.map((r) => { const b = g.save.races[r.id], l = levelOf(g.save.xp).lvl; return row(tile(r.kind === 'drift' ? 'wheel' : 'flag', '#ff9a4d'), r.name, `${r.about}<br>Приз ${rub(r.prize[0])}, взнос ${rub(r.fee)}${b?.best ? `<br>Рекорд ${r.kind === 'drift' ? num(b.best) : lap(b.best)}, побед: ${b.wins}` : ''}`, l < r.lvl ? lock(r.lvl) : near() ? btn('run:' + r.id, 'На старт', 'go s') : '', l < r.lvl); }).join('')}`, acts: { go: () => ui.goTo('raceStart'), run: (id) => { ui.close(); void g.races.start(id); } } };
+  },
+
+  // ── Задания, сезон, магазин ──────────────────────────────────────────────
+  tasks: (ui) => {
+    const g = ui.g;
+    return {
+      id: 'tasks', title: 'Задания дня', flag: 'C', back: toPhone(ui),
+      html() {
+        const s = g.save, now = g.store.now(), d = dayOf(now), got = s.daily.day === d, st = got ? s.daily.streak : s.daily.day === d - 1 ? (s.daily.streak % 7) + 1 : 1, list = s.tasks.day === d ? s.tasks.list : tasksFor(d, levelOf(s.xp).lvl).map((id) => ({ id, n: 0, done: false }));
+        const left = 86400 - ((now / 1000 + 10800) % 86400);
+        return `<div class="sec">Подарок за вход <small>день ${st} из 7</small></div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:7px 0 10px">${DAILY.map((r, i) => `<div style="padding:6px 2px;border-radius:8px;text-align:center;font-size:10.5px;font-weight:700;line-height:1.2;background:${i + 1 < st || (got && i + 1 === st) ? 'var(--ink3)' : i + 1 === st ? 'var(--sun)' : 'var(--ink2)'};color:${i + 1 === st && !got ? 'var(--ink)' : 'inherit'}">${r.pearl ? `${r.pearl} жем.` : `${num((r.rub ?? 0) / 1000)} тыс.`}</div>`).join('')}</div>${btn('daily', got ? 'Приходи завтра' : `Забрать ${rewardText(DAILY[st - 1])}`, got ? 'wide' : 'go wide', got)}
+          <div class="sec">Сегодня <small>обновятся через ${Math.floor(left / 3600)} ч ${Math.floor((left % 3600) / 60)} мин</small></div>${list.map((t) => { const D = TASKS.find((x) => x.id === t.id)!; return row(tile(t.done ? 'check' : 'target', t.done ? 'var(--green)' : 'var(--aqua)'), D.text, `${rub(D.rub)}, ${pearls(D.pearl)}, сезон +${D.sxp}`, t.done ? '<span class="lock" style="color:var(--green)">Готово</span>' : t.n >= D.n ? btn('take:' + t.id, 'Забрать', 'go s') : `<b>${num(Math.floor(t.n))}/${num(D.n)}</b>`); }).join('')}
+          <div class="sec">Ракушки <small>${s.shells.length} из ${SHELLS}</small></div>${bar(s.shells.length / SHELLS, 'var(--coral)')}<p class="note">Спрятаны по всему городу: на пляже, крышах гаражей, пирсе и в горах. За все — ${rub(150000)} и ${pearls(100)}.</p>`;
+      },
+      acts: { daily: () => { g.act({ t: 'daily' }); }, take: (id) => { g.act({ t: 'task', id }); } },
+    };
+  },
+  season: (ui) => {
+    const g = ui.g; const cell = (r: Reward, l: number, prem: boolean) => { const s = g.save.season, got = (prem ? s.prem : s.free).includes(l), open = seasonXpOf(g.save).lvl >= l, can = open && !got && (!prem || s.premium), c = r.cloth ? CLOTH[r.cloth] : null; return `<button class="rw${prem ? ' pm' : ''}${got ? ' got' : ''}${can ? ' can' : ''}" data-a="get:${l}|${prem ? 1 : 0}"${can ? '' : ' disabled'} title="${esc(rewardText(r))}">${got ? ic('check', 20) : c ? `<i class="swc" style="--c:${c.c1};--d:${c.c2}"></i>${c.name}` : r.pearl ? `${ic('pearl', 21)}${r.pearl}` : `${ic('wallet', 20)}${num((r.rub ?? 0) / 1000)} тыс.`}</button>`; };
+    return {
+      id: 'season', title: SEASON.name, flag: 'R', back: toPhone(ui),
+      html() { const s = g.save.season, x = seasonXpOf(g.save); return `<div style="display:flex;align-items:center;gap:9px;margin-top:11px;font-weight:600;font-size:13px"><span>Уровень ${x.lvl}</span>${bar(x.lvl >= SEASON.levels ? 1 : x.cur / SEASON.xpPer, 'var(--sun)')}<span style="color:var(--dim)">${x.lvl >= SEASON.levels ? 'пройден' : `${num(x.cur)}/${SEASON.xpPer}`}</span></div><div class="track">${SEASON_FREE.map((r, i) => `<div class="lv${x.lvl > i ? ' done' : ''}"><em>${i + 1}</em>${cell(r, i + 1, false)}${cell(SEASON_PREM[i], i + 1, true)}</div>`).join('')}</div><p class="note">Верхний ряд бесплатный. Нижний открывает пропуск: одежда сезона, ${num(SEASON_PREM.reduce((a, r) => a + (r.pearl ?? 0), 0))} жемчужин и ${rub(SEASON_PREM.reduce((a, r) => a + (r.rub ?? 0), 0))}. Опыт сезона дают любая работа и задания дня.</p>${s.premium ? '' : btn('buy', `${ic('pearl', 17)}Открыть пропуск за ${num(SEASON_PRICE)}`, 'go wide')}`; },
+      drawn(e, first) { if (first) { const t = e.querySelector('.track'); if (t) t.scrollLeft = Math.max(0, seasonXpOf(g.save).lvl - 1) * 88; } },
+      acts: { get: (a) => { const [l, p] = a.split('|'); g.act({ t: 'season', lvl: +l, prem: p === '1' }); }, buy: () => { if (g.save.pearl < SEASON_PRICE) { ui.toast('Не хватает жемчуга', 'info', 'pearl'); ui.open('store'); return; } g.act({ t: 'seasonBuy' }); } },
+    };
+  },
+  store: (ui) => {
+    const g = ui.g; let P: Record<string, string> = {}; void platform.prices().then((p) => { P = p; ui.refresh(); }); const cost = (sku: string, r: number) => P[sku] ?? rub(r);
+    return {
+      id: 'store', title: 'Жемчуг', flag: 'I', back: toPhone(ui),
+      html() {
+        const s = g.save, now = g.store.now(), vip = isVip(s, now), n = dayOf(s.adT) === dayOf(now) ? s.adN : 0;
+        return `${platform.realPay ? '' : `<p class="note">${__TARGET__ === 'single' || __DEMO__ ? 'Демо-режим: деньги не списываются.' : 'Касса не подключена: покупки станут доступны после публикации.'}</p>`}${s.sku.starter ? '' : `<button class="call" data-a="buy:${STARTER.sku}" style="background:#5a2a24">${ic('gift', 26)}<span><b>${STARTER.name}</b><br><small style="font-weight:500">${pearls(STARTER.pearls)}, ${rub(STARTER.cash)} и ${CLOTH[STARTER.cloth].name.toLowerCase()}. Один раз.</small></span><em>${cost(STARTER.sku, STARTER.rub)}</em></button>`}
+          <div class="grid2">${PACKS.map((p) => { const first = !s.sku[p.sku]; return `<button class="card pack" data-a="buy:${p.sku}"><span style="display:flex;align-items:center;gap:6px;font:700 18px/1.2 var(--disp)">${ic('pearl', 20)}${num(p.pearls + p.bonus)}</span><small>${p.name}${p.bonus ? `, +${p.bonus} в подарок` : ''}</small>${first ? `<small style="color:var(--sun)">Первый раз ещё +${num(p.pearls)}</small>` : ''}${p.tag ? `<span class="tag">${p.tag}</span>` : ''}<b style="margin-top:auto;font-size:15px">${cost(p.sku, p.rub)}</b></button>`; }).join('')}</div>
+          <div class="sec">Статус «Капитан»</div>${row(tile('crown', 'var(--sun)'), vip ? `Активен до ${new Date(s.vip).toLocaleDateString('ru-RU')}` : `${VIP_DAYS} дней`, 'Оплата и опыт +25%, касса бизнеса копится 16 часов вместо 8, золотой ник в онлайне', btn('vip', `${ic('pearl', 14)}${VIP_PRICE}`, 'sun s'))}
+          <div class="sec">Без оплаты</div>${row(tile('ad', 'var(--aqua)'), `Ролик за ${rub(1800 + levelOf(s.xp).lvl * 450)}`, `Сегодня ${n} из 12`, btn('ad', 'Смотреть', 's', n >= 12))}${row(tile('calendar', 'var(--aqua)'), 'Задания дня', 'Жемчуг за дела в городе', btn('open:tasks', 'Открыть', 's'))}<p class="note">Жемчуг ускоряет и украшает, но сильнее всех за деньги не станешь: детали и машины покупают за рубли, которые можно заработать. Случайных сундуков в игре нет.</p>`;
+      },
+      acts: { buy: (sku) => void ui.buy(sku), vip: () => { if (g.save.pearl < VIP_PRICE) { ui.toast('Не хватает жемчуга', 'info', 'pearl'); return; } if (g.act({ t: 'vip' }).ok) ui.banner('Капитан', 'Статус активен 30 дней', 'crown'); }, ad: () => void ui.watch('cash').then(() => ui.refresh()) },
+    };
+  },
+  promo: (ui) => {
+    const g = ui.g; let code = ''; const go = () => { if (g.net.online) { g.net.promo(code); return; } const r = g.act({ t: 'promo', code }); if (r.ok) ui.open('phone'); };
+    return { id: 'promo', title: 'Промокод', flag: 'U', live: false, back: toPhone(ui), html: () => `<p class="txt">Коды раздают в группе игры, на стримах и по праздникам. Попробуй «ПРИБОЙ».</p><input type="text" maxlength="24" data-i="code" placeholder="Введи код" autocomplete="off" autocapitalize="characters">`, foot: () => btn('go', 'Активировать', 'go wide'), input: { code: (v) => { code = v; } }, acts: { go }, opened: (e) => e.querySelector('input')!.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') go(); }) };
+  },
+
+  // ── Люди и профиль ───────────────────────────────────────────────────────
+  online: (ui) => {
+    const g = ui.g, S = g.store.set; let url = S.server || __SERVER_URL__;
+    return {
+      id: 'online', title: 'Онлайн', flag: 'H', live: false, back: toPhone(ui),
+      html() {
+        const N = g.net; if (!N.online) return `<p class="txt">${N.status || 'Сейчас ты играешь один. В онлайне по тем же улицам ездят живые игроки: видно их машины и ники, работает общий чат.'}</p><div class="sec">Адрес сервера</div><input type="text" data-i="url" value="${esc(url)}" placeholder="wss://play.example.ru" autocomplete="off" inputmode="url"><p class="note">Прогресс онлайна хранится на сервере отдельно от одиночной игры: деньги там считает сервер, поэтому накрутить их нельзя.</p>`;
+        return `${row(tile('users', 'var(--green)'), `В городе ${count(N.count, 'игрок', 'игрока', 'игроков')}`, `Задержка ${N.ping} мс`)}<div class="sec">Рядом</div>${[...N.peers.values()].slice(0, 30).map((p) => row(tile('user', p.vip ? 'var(--sun)' : 'var(--sky)'), esc(p.name), `${p.lvl} уровень, ${dist(g.distTo(p.x, p.z))}`, btn('rep:' + p.id, 'Жалоба', 's'))).join('') || '<p class="note">Поблизости никого.</p>'}<div class="sec">Профиль на другом телефоне</div><p class="note">Этот код открывает твой профиль. Никому его не показывай.</p><input type="text" readonly value="${esc(S.token)}">`;
+      },
+      foot: () => (g.net.online ? btn('top', 'Рейтинг', 'wide') + btn('off', 'Отключиться', 'wide') : btn('on', g.net.busy ? 'Подключаемся…' : 'Подключиться', 'go wide', g.net.busy)),
+      input: { url: (v) => { url = v.trim(); } },
+      acts: { on: () => { S.server = url; g.store.saveSettings(); void g.net.connect(url).then(() => { if (ui.sheet?.id === 'online') ui.open('online'); }); }, off: () => { g.net.disconnect(); ui.open('online'); }, top: () => ui.open('top'), rep: (id) => { g.net.report(+id); ui.toast('Жалоба отправлена администрации', 'good', 'shield'); } },
+    };
+  },
+  top: (ui) => {
+    const g = ui.g; let list: { name: string; xp: number; vip?: boolean }[] | null = null; if (g.net.online) void g.net.top().then((l) => { list = l; ui.refresh(); });
+    return { id: 'top', title: 'Почётные жители', flag: 'R', html: () => { const s = g.save; if (g.net.online) return list ? list.map((p, i) => row(`<span class="tile disp" style="--t:${i < 3 ? 'var(--sun)' : 'var(--dim)'};font-size:14px">${i + 1}</span>`, esc(p.name), `${levelOf(p.xp).lvl} уровень, ${rankName(levelOf(p.xp).lvl).toLowerCase()}`, `<b>${num(p.xp)}</b>`)).join('') : '<p class="note">Загружаем список…</p>'; return `<p class="txt">На доске почёта в мэрии пока одно имя — твоё. Общий рейтинг появляется в онлайне.</p>${row(`<span class="tile disp" style="--t:var(--sun);font-size:14px">1</span>`, esc(s.name), `${levelOf(s.xp).lvl} уровень, ${rankName(levelOf(s.xp).lvl).toLowerCase()}`, `<b>${num(s.xp)}</b>`)}`; } };
+  },
+  profile: (ui) => {
+    const g = ui.g; return { id: 'profile', title: 'Профиль', flag: 'S', back: toPhone(ui), html() { const s = g.save, L = levelOf(s.xp), J = Object.values(s.jobs).reduce((a, j) => a + (j?.n ?? 0), 0), W = Object.values(s.races).reduce((a, r) => a + r.wins, 0), km = s.cars.reduce((a, c) => a + c.km, 0); return `<div class="row"><img alt="" src="${ui.pics.face(s.look, '#ffc44d')}" style="width:76px;height:76px;border-radius:14px"><div><b style="font-size:17px">${esc(s.name)}</b><small>${rankName(L.lvl)}, ${L.lvl} уровень</small></div></div>${bar(L.cur / L.need, 'var(--sun)')}<p class="note">До ${L.lvl + 1} уровня: ${num(L.need - L.cur)} опыта</p>${[['wallet', 'Заработано за всё время', rub(s.stat.earned ?? 0)], ['box', 'Рабочих заданий', num(J)], ['flag', 'Побед в гонках', num(W)], ['car', 'Пройдено на своих машинах', `${num(km)} км`], ['shell', 'Ракушек найдено', `${s.shells.length} из ${SHELLS}`], ['book', 'Глав сюжета', `${s.story} из ${g.story.total}`]].map(([i, n, v]) => row(tile(i, 'var(--ink3)').replace('class="tile"', 'class="tile" data-l'), n, '', `<b>${v}</b>`)).join('')}`; }, foot: () => btn('open:closet', 'Гардероб', 'wide') + btn('open:barber', 'Причёска', 'wide') };
+  },
+  sms: (ui) => { ui.seen = ui.log.length; return { id: 'sms', title: 'Сообщения', flag: 'X', back: toPhone(ui), html: () => ui.log.map((m) => row(tile('chat', m.color), esc(m.from), esc(m.text))).join('') || '<p class="note">Пока никто не написал.</p>' }; },
+  radio: (ui) => { const g = ui.g; return { id: 'radio', title: 'Радио', flag: 'G', back: toPhone(ui), html: () => `${STATIONS.map((s, i) => row(tile('music', i === g.store.set.station ? 'var(--aqua)' : 'var(--dim)'), s.name, i === g.store.set.station && g.audio.radio?.playing ? `Играет «${g.audio.radio.title}»` : s.motto, i === g.store.set.station ? '<span class="lock" style="color:var(--aqua)">Включено</span>' : btn('st:' + i, 'Включить', 's'))).join('')}<p class="note">Музыка пишется прямо во время игры и не повторяется, поэтому её можно спокойно показывать на стримах.</p>`, foot: () => btn('off', g.store.set.station < 0 ? 'Радио выключено' : 'Выключить', 'wide', g.store.set.station < 0), acts: { st: (i) => { g.store.set.station = +i; g.store.saveSettings(); g.audio.radioOn(true); ui.refresh(); }, off: () => { g.store.set.station = -1; g.store.saveSettings(); g.audio.radioOn(false); ui.refresh(); } } }; },
+
+  settings: (ui) => {
+    const g = ui.g, S = g.store.set, save = () => { g.store.saveSettings(); g.applySettings(); }; const seg = (k: string, cur: string, L: [string, string][]) => `<div class="seg">${L.map(([v, n]) => `<button class="chip${v === cur ? ' on' : ''}" data-a="${k}:${v}">${n}</button>`).join('')}</div>`, tg = (k: string, n: string, on: boolean, sub = '') => `<button class="row${on ? ' on' : ''}" data-a="tg:${k}" role="switch" aria-checked="${on}"><span></span><div><b>${n}</b>${sub ? `<small>${sub}</small>` : ''}</div><i class="sw2"></i></button>`, rg = (k: string, n: string, v: number, a: number, b: number) => `<div class="row"><span></span><div><b>${n}</b><input type="range" min="${a}" max="${b}" step="0.05" value="${v}" data-i="${k}" aria-label="${n}"></div><span></span></div>`;
+    return {
+      id: 'settings', title: 'Настройки', flag: 'C', live: false, back: toPhone(ui), bal: false,
+      html: () => `<div class="sec">Управление машиной</div>${seg('steer', S.steer, [['buttons', 'Кнопки'], ['wheel', 'Руль'], ['tilt', 'Наклон']])}${rg('sens', 'Чувствительность камеры', S.sens, 0.4, 2)}${rg('hud', 'Размер кнопок', S.hudScale, 0.8, 1.3)}${tg('left', 'Зеркальная раскладка', S.left, 'Джойстик справа, кнопки слева')}${tg('invert', 'Инверсия камеры', S.invert)}${tg('autoAlign', 'Камера сама следит за машиной', S.autoAlign)}${tg('vibro', 'Вибрация', S.vibro)}
+        <div class="sec">Звук</div>${rg('music', 'Музыка', S.music, 0, 1)}${rg('sfx', 'Эффекты', S.sfx, 0, 1)}
+        <div class="sec">Графика</div>${seg('q', g.gfx.quality, [['low', 'Лёгкая'], ['medium', 'Средняя'], ['high', 'Высокая'], ['ultra', 'Максимум']])}${tg('auto', 'Подстраивать под телефон', S.auto, 'Снижает качество, если игра тормозит')}${tg('fps30', 'Экономия батареи', S.fps30, '30 кадров в секунду')}${document.fullscreenEnabled && __TARGET__ !== 'yandex' && __TARGET__ !== 'android' ? `<div style="margin-top:10px">${btn('full', 'На весь экран', 'wide')}</div>` : ''}
+        <div class="sec">Игра</div>${btn('open:help', 'Как играть', 'wide')}<div style="height:8px"></div>${btn('open:legal', 'Конфиденциальность', 'wide')}<div style="height:8px"></div>${g.net.online ? '' : btn('reset', 'Начать заново', 'wide')}<p class="note">ПРИБОЙ ${__VERSION__}. Кадров в секунду: ${Math.round(g.gfx.fps)}.</p>`,
+      input: { sens: (v) => { S.sens = +v; save(); }, hud: (v) => { S.hudScale = +v; save(); }, music: (v) => { S.music = +v; save(); }, sfx: (v) => { S.sfx = +v; save(); } },
+      acts: {
+        steer: (v) => { S.steer = v as typeof S.steer; save(); ui.open('settings'); }, q: (v) => { S.auto = false; g.setQuality(v as Quality); ui.repaint(); }, tg: (k) => { const o = S as unknown as Record<string, boolean>; o[k] = !o[k]; save(); ui.repaint(); },
+        full: () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen().catch(() => ui.toast('Браузер не разрешил полный экран', 'info', 'info')); },
+        reset: () => void (async () => { if (await ui.ask('Начать заново?', 'Деньги, машины и сюжет этой игры сотрутся без возможности вернуть.', 'Стереть всё')) { g.store.reset(); location.reload(); } })(),
+      },
+    };
+  },
+  help: (ui) => ({ id: 'help', title: 'Как играть', flag: 'K', back: () => ui.open('settings'), html: () => `${row(tile('star', 'var(--coral)'), 'Иди за коралловой меткой', 'Это сюжет. Он знакомит с городом и дарит первую машину.')}${row(tile('box', 'var(--sun)'), 'Нужны деньги — работай', 'Восемь профессий. Разряд растёт, и платят больше.')}${row(tile('car', 'var(--sky)'), 'Машина далеко?', 'Вызови её в телефоне. Сломалась — там же есть механик.')}${row(tile('coffee', 'var(--green)'), 'Вложись в дело', 'Кофейня приносит деньги, даже когда игра закрыта.')}${row(tile('siren', 'var(--coral)'), 'Мигалки', 'За аварии, драки и угон ищет полиция. Скройся из виду или остановись и заплати штраф.')}${row(tile('camera', 'var(--dim)'), 'Камеры', 'Стоят на шоссе и проспектах. Штраф начинается с превышения на 20 км/ч.')}${ui.coarse ? '' : `<div class="sec">Клавиши</div><p class="txt">WASD — ходить и ехать, Shift — бег, Пробел — прыжок и ручник, E — действие, F — сесть и выйти, Q или мышь — удар, C — вид, H — гудок, R — радио, L — фары, G — сирена, M — карта, P — телефон, B — жесты.</p>`}` }),
+  legal: (ui) => ({ id: 'legal', title: 'Конфиденциальность', flag: 'S', back: () => ui.open('settings'), html: () => `<p class="txt"><b>Одиночная игра.</b> Прогресс и настройки хранятся только на твоём устройстве${__TARGET__ === 'yandex' ? ' и в облаке Яндекс Игр' : ''}. Игра не спрашивает имя, телефон или почту и не следит за тобой.</p><p class="txt"><b>Онлайн.</b> Сервер хранит придуманное имя персонажа, внешность, прогресс, сообщения чата за последние сутки и технический адрес подключения для защиты от нарушителей.</p><p class="txt"><b>Покупки.</b> Платёжные данные обрабатывает магазин приложений или платёжный сервис. К игре они не попадают.</p><p class="txt"><b>Удаление.</b> «Начать заново» в настройках стирает данные одиночной игры. Онлайн-профиль удаляет администрация по запросу.</p>` }),
+  ...{ emotes: ((ui: UI): Sheet | null => { emotes(ui); return null; }) as Make, photo: ((ui: UI): Sheet | null => { photo(ui); return null; }) as Make },
+};
+
+const records = (b: Record<string, number>) => Object.keys(b).length ? FISH.filter((f) => b[f.id]).map((f) => `<p class="note" style="display:flex;justify-content:space-between;margin:5px 0"><span>${f.name}</span><b>${b[f.id].toFixed(2).replace('.', ',')} кг</b></p>`).join('') : '<p class="note">Ещё ничего не поймано.</p>';
+const seenSms = (ui: UI) => ui.seen >= ui.log.length;
+export const sellPrice = (c: OwnedCar) => { const P = CAR_PRICE[c.id].price, up = Object.values(c.parts).reduce((x, l) => x + (partCost(P, 1) * l * (l + 1)) / 2, 0); return Math.round((P * 0.55 + up * 0.35) * (0.6 + 0.4 * (c.hp / 100))); };
+
+/** Гардероб и магазин одежды: примерка сразу на персонаже. */
+function wardrobe(ui: UI, shop: boolean): Sheet | null {
+  const g = ui.g; if (g.player.car) { ui.toast('Сначала выйди из машины', 'info', 'shirt'); return null; } if (g.jobs.active) { ui.toast('На смене нужна форма', 'info', 'shirt'); return null; }
+  let slot: Slot = 'top', on: Look = { ...g.save.look }, sel: string | null = null; const S: [Slot, string][] = [['top', 'Верх'], ['bottom', 'Низ'], ['shoes', 'Обувь'], ['hat', 'Голова'], ['acc', 'Детали']], O = new Orbit(g, () => ({ x: g.player.x, y: g.player.y, z: g.player.z }), { a: g.player.yaw + 0.25, p: 0.1, d: 3.6, h: 0.95, min: 1.8, max: 5 }); g.player.h.mode = 'free';
+  const wear = () => { const c = sel ? CLOTH[sel] : null; if (!c) return; if (!g.save.cloth.includes(c.id)) { if (!g.act({ t: 'cloth', id: c.id }).ok) return; } else if (!g.act({ t: 'look', look: { ...g.save.look, [c.slot]: c.id } }).ok) return; on = { ...g.save.look }; sel = null; g.setLook(on); ui.refresh(); };
+  return {
+    id: shop ? 'clothes' : 'closet', title: shop ? 'Магазин «Бриз»' : 'Гардероб', side: true, flag: 'H', back: shop ? undefined : () => ui.open('phone'),
+    html() { const have = g.save.cloth, L = CLOTHES.filter((c) => c.slot === slot && (shop ? !c.work && !c.season : have.includes(c.id))); return `<div class="tabs">${S.map(([k, n]) => `<button class="chip${k === slot ? ' on' : ''}" data-a="slot:${k}">${n}</button>`).join('')}</div><div class="grid2">${L.map((c) => `<button class="card${(sel ?? g.save.look[slot]) === c.id ? ' on' : ''}" data-a="try:${c.id}"><span style="display:flex;gap:9px;align-items:center">${c.style ? `<i style="flex:none;width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,${c.c1} 52%,${c.c2} 52%);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.25)"></i>` : ''}${c.name}</span>${g.save.look[slot] === c.id ? '<small>Надето</small>' : have.includes(c.id) ? '<small>Есть в гардеробе</small>' : price(c.price, c.pearl)}</button>`).join('')}</div>`; },
+    foot() { const c = sel ? CLOTH[sel] : null; if (!c || sel === g.save.look[slot]) return `<span class="note" style="margin:0">Нажми на вещь, чтобы примерить.</span>`; return btn('wear', g.save.cloth.includes(c.id) ? 'Надеть' : c.pearl ? `Купить за ${pearls(c.pearl)}` : `Купить за ${rub(c.price)}`, 'go wide'); },
+    acts: { slot: (k) => { slot = k as Slot; sel = null; on = { ...g.save.look }; g.setLook(on); O.h = k === 'shoes' ? 0.45 : k === 'hat' || k === 'acc' ? 1.45 : 0.95; O.d = k === 'shoes' ? 2.2 : k === 'hat' || k === 'acc' ? 1.9 : 3.6; ui.refresh(); }, try: (id) => { sel = id; on = { ...g.save.look, [slot]: id }; g.setLook(on); ui.refresh(); }, wear },
+    frame: (dt) => O.update(dt), closed: () => { O.end(); g.setLook(g.save.look); },
+  };
+}
+
+// ── Внешность (создание персонажа и парикмахерская) ─────────────────────────
+export const faceHtml = (l: Look, full = false) => `${full ? '' : ''}<div class="sec">Причёска</div><div class="seg">${HAIRS.map((n, i) => `<button class="chip${l.hair === i ? ' on' : ''}" data-a="hair:${i}">${n}</button>`).join('')}</div><div class="sec">Цвет волос</div><div class="sw">${HAIR_COLORS.map((c, i) => `<button class="swt${l.hairC === i ? ' on' : ''}" style="--c:${c}" data-a="hairC:${i}" aria-label="Цвет волос ${i + 1}"></button>`).join('')}</div>${l.sex ? '' : `<div class="sec">Лицо</div><div class="seg">${FACES.map((n, i) => `<button class="chip${l.face === i ? ' on' : ''}" data-a="face:${i}">${n}</button>`).join('')}</div>`}`;
+export const faceActs = (get: () => Look, set: (l: Look) => void) => ({ hair: (i: string) => set({ ...get(), hair: +i }), hairC: (i: string) => set({ ...get(), hairC: +i }), face: (i: string) => set({ ...get(), face: +i }) });
+
+/** Жесты: маленькая панель у правого края. */
+function emotes(ui: UI) {
+  const g = ui.g, old = ui.root.querySelector('.emo'); if (old) { old.remove(); return; } if (g.player.car || g.player.busy || g.player.swim || g.player.prop) return; const E: [Mode, string, string][] = [['wave', 'Привет', 'hand'], ['dance', 'Танец', 'music'], ['cheer', 'Ура', 'star'], ['talk', 'Болтать', 'chat'], ['phone', 'Звонок', 'phone'], ['bench', 'Присесть', 'down'], ['handsup', 'Сдаюсь', 'alert'], ['free', 'Стоп', 'x']];
+  const e = document.createElement('div'); e.className = 'emo'; e.innerHTML = E.map(([m, n, i]) => `<button data-m="${m}">${ic(i, 22)}${n}</button>`).join(''); ui.root.append(e); const off = () => { e.remove(); removeEventListener('pointerdown', out, true); }, out = (ev: Event) => { if (!e.contains(ev.target as Node)) off(); }; setTimeout(() => addEventListener('pointerdown', out, true), 0);
+  e.addEventListener('click', (ev) => { const m = (ev.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m as Mode | undefined; if (!m) return; g.player.h.mode = m; g.net.emote(m); g.audio.sfx('click'); off(); });
+}
+/** Фоторежим: свободная камера вокруг героя и снимок с рамкой. */
+function photo(ui: UI) {
+  const g = ui.g; if (g.jobs.active && g.player.car && g.player.car.body.speed > 2) { ui.toast('Сначала остановись', 'info', 'camera'); return; } ui.hideHud(true); ui.hold++; const T = () => ({ x: g.px, y: g.py, z: g.pz }), yaw = g.player.car ? g.player.car.body.yaw : g.player.yaw; let a = yaw + 0.6, p = 0.14, d = g.player.car ? 7 : 3.4; const h = g.player.car ? 0.8 : 1.2; const e = document.createElement('div'); e.className = 'ph'; e.innerHTML = `${btn('x', 'Выйти')}${btn('snap', `${ic('camera', 19)}Снимок`, 'go')}`; ui.root.append(e); let on = true, busy = false; const V = g.cam.cam.position.clone(), L = V.clone();
+  const loop = () => { if (!on) return; requestAnimationFrame(loop); const I = g.input; a -= I.dragX * 0.007; p = Math.max(-0.05, Math.min(1.2, p + I.dragY * 0.005)); if (I.zoom) d = Math.max(1.4, Math.min(26, d * (1 + I.zoom * 0.09))); I.dragX = I.dragY = 0; const t = T(), y = t.y + h, c = Math.cos(p); V.set(t.x + Math.sin(a) * c * d, y + Math.sin(p) * d, t.z + Math.cos(a) * c * d); V.y = Math.max(V.y, g.city.ground.height(V.x, V.z) + 0.25); g.cam.cine = { p: V, t: L.set(t.x, y, t.z), fov: 48 }; }; requestAnimationFrame(loop);
+  const end = () => { on = false; e.remove(); ui.hideHud(false); ui.hold--; g.cam.cine = null; g.cam.snap(); };
+  e.addEventListener('click', (ev) => { const k = (ev.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a; if (k === 'x') end(); else if (k === 'snap' && !busy) { busy = true; g.audio.sfx('shutter'); const url = g.snapshot(); void ui.box(`<h2>Привет из Прибойска</h2><img class="shot" alt="Снимок города" src="${url}"><p class="note">Нажми на снимок и держи, чтобы сохранить или отправить другу.</p>`, [{ t: 'Ещё кадр' }, { t: 'Готово', c: 'go' }]).then((i) => { busy = false; if (i === 1) end(); }); } });
+}
+void clock;

@@ -1,0 +1,100 @@
+// Рендер: загрузка города, настройки качества, динамическое разрешение, живые детали (колесо, ветряки, маяк).
+import * as THREE from 'three';
+import { clamp, damp, TAU } from '../core/math';
+import { buildAtlas } from '../world/atlas';
+import { buildCity, type City } from '../world/city';
+import { Environment } from '../world/environment';
+import { HALF, SURF, WATER_Y } from '../world/ground';
+import { makeCharMaterial, makeGlowMaterial, makeLeafDepth, makeLeafMaterial, makeTerrainMaterial, makeWorldMaterial, U } from '../world/materials';
+import type { Fx } from './fx';
+
+export type Quality = 'low' | 'medium' | 'high' | 'ultra';
+export interface QSet { pr: number; shadow: number; shadowR: number; near: number; far: number; atlas: number; peds: number; cars: number; aa: boolean; fx: number; soft: boolean }
+export const QUALITY: Record<Quality, QSet> = {
+  low: { pr: 0.85, shadow: 0, shadowR: 30, near: 60, far: 420, atlas: 128, peds: 8, cars: 8, aa: false, fx: 0.45, soft: false },
+  medium: { pr: 1.15, shadow: 1024, shadowR: 38, near: 95, far: 720, atlas: 256, peds: 14, cars: 13, aa: false, fx: 0.8, soft: false },
+  high: { pr: 1.6, shadow: 2048, shadowR: 58, near: 140, far: 1050, atlas: 256, peds: 20, cars: 18, aa: true, fx: 1, soft: true },
+  ultra: { pr: 2, shadow: 2048, shadowR: 72, near: 190, far: 1500, atlas: 512, peds: 28, cars: 24, aa: true, fx: 1, soft: true },
+};
+/** Предварительный выбор по железу; дальше подстраивается по кадрам. */
+export function guessQuality(): Quality {
+  const mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 4, cores = navigator.hardwareConcurrency ?? 4, mobile = matchMedia('(pointer: coarse)').matches;
+  let gpu = ''; try { const c = document.createElement('canvas').getContext('webgl'); const e = c?.getExtension('WEBGL_debug_renderer_info'); gpu = e ? String(c!.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; c?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* нет сведений о видеочипе */ }
+  if (/swiftshader|llvmpipe|software/i.test(gpu)) return 'low';
+  if (/Mali-(4|T|G3|G5[0-2])|Adreno.{0,8}(3\d\d|4\d\d|50\d|51\d|610)|PowerVR.*(GE|Rogue)/i.test(gpu)) return 'low';
+  if (!mobile) return mem >= 8 && cores >= 8 ? 'high' : 'medium';
+  if (/Adreno.{0,8}(7[3-9]\d|8\d\d)|Mali-G(7[1-9]\d|6\d\d|9)|Immortalis|Apple GPU/i.test(gpu)) return 'high';
+  return mem >= 6 && cores >= 8 ? 'medium' : mem <= 3 ? 'low' : 'medium';
+}
+
+export class Gfx {
+  r!: THREE.WebGLRenderer; scene = new THREE.Scene(); env!: Environment; city!: City; q: QSet; quality: Quality;
+  private canvas: HTMLCanvasElement; private scale = 1; private wheelA = 0; private rim!: THREE.Mesh; private cabs!: THREE.InstancedMesh; private blades!: THREE.InstancedMesh; private beam!: THREE.Mesh; private m = new THREE.Matrix4(); private qt = new THREE.Quaternion(); private eu = new THREE.Euler(); private v = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1);
+  dynamicRes = true; fps = 60; private acc = 0; private frames = 0; private slowT = 0;
+  onSlow: (() => void) | null = null;
+  constructor(canvas: HTMLCanvasElement, quality: Quality) { this.canvas = canvas; this.quality = quality; this.q = { ...QUALITY[quality] }; }
+
+  async init(step: (k: number, label: string) => void) {
+    const wait = () => new Promise<void>((r) => setTimeout(r, 0)), q = this.q;
+    this.r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: q.aa, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: !!(window as { __shot?: boolean }).__shot });
+    this.r.toneMapping = THREE.CustomToneMapping; this.r.shadowMap.enabled = q.shadow > 0; this.r.shadowMap.type = q.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; this.r.info.autoReset = true;
+    step(0.04, 'Рисуем фасады'); await wait();
+    const at = await buildAtlas(q.atlas, (k) => step(0.04 + k * 0.4, 'Рисуем фасады')); at.tex.anisotropy = q.soft ? 8 : 2; U.uAtlas.value = at.tex;
+    step(0.46, 'Строим Прибойск'); await wait();
+    const city = (this.city = buildCity()); step(0.78, 'Сажаем деревья'); await wait();
+    const park = city.blocks[8], inPark = (x: number, z: number) => { const p = park.poly; let c = false; for (let i = 0, j = 3; i < 4; j = i++) if (p[i][1] > z !== p[j][1] > z && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c ? 1 : 0; };
+    for (const m of city.ground.meshes(makeTerrainMaterial(), inPark)) this.scene.add(m);
+    const mat = makeWorldMaterial(); city.chunks.finish(mat, makeLeafMaterial(), makeLeafDepth(), makeGlowMaterial('pool'), makeGlowMaterial('sprite')); this.scene.add(city.chunks.root);
+    step(0.9, 'Запускаем прибой'); await wait();
+    U.uHeight.value = city.ground.heightTexture(); this.env = new Environment(this.scene, WATER_Y, HALF); this.env.sun.castShadow = q.shadow > 0; this.env.sun.shadow.mapSize.set(q.shadow || 512, q.shadow || 512); this.env.sun.shadow.bias = -0.0006; this.env.sun.shadow.normalBias = 0.05;
+    this.props(mat); this.resize(); step(0.97, 'Почти готово'); await wait();
+  }
+
+  private props(mat: THREE.Material) {
+    const c = this.city, f = c.ferris; this.rim = new THREE.Mesh(f.rim.build()!, mat); this.rim.position.set(...f.hub); this.rim.castShadow = true; this.scene.add(this.rim);
+    this.cabs = new THREE.InstancedMesh(f.cab.build()!, mat, f.N); this.cabs.frustumCulled = false; const C = ['#ff5a3c', '#ffc44d', '#25c2b7', '#f7fbf8'].map((x) => new THREE.Color(x)); void C; this.scene.add(this.cabs);
+    this.blades = new THREE.InstancedMesh(c.blades.build()!, mat, c.turbines.length); this.blades.frustumCulled = false; this.scene.add(this.blades);
+    const g = new THREE.BufferGeometry(), p: number[] = [], col: number[] = [], q: number[] = [], ix: number[] = []; for (const s of [1, -1]) for (const v of [0, 1]) { const b = p.length / 3; for (let i = 0; i <= 5; i++) for (const u of [-1, 1]) { const t = i / 5, w = u * (0.7 + t * 11); p.push(v ? 0 : w, v ? w * 0.5 : 0, s * (2.2 + t * 190)); col.push(0.42, 0.37, 0.25); q.push(u, t); } for (let i = 0; i < 5; i++) { const a = b + i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aCol', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aQ', new THREE.Float32BufferAttribute(q, 2)); g.setIndex(ix);
+    this.beam = new THREE.Mesh(g, makeGlowMaterial('beam')); this.beam.position.set(...c.lighthouse.top); this.beam.frustumCulled = false; this.beam.renderOrder = 7; this.scene.add(this.beam);
+  }
+  /** Угол колеса обозрения — нужен и для поездки игрока. */
+  get wheelAngle() { return this.wheelA; }
+  cabin(i: number, out: THREE.Vector3) { const f = this.city.ferris, a = this.wheelA + (i / f.N) * TAU; return out.set(f.hub[0] + Math.cos(a) * f.R, f.hub[1] + Math.sin(a) * f.R, f.hub[2]); }
+
+  animate(dt: number, t: number, fx: Fx, cx: number, cz: number) {
+    const f = this.city.ferris; this.wheelA = (this.wheelA + dt * 0.085) % TAU; this.rim.rotation.z = this.wheelA;
+    const near = Math.hypot(cx - f.hub[0], cz - f.hub[2]) < this.q.far; this.cabs.visible = this.rim.visible = near;
+    if (near) { for (let i = 0; i < f.N; i++) { this.cabin(i, this.v); this.eu.set(0, 0, Math.sin(t * 1.3 + i) * 0.03); this.m.compose(this.v, this.qt.setFromEuler(this.eu), this.one); this.cabs.setMatrixAt(i, this.m); } this.cabs.instanceMatrix.needsUpdate = true; }
+    this.city.turbines.forEach((w, i) => { this.eu.set(0, w.yaw, t * 0.9 + i * 1.7, 'YXZ'); this.m.compose(this.v.set(w.x, w.y, w.z), this.qt.setFromEuler(this.eu), this.one); this.blades.setMatrixAt(i, this.m); }); this.eu.order = 'XYZ'; this.blades.instanceMatrix.needsUpdate = true;
+    this.beam.visible = U.uNight.value > 0.25; this.beam.rotation.y = t * 0.55;
+    for (const [x, y, z, R] of this.city.fountains) if (Math.hypot(x - cx, z - cz) < 60) for (let i = 0; i < 2; i++) fx.fountain(x, y, z, R);
+  }
+
+  resize() {
+    const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, this.q.pr) * this.scale; this.r.setPixelRatio(pr); this.r.setSize(w, h, false);
+  }
+  render(cam: THREE.PerspectiveCamera, dt: number, fx: number, fy: number, fz: number) {
+    const a = innerWidth / innerHeight; if (Math.abs(cam.aspect - a) > 0.001) { cam.aspect = a; cam.updateProjectionMatrix(); this.resize(); }
+    cam.updateMatrixWorld(); const p = cam.position;
+    if (this.q.shadow) this.env.followShadow(fx, fy, fz, this.q.shadowR);
+    this.city.chunks.cull(p.x, p.z, this.q.near, this.q.far, U.uNight.value);
+    this.r.render(this.scene, cam);
+    this.adapt(dt);
+  }
+  private adapt(dt: number) {
+    this.acc += dt; this.frames++; if (this.acc < 0.5) return;
+    this.fps = damp(this.fps, this.frames / this.acc, 3, this.acc); const inst = this.frames / this.acc; this.acc = 0; this.frames = 0;
+    if (!this.dynamicRes) return;
+    const s = clamp(inst < 27 ? this.scale - 0.08 : inst > 50 ? this.scale + 0.03 : this.scale, 0.6, 1); if (Math.abs(s - this.scale) > 0.001) { this.scale = s; this.resize(); }
+    if (inst < 23 && s <= 0.61) { this.slowT += 0.5; if (this.slowT > 6) { this.slowT = -20; this.onSlow?.(); } } else this.slowT = Math.max(0, this.slowT - 0.25);
+  }
+  /** Меняет качество на ходу (сглаживание и атлас — после перезапуска). */
+  setQuality(q: Quality) {
+    const o = this.q; this.quality = q; this.q = { ...QUALITY[q], aa: o.aa, atlas: o.atlas, soft: o.soft };
+    const had = o.shadow > 0, has = this.q.shadow > 0; if (o.shadow !== this.q.shadow) { this.env.sun.shadow.map?.dispose(); this.env.sun.shadow.map = null as never; this.env.sun.shadow.mapSize.set(this.q.shadow || 512, this.q.shadow || 512); }
+    this.env.sun.castShadow = has; this.r.shadowMap.enabled = has; if (had !== has) this.scene.traverse((x) => { const m = (x as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
+    this.scale = 1; this.resize();
+  }
+}
+export { SURF, makeCharMaterial };

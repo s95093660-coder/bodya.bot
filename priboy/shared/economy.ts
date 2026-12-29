@@ -1,0 +1,130 @@
+// Экономика: чистая функция «состояние + действие → новое состояние».
+// Один и тот же код считает деньги офлайн и на сервере, поэтому клиенту верить не нужно.
+import { BIZ, BIZ_MAX, bizRate, bizUpCost, CAR_PRICE, DAILY, FISH, FOOD, FUEL_PRICE, HOMES, JOB, levelOf, NEONS, PACKS, PAINTS, partCost, PART_MAX, PEARL_RUB, PLATE_PEARL, PROMO, RACES, rankOf, RENAME_COST, repairCost, RIMS, rimCost, SEASON, SEASON_FREE, SEASON_PREM, SEASON_PRICE, SHELLS, spoilerCost, SPOILERS, STARTER, TASKS, VIP_DAYS, VIP_PRICE, type JobId, type Part, type Reward } from './catalog.ts';
+import { cleanLook, CLOTH, DEFAULT_LOOK, type Look } from './wardrobe.ts';
+
+export interface OwnedCar { id: string; paint: string; plate: string; rim: number; spoiler: number; neon: string; kit: number; parts: Record<Part, number>; fuel: number; hp: number; km: number }
+export interface Save {
+  v: 1; name: string; look: Look; made: boolean; created: number; last: number;
+  rub: number; pearl: number; xp: number;
+  cars: OwnedCar[]; active: number; homes: string[]; biz: Record<string, { lvl: number; t: number }>; cloth: string[];
+  story: number; jobs: Partial<Record<JobId, { xp: number; n: number }>>; jobT: Partial<Record<string, number>>;
+  fish: { id: string; w: number }[]; bestFish: Record<string, number>;
+  daily: { day: number; streak: number }; tasks: { day: number; list: { id: string; n: number; done: boolean }[] };
+  season: { id: string; xp: number; free: number[]; prem: number[]; premium: boolean };
+  vip: number; promo: string[]; shells: number[]; races: Record<string, { best: number; wins: number }>; sku: Record<string, number>;
+  adT: number; adN: number; stat: Record<string, number>; fines: number; day0: number;
+}
+export type Action =
+  | { t: 'job'; job: JobId; dist: number; q: number } | { t: 'fish'; id: string; w: number } | { t: 'sellFish' }
+  | { t: 'buyCar'; id: string; paint: string; plate: string } | { t: 'giveCar'; id: string; paint: string; plate: string } | { t: 'sellCar'; i: number } | { t: 'active'; i: number } | { t: 'carState'; i: number; fuel: number; hp: number; km: number }
+  | { t: 'paint'; i: number; c: string } | { t: 'neon'; i: number; c: string } | { t: 'rim'; i: number; n: number } | { t: 'spoiler'; i: number; n: number } | { t: 'part'; i: number; p: Part } | { t: 'plate'; i: number; plate: string } | { t: 'fuel'; i: number; l: number } | { t: 'repair'; i: number }
+  | { t: 'cloth'; id: string } | { t: 'look'; look: Look } | { t: 'name'; name: string; look: Look } | { t: 'rename'; name: string }
+  | { t: 'home'; id: string } | { t: 'biz'; id: string } | { t: 'bizUp'; id: string } | { t: 'collect' }
+  | { t: 'daily' } | { t: 'task'; id: string } | { t: 'season'; lvl: number; prem: boolean } | { t: 'seasonBuy' } | { t: 'vip' } | { t: 'exchange'; n: number }
+  | { t: 'promo'; code: string } | { t: 'fine'; sum: number; why: string } | { t: 'race'; id: string; place: number; time: number } | { t: 'raceFee'; id: string } | { t: 'story'; step: number } | { t: 'shell'; i: number }
+  | { t: 'food'; id: string } | { t: 'ad'; kind: 'cash' | 'double'; sum?: number } | { t: 'progress'; ev: string; n: number } | { t: 'iap'; sku: string } | { t: 'spend'; sum: number; why: string };
+export interface Result { ok: boolean; err?: string; rub?: number; pearl?: number; xp?: number; up?: number; reward?: Reward; text?: string; rank?: number }
+
+export const DAY = 86400000;
+export const dayOf = (t: number) => Math.floor((t + 3 * 3600000) / DAY); // сутки по московскому времени
+export const STORY: { rub: number; xp: number; pearl?: number; car?: string }[] = [
+  { rub: 3500, xp: 20 }, { rub: 800, xp: 25 }, { rub: 1200, xp: 40 }, { rub: 0, xp: 40, car: 'volna' }, { rub: 1500, xp: 45 }, { rub: 2500, xp: 60 }, { rub: 3000, xp: 70 }, { rub: 4000, xp: 80, pearl: 10 }, { rub: 6000, xp: 90 }, { rub: 8000, xp: 110 }, { rub: 9000, xp: 120 }, { rub: 14000, xp: 150 }, { rub: 20000, xp: 200, pearl: 20 }, { rub: 60000, xp: 400, pearl: 60 },
+];
+
+export function newSave(name = '', now = 0): Save {
+  return { v: 1, name, look: { ...DEFAULT_LOOK }, made: false, created: now, last: now, rub: 0, pearl: 0, xp: 0, cars: [], active: -1, homes: [], biz: {}, cloth: ['tee_white', 'jeans_blue', 'sneak_white', 'none_hat', 'none_acc'], story: 0, jobs: {}, jobT: {}, fish: [], bestFish: {}, daily: { day: 0, streak: 0 }, tasks: { day: 0, list: [] }, season: { id: SEASON.id, xp: 0, free: [], prem: [], premium: false }, vip: 0, promo: [], shells: [], races: {}, sku: {}, adT: 0, adN: 0, stat: {}, fines: 0, day0: dayOf(now) };
+}
+export const slots = (s: Save) => 1 + Math.max(0, ...s.homes.map((h) => (HOMES.find((x) => x.id === h)?.slots ?? 1) - 1));
+export const isVip = (s: Save, now: number) => s.vip > now;
+export const seasonLevel = (s: Save) => Math.min(SEASON.levels, Math.floor(s.season.xp / SEASON.xpPer));
+export const offlineCap = (s: Save, now: number) => (isVip(s, now) ? 16 : 8) * 3600000;
+export function bizIncome(s: Save, now: number): number { let sum = 0; for (const b of BIZ) { const o = s.biz[b.id]; if (o) sum += (bizRate(b, o.lvl) * Math.min(Math.max(0, now - o.t), offlineCap(s, now))) / 3600000; } return Math.floor(sum); }
+export const seasonXpOf = (s: Save) => ({ lvl: seasonLevel(s), cur: s.season.xp % SEASON.xpPer });
+
+/** Три задания дня: одинаковы для всех в течение суток, но разные каждый день. */
+export function tasksFor(day: number, lvl: number): string[] {
+  const pool = TASKS.filter((t) => !(t.ev === 'taxi' && lvl < 2) && !(t.ev === 'race' && lvl < 2)), out: string[] = [];
+  let h = (day * 2654435761) >>> 0; while (out.length < 3) { h = (Math.imul(h ^ (h >>> 15), 2246822519) + 40503) >>> 0; const t = pool[h % pool.length].id; if (!out.includes(t)) out.push(t); }
+  return out;
+}
+
+const fin = (v: unknown, a: number, b: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : a);
+const int = (v: unknown) => (Number.isInteger(v) ? (v as number) : -1);
+export const PLATE_RE = /^[АВЕКМНОРСТУХ]\d{3}[АВЕКМНОРСТУХ]{2}$/;
+export const cleanName = (n: unknown) => String(n ?? '').replace(/[^A-Za-zА-Яа-яЁё0-9_\- ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 18);
+
+/** Меняет состояние на месте. Возвращает ok:false и текст ошибки, если действие невозможно; состояние при этом не меняется. */
+export function apply(s: Save, a: Action, now: number): Result {
+  const no = (err: string): Result => ({ ok: false, err }), lvl0 = levelOf(s.xp).lvl, vip = isVip(s, now);
+  const out: Result = { ok: true };
+  const add = (rub: number) => { rub = Math.round(rub); s.rub += rub; out.rub = (out.rub ?? 0) + rub; if (rub > 0) s.stat.earned = (s.stat.earned ?? 0) + rub; };
+  const pay = (rub: number) => { if (s.rub < rub) return false; s.rub -= rub; out.rub = (out.rub ?? 0) - rub; s.stat.spent = (s.stat.spent ?? 0) + rub; return true; };
+  const payP = (p: number) => { if (s.pearl < p) return false; s.pearl -= p; out.pearl = (out.pearl ?? 0) - p; return true; };
+  const xp = (n: number) => { n = Math.round(n * (vip ? 1.25 : 1)); s.xp += n; out.xp = (out.xp ?? 0) + n; s.season.xp += n; };
+  const give = (r: Reward) => { if (r.rub) add(r.rub); if (r.pearl) { s.pearl += r.pearl; out.pearl = (out.pearl ?? 0) + r.pearl; } if (r.xp) xp(r.xp); if (r.cloth && !s.cloth.includes(r.cloth)) s.cloth.push(r.cloth); if (r.fuel) for (const c of s.cars) c.fuel = 1; out.reward = r; };
+  const roll = () => { const d = dayOf(now); if (s.tasks.day !== d) s.tasks = { day: d, list: tasksFor(d, lvl0).map((id) => ({ id, n: 0, done: false })) }; };
+  const prog = (ev: string, n: number) => { roll(); for (const t of s.tasks.list) { const D = TASKS.find((x) => x.id === t.id); if (D && !t.done && D.ev === ev) t.n = Math.min(D.n, t.n + n); } s.stat[ev] = (s.stat[ev] ?? 0) + n; };
+  const car = (i: unknown): OwnedCar | null => s.cars[int(i)] ?? null;
+  const gap = (k: string, sec: number) => { const l = s.jobT[k] ?? 0; if (now - l < sec * 1000) return false; s.jobT[k] = now; return true; };
+  const newCar = (id: string, paint: string, plate: string): OwnedCar => ({ id, paint: PAINTS.some((p) => p.c === paint) ? paint : PAINTS[0].c, plate: PLATE_RE.test(plate) ? plate : 'М017ОР', rim: id === 'volna' || id === 'nerpa' || id === 'strizh' || id === 'pelikan' ? 0 : id === 'val' ? 2 : id === 'katran' || id === 'krab' ? 3 : id === 'nord' ? 1 : 4, spoiler: id === 'katran' ? 1 : id === 'kosatka' ? 2 : 0, neon: '', kit: 0, parts: { engine: 0, gear: 0, grip: 0, brake: 0 }, fuel: 0.75, hp: 100, km: 0 });
+
+  switch (a.t) {
+    case 'name': { const n = cleanName(a.name); if (n.length < 2) return no('Имя короче двух букв'); s.name = n; s.look = cleanLook(a.look); for (const k of ['top', 'bottom', 'shoes', 'hat', 'acc'] as const) { const c = CLOTH[s.look[k]]; if (c.price > 5500 || c.pearl || c.season || c.work) s.look[k] = DEFAULT_LOOK[k]; if (!s.cloth.includes(s.look[k])) s.cloth.push(s.look[k]); } s.made = true; break; }
+    case 'rename': { const n = cleanName(a.name); if (n.length < 2) return no('Имя короче двух букв'); if (n === s.name) return no('Это имя и так твоё'); if (!pay(RENAME_COST)) return no('Не хватает денег'); s.name = n; break; }
+    case 'job': {
+      const j = JOB[a.job]; if (!j || a.job === 'fisher') return no('Нет такой работы'); if (lvl0 < j.lvl) return no(`Нужен ${j.lvl} уровень`); if (!gap('job', j.gap)) return no('Слишком быстро');
+      const o = (s.jobs[a.job] ??= { xp: 0, n: 0 }), r0 = rankOf(o.xp), d = fin(a.dist, 0, j.maxDist), q = fin(a.q, 0, 1);
+      add((j.base + (j.per100 * d) / 100) * (1 + j.bonus * q) * (1 + 0.05 * (r0 - 1)) * (vip ? 1.25 : 1)); xp(j.xp * (0.7 + 0.5 * q)); o.xp += Math.round(j.xp * (0.6 + 0.6 * q)); o.n++; const r1 = rankOf(o.xp); if (r1 > r0) out.rank = r1; prog(a.job, 1); prog('job', 1); break;
+    }
+    case 'fish': { const f = FISH.find((x) => x.id === a.id); if (!f || f.lvl > rankOf(s.jobs.fisher?.xp ?? 0)) return no('Нет такой рыбы'); if (!gap('fish', 5)) return no('Слишком быстро'); if (s.fish.length >= 30) return no('Садок полон — сдай улов'); const w = Math.round(fin(a.w, f.min, f.max) * 100) / 100; s.fish.push({ id: f.id, w }); if (w > (s.bestFish[f.id] ?? 0)) s.bestFish[f.id] = w; const o = (s.jobs.fisher ??= { xp: 0, n: 0 }), r0 = rankOf(o.xp); o.xp += 6 + Math.round(f.fight * 10); o.n++; if (rankOf(o.xp) > r0) out.rank = rankOf(o.xp); xp(5 + f.fight * 9); prog('fish', 1); break; }
+    case 'sellFish': { if (!s.fish.length) return no('Садок пуст'); const r = rankOf(s.jobs.fisher?.xp ?? 0); let sum = 0; for (const f of s.fish) sum += (FISH.find((x) => x.id === f.id)?.price ?? 0) * f.w; add(sum * (1 + 0.05 * (r - 1)) * (vip ? 1.25 : 1)); s.fish = []; break; }
+    case 'buyCar': { const c = CAR_PRICE[a.id]; if (!c) return no('Нет такой машины'); if (lvl0 < c.lvl) return no(`Нужен ${c.lvl} уровень`); if (s.cars.length >= slots(s)) return no('Нет места: купи жильё побольше'); if (!pay(c.price)) return no('Не хватает денег'); s.cars.push(newCar(a.id, a.paint, a.plate)); s.active = s.cars.length - 1; prog('car', 1); break; }
+    case 'giveCar': return no('Недоступно');
+    case 'sellCar': { const c = car(a.i); if (!c) return no('Нет такой машины'); if (s.cars.length === 1) return no('Последнюю машину продавать нельзя'); const P = CAR_PRICE[c.id].price, up = Object.values(c.parts).reduce((x, l) => x + (partCost(P, 1) * l * (l + 1)) / 2, 0); add((P * 0.55 + up * 0.35) * (0.6 + 0.4 * (c.hp / 100))); s.cars.splice(a.i, 1); s.active = Math.min(s.active, s.cars.length - 1); break; }
+    case 'active': if (!car(a.i)) return no('Нет такой машины'); s.active = a.i; break;
+    case 'carState': { const c = car(a.i); if (!c) return no(''); c.fuel = Math.min(c.fuel, fin(a.fuel, 0, 1)); c.hp = Math.min(c.hp, fin(a.hp, 0, 100)); const d = fin(a.km, 0, 5); c.km += d; if (d > 0) prog('km', d); break; }
+    case 'paint': { const c = car(a.i), p = PAINTS.find((x) => x.c === a.c); if (!c || !p) return no('Нет такого цвета'); if (c.paint === p.c) return no('Уже этот цвет'); if (p.pearl ? !payP(p.pearl) : !pay(p.price)) return no(p.pearl ? 'Не хватает жемчуга' : 'Не хватает денег'); c.paint = p.c; prog('tune', 1); break; }
+    case 'neon': { const c = car(a.i), p = NEONS.find((x) => x.c === a.c); if (!c || !p) return no('Нет такой подсветки'); if (c.neon === p.c) return no('Уже стоит'); if (p.pearl ? !payP(p.pearl) : !pay(p.price)) return no(p.pearl ? 'Не хватает жемчуга' : 'Не хватает денег'); c.neon = p.c; prog('tune', 1); break; }
+    case 'rim': { const c = car(a.i); if (!c || !RIMS[int(a.n)]) return no('Нет таких дисков'); if (c.rim === a.n) return no('Уже стоят'); if (!pay(rimCost(CAR_PRICE[c.id].price))) return no('Не хватает денег'); c.rim = a.n; prog('tune', 1); break; }
+    case 'spoiler': { const c = car(a.i); if (!c || !SPOILERS[int(a.n)]) return no('Нет такого спойлера'); if (c.spoiler === a.n) return no('Уже стоит'); if (!pay(spoilerCost(CAR_PRICE[c.id].price, a.n))) return no('Не хватает денег'); c.spoiler = a.n; prog('tune', 1); break; }
+    case 'part': { const c = car(a.i); if (!c || !(a.p in c.parts)) return no('Нет такой детали'); if (c.parts[a.p] >= PART_MAX) return no('Уже максимум'); if (!pay(partCost(CAR_PRICE[c.id].price, c.parts[a.p] + 1))) return no('Не хватает денег'); c.parts[a.p]++; prog('tune', 1); xp(12); break; }
+    case 'plate': { const c = car(a.i); if (!c) return no('Нет такой машины'); if (!PLATE_RE.test(a.plate)) return no('Формат: буква, три цифры, две буквы'); if (!payP(PLATE_PEARL)) return no('Не хватает жемчуга'); c.plate = a.plate; break; }
+    case 'fuel': { const c = car(a.i); if (!c) return no('Нет такой машины'); const T = CAR_PRICE[c.id].tank, l = Math.min(fin(a.l, 0, T), T * (1 - c.fuel)); if (l < 0.5) return no('Бак полон'); const cost = Math.ceil(l * FUEL_PRICE); if (!pay(cost)) return no('Не хватает денег'); c.fuel = Math.min(1, c.fuel + l / T); break; }
+    case 'repair': { const c = car(a.i); if (!c) return no('Нет такой машины'); if (c.hp >= 100) return no('Машина целая'); if (!pay(repairCost(CAR_PRICE[c.id].price, c.hp))) return no('Не хватает денег'); c.hp = 100; break; }
+    case 'cloth': { const c = CLOTH[a.id]; if (!c || c.work || c.season) return no('Не продаётся'); if (s.cloth.includes(c.id)) return no('Уже куплено'); if (c.pearl ? !payP(c.pearl) : !pay(c.price)) return no(c.pearl ? 'Не хватает жемчуга' : 'Не хватает денег'); s.cloth.push(c.id); s.look = { ...s.look, [c.slot]: c.id }; prog('cloth', 1); break; }
+    case 'look': { const l = cleanLook(a.look); for (const k of ['top', 'bottom', 'shoes', 'hat', 'acc'] as const) if (!s.cloth.includes(l[k])) return no('Этой вещи нет в гардеробе'); s.look = l; break; }
+    case 'home': { const h = HOMES.find((x) => x.id === a.id); if (!h) return no('Нет такого жилья'); if (s.homes.includes(h.id)) return no('Уже твоё'); if (!pay(h.price)) return no('Не хватает денег'); s.homes.push(h.id); xp(60); break; }
+    case 'biz': { const b = BIZ.find((x) => x.id === a.id); if (!b) return no('Нет такого бизнеса'); if (s.biz[b.id]) return no('Уже твой'); if (lvl0 < b.lvl) return no(`Нужен ${b.lvl} уровень`); if (!pay(b.price)) return no('Не хватает денег'); s.biz[b.id] = { lvl: 1, t: now }; xp(90); break; }
+    case 'bizUp': { const b = BIZ.find((x) => x.id === a.id), o = b && s.biz[b.id]; if (!b || !o) return no('Это не твой бизнес'); if (o.lvl >= BIZ_MAX) return no('Уже максимум'); const inc = (bizRate(b, o.lvl) * Math.min(now - o.t, offlineCap(s, now))) / 3600000; if (!pay(bizUpCost(b, o.lvl))) return no('Не хватает денег'); add(inc); o.t = now; o.lvl++; xp(50); break; }
+    case 'collect': { const sum = bizIncome(s, now); if (sum < 1) return no('Касса пока пуста'); add(sum); for (const k in s.biz) s.biz[k].t = now; break; }
+    case 'daily': { const d = dayOf(now); if (s.daily.day === d) return no('Сегодня уже забрано'); s.daily.streak = s.daily.day === d - 1 ? (s.daily.streak % DAILY.length) + 1 : 1; s.daily.day = d; give(DAILY[s.daily.streak - 1]); break; }
+    case 'task': { roll(); const t = s.tasks.list.find((x) => x.id === a.id), D = TASKS.find((x) => x.id === a.id); if (!t || !D) return no('Нет такого задания'); if (t.done) return no('Уже забрано'); if (t.n < D.n) return no('Ещё не выполнено'); t.done = true; give({ rub: D.rub, pearl: D.pearl }); s.season.xp += D.sxp; break; }
+    case 'season': { const l = int(a.lvl), T = a.prem ? s.season.prem : s.season.free; if (l < 1 || l > SEASON.levels || l > seasonLevel(s)) return no('Уровень ещё не открыт'); if (a.prem && !s.season.premium) return no('Нужен сезонный пропуск'); if (T.includes(l)) return no('Уже забрано'); T.push(l); give((a.prem ? SEASON_PREM : SEASON_FREE)[l - 1]); break; }
+    case 'seasonBuy': if (s.season.premium) return no('Пропуск уже есть'); if (!payP(SEASON_PRICE)) return no('Не хватает жемчуга'); s.season.premium = true; break;
+    case 'vip': if (!payP(VIP_PRICE)) return no('Не хватает жемчуга'); s.vip = Math.max(now, s.vip) + VIP_DAYS * DAY; break;
+    case 'exchange': { const n = int(a.n); if (n < 1 || n > 5000) return no('Неверное количество'); if (!payP(n)) return no('Не хватает жемчуга'); add(n * PEARL_RUB); break; }
+    case 'promo': { const code = String(a.code).trim().toUpperCase().replace(/\s/g, ''), p = PROMO[code]; if (!p) return no('Такого промокода нет'); if (s.promo.includes(code)) return no('Промокод уже использован'); s.promo.push(code); give({ rub: p.rub, pearl: p.pearl, fuel: p.fuel }); out.text = p.text; break; }
+    case 'fine': { const sum = Math.min(Math.round(fin(a.sum, 0, 60000)), s.rub); s.rub -= sum; out.rub = -sum; s.fines += sum; s.stat.fines = (s.stat.fines ?? 0) + 1; break; }
+    case 'spend': { const sum = Math.round(fin(a.sum, 0, 1e7)); if (!pay(sum)) return no('Не хватает денег'); break; }
+    case 'raceFee': { const r = RACES.find((x) => x.id === a.id); if (!r) return no('Нет такой гонки'); if (lvl0 < r.lvl) return no(`Нужен ${r.lvl} уровень`); if (!pay(r.fee)) return no('Не хватает денег на взнос'); s.jobT['race_' + r.id] = now; break; }
+    case 'race': { const r = RACES.find((x) => x.id === a.id), t0 = s.jobT['race_' + a.id]; if (!r || !t0) return no('Сначала внеси взнос'); if (now - t0 < 20000) return no('Слишком быстро'); delete s.jobT['race_' + a.id]; const p = int(a.place), o = (s.races[r.id] ??= { best: 0, wins: 0 }); if (p >= 1 && p <= 3) add(r.prize[p - 1] * (vip ? 1.25 : 1)); if (p === 1) o.wins++; const tm = fin(a.time, 0, 3600000); if (r.kind === 'drift' ? tm > o.best : tm > 0 && (o.best === 0 || tm < o.best)) o.best = tm; xp(p === 1 ? 60 : p <= 3 ? 40 : 20); prog('race', 1); break; }
+    case 'story': { const st = STORY[int(a.step)]; if (!st || a.step !== s.story) return no('Другой шаг сюжета'); s.story++; if (st.rub) add(st.rub); if (st.pearl) { s.pearl += st.pearl; out.pearl = st.pearl; } xp(st.xp); if (st.car) { s.cars.push({ ...newCar(st.car, '#d8c79a', 'М017ОР'), hp: 70, fuel: 0.5 }); s.active = s.cars.length - 1; } break; }
+    case 'shell': { const i = int(a.i); if (i < 0 || i >= SHELLS) return no('Нет такой ракушки'); if (s.shells.includes(i)) return no('Уже найдена'); s.shells.push(i); const all = s.shells.length === SHELLS; give({ rub: all ? 150000 : 700 + s.shells.length * 60, pearl: all ? 100 : s.shells.length % 5 === 0 ? 5 : 0, xp: 15 }); prog('shell', 1); break; }
+    case 'food': { const f = FOOD.find((x) => x.id === a.id); if (!f) return no('Нет в меню'); if (!pay(f.price)) return no('Не хватает денег'); prog('eat', 1); break; }
+    case 'ad': { const d = dayOf(now); if (dayOf(s.adT) !== d) s.adN = 0; if (s.adN >= 12) return no('На сегодня реклама закончилась'); if (now - s.adT < 45000) return no('Подожди минутку'); s.adT = now; s.adN++; if (a.kind === 'cash') add(1800 + lvl0 * 450); else add(Math.min(fin(a.sum, 0, 30000), 3000 + lvl0 * 700)); break; }
+    case 'progress': { if (a.ev !== 'drift') return no(''); prog('drift', fin(a.n, 0, 3000)); break; }
+    case 'iap': { const p = PACKS.find((x) => x.sku === a.sku); if (p) { const first = !s.sku[p.sku]; give({ pearl: p.pearls + p.bonus + (first ? p.pearls : 0) }); s.sku[p.sku] = (s.sku[p.sku] ?? 0) + 1; } else if (a.sku === STARTER.sku) { if (s.sku.starter) return no('Набор уже куплен'); s.sku.starter = 1; give({ pearl: STARTER.pearls, rub: STARTER.cash, cloth: STARTER.cloth }); } else return no('Нет такого товара'); break; }
+    default: return no('Неизвестное действие');
+  }
+  s.last = now;
+  const l1 = levelOf(s.xp).lvl;
+  if (l1 > lvl0) { out.up = l1; let rub = 0, p = 0; for (let l = lvl0 + 1; l <= l1; l++) { rub += 600 * l; if (l % 5 === 0) p += 15; } s.rub += rub; s.pearl += p; }
+  return out;
+}
+/** Восстанавливает сохранение любой свежести: недостающие поля берутся из шаблона. */
+export function migrate(raw: unknown, now: number): Save {
+  const b = newSave('', now); if (!raw || typeof raw !== 'object') return b;
+  const o = raw as Partial<Save>, s = { ...b, ...o } as Save; s.look = cleanLook(o.look); s.season = { ...b.season, ...(o.season ?? {}) }; if (s.season.id !== SEASON.id) s.season = { ...b.season }; s.tasks = { ...b.tasks, ...(o.tasks ?? {}) }; s.daily = { ...b.daily, ...(o.daily ?? {}) };
+  for (const k of b.cloth) if (!s.cloth.includes(k)) s.cloth.push(k); for (const k of ['rub', 'pearl', 'xp'] as const) if (!Number.isFinite(s[k])) s[k] = 0; s.cars = (s.cars ?? []).filter((c) => CAR_PRICE[c.id]).map((c) => ({ ...c, parts: Object.assign({ engine: 0, gear: 0, grip: 0, brake: 0 }, c.parts) })); if (s.active >= s.cars.length) s.active = s.cars.length - 1; return s;
+}

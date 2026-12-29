@@ -323,7 +323,7 @@ export function makeCarMaterial(cu: CarUniforms): THREE.MeshLambertMaterial {
       } else if(vKind>9.5&&vKind<10.5){
         outgoingLight+=vec3(.08,.25,1.)*uLights.w*5.*step(.5,fract(uTime*2.2+.5));
       } else if(vKind>10.5&&vKind<11.5){
-        outgoingLight+=vec3(1.,.5,.05)*uLights.z*2.6*step(.5,fract(uTime*1.6));
+        outgoingLight+=vec3(1.,.5,.05)*(abs(uLights.z)>1.5?1.:step(.5,uLights.z*sign(vLocal.x)))*2.6*step(.5,fract(uTime*1.6));
       }`,
   });
   const base = m.onBeforeCompile;

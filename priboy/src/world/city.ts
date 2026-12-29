@@ -25,7 +25,7 @@ export interface City {
   poi: Record<string, Poi>; parking: Spot[]; fish: [number, number][];
   ferris: ReturnType<typeof LM.ferris>; lighthouse: ReturnType<typeof LM.lighthouse>; fountains: [number, number, number, number][];
   turbines: { x: number; y: number; z: number; yaw: number }[]; blades: MeshBuilder;
-  shells: [number, number, number][]; spawn: Spot;
+  shells: [number, number, number][]; spawn: Spot; benches: Spot[];
 }
 
 function makeBlock(roads: RoadNet, def: (typeof BLOCKS)[number]): Block {
@@ -293,17 +293,23 @@ export function buildCity(onStep?: (t: number) => void): City {
     for (const [x, z, yaw, w, d, c] of [[486, -100, -Math.PI / 2, 40, 20, '#a9b7bb'], [486, -10, -Math.PI / 2, 46, 22, '#d9b48f'], [486, 46, -Math.PI / 2, 36, 20, '#9fc4c0'], [488, 116, -Math.PI / 2, 44, 22, '#c9a690'], [540, 20, 0, 50, 24, '#b9c7c6'], [546, 100, 0, 44, 22, '#d8c7a4']] as const) { const f = new Frame(x, z, yaw); if (col.free(x, z, 9)) { warehouse(k, x, z, yaw, w, d, c, { h: rand(r, 6.5, 9) }); k.pad(f, 0, d / 2 + 5, w, 8, 'concrete', SURF.concrete); } }
     k.fence(462, -138, 462, -70, 2.2, 'wave'); k.fence(464, 74, 464, 90, 2.2, 'wave'); k.fence(464, 140, 464, 176, 2.2, 'wave');
     k.sign(k.ch.base(478, 214), new Frame(478, 214, -Math.PI / 2 + 0.2), 0, k.h(478, 214) + 3.2, 0, 9, SIGN['ПОРТ ПРИБОЙСК']); { const y = k.h(478, 214), n = k.ch.base(478, 214), f = new Frame(478, 214, -Math.PI / 2 + 0.2); n.set({ layer: 'white', kind: KIND.matte, color: '#4a555a' }); for (const s of [-3.6, 3.6]) n.beam(f.v(s, y - 0.3, -0.2), f.v(s, y + 3.4, -0.2), 0.26); k.solid(f, 0, -0.2, 8, 0.4, y, y + 5); }
+    // порталы тоннелей на краях объездной
+    for (const [id, to] of [['h0', 'h1'], ['h6', 'h5']]) { const n = roads.byId.get(id)!, e = n.e[0], a = e.a === n, p = edgeAt(e, a ? 13 : e.len - 13), g = a ? 1 : -1; void to; LM.tunnel(k, new Frame(p.x, p.z, Math.atan2(p.dx * g, p.dz * g)), p.y); }
+    // адреса жилья и бизнесов — на тротуаре у домов
+    const door = (id: string, name: string, kind: PoiKind, icon: string, bi: number, side: number, t: number) => { const sd = blocks[bi].sides[side]; let p = at(sd, sd.len * t, -1.2); for (let q = 1; q < 24 && !col.free(p.x, p.z, 0.8); q++) p = at(sd, sd.len * t + (q % 2 ? -1 : 1) * q * 0.8, -1.2); P(id, name, kind, icon, [p.x, p.z], sd.yaw); };
+    door('homeRoom', 'Гостинка', 'home', 'home', 1, 2, 0.36); door('homeFlat', 'Двушка в «Парусном»', 'home', 'home', 4, 2, 0.6); door('homeHouse', 'Дом в Дачном', 'home', 'home', 12, 0, 0.44); door('homeLoft', 'Лофт в Старом городе', 'home', 'home', 20, 2, 0.3); door('homePent', 'Пентхаус «Девятый вал»', 'home', 'home', 22, 2, 0.5);
+    door('bizCoffee', 'Кофейня «Пенка»', 'business', 'coffee', 21, 2, 0.34); door('bizShawarma', 'Шаурма у Михалыча', 'business', 'fork', 2, 0, 0.3); P('bizGas', 'Офис АЗС «Штиль»', 'business', 'fuel', free(372, -206, 1), 0); P('bizPort', 'Портовый терминал', 'business', 'crane', free(588, 300, 1), 0);
     // телебашня и смотровая
     LM.tvTower(k, -60, -640); { const n = roads.byId.get('m2')!, x = n.x + 4, z = n.z + 18, F = new Frame(x, z, 0), y = n.y + 0.1; k.pad(F, 0, 0, 34, 15, 'plaza', SURF.walk, { y }); const b = k.ch.base(x, z); b.set({ layer: 'rock', kind: KIND.matte, color: '#cfc4b2' }); k.lbox(b, F, 0, y - 16, 0, 34, 15.98, 15, { uv: 4, top: false, s0: 0.5, s1: 0.95 }); for (const [a, c, d, e] of [[-17, 7.4, 17, 7.4], [-17, -5, -17, 7.4], [17, 7.4, 17, -5]]) { const p = F.p(a, c), q = F.p(d, e); k.fence(p[0], p[1], q[0], q[1], 1.05, 'rail', '#f4f1e8'); } for (const q of [-9, 0, 9]) k.bench(...F.p(q, 4.6), 0); for (const q of [-14, 14]) k.lamp(...F.p(q, 5), 0, 'park'); P('view', 'Смотровая «Ласточка»', 'fun', 'eye', F.p(0, 2), 0); }
     P('drift', 'Серпантин', 'fun', 'flag', [roads.byId.get('m3')!.x, roads.byId.get('m3')!.z], 0);
     // ветряки на восточных холмах
     for (const [x, z] of [[668, -60], [700, 30], [656, 96], [708, -150]]) { const y = k.h(x, z) - 1, n = k.ch.base(x, z); n.set({ layer: 'white', kind: KIND.gloss, color: '#f4f6f3' }); n.cyl(x, y, z, 1.5, 0.75, 46, 10, { cap: false }); const F = new Frame(x, z, -0.7); k.lbox(n, F, 0, y + 45.4, 0, 2, 2, 5.6, { bottom: true }); turbines.push({ x: x + Math.sin(-0.7) * 3.1, y: y + 46.4, z: z + Math.cos(-0.7) * 3.1, yaw: -0.7 }); k.col.post(x, z, 1.6, y + 46); k.ch.at(x, z).spr.sprite(x, y + 48, z, 3, [1, 0.1, 0.06]); }
     // билборды вдоль трасс
-    let bi = 0; for (const e of roads.edges) if (e.type === 'highway' || (e.type === 'port' && e.name === 'Портовый тракт')) for (let s = 46; s < e.len - 30; s += 118) { const p = beside(e, s, (bi % 2 ? 1 : -1) * (e.w / 2 + 8.5)); if (col.free(p.x, p.z, 3)) k.billboard(p.x, p.z, yawTo(-p.dx, -p.dz) + 0.25, (bi % 4) as 0); bi++; }
+    let bi = 0; for (const e of roads.edges) if (e.type === 'highway' || (e.type === 'port' && e.name === 'Портовый тракт')) for (let s = 46; s < e.len - 30; s += 118) { const p = beside(e, s, (bi % 2 ? 1 : -1) * (e.w / 2 + 8.5)); if (col.free(p.x, p.z, 3) && Math.abs(p.z + 232.5) > 11) k.billboard(p.x, p.z, yawTo(-p.dx, -p.dz) + 0.25, (bi % 4) as 0); bi++; }
     // дорожные ограждения на серпантине
     for (const e of roads.edges) if (e.type === 'hill') for (let s = e.ta + 4; s < e.len - e.tb - 6; s += 6) for (const sg of [-1, 1]) { const a = beside(e, s, sg * (e.w / 2 + 1.1)), c = beside(e, s + 6, sg * (e.w / 2 + 1.1)), o = beside(e, s + 3, sg * (e.w / 2 + 12)), y = edgeAt(e, s + 3).y; if (y - k.h(o.x, o.z) < 1.6) continue; const ya = edgeAt(e, s).y, yc = edgeAt(e, s + 6).y, n = k.ch.base(a.x, a.z); n.set({ layer: 'white', kind: KIND.gloss, color: '#d9dedb' }); n.beam([a.x, ya + 0.62, a.z], [c.x, yc + 0.62, c.z], 0.07, 0.3); n.set({ layer: 'white', kind: KIND.matte, color: Math.round(s / 6) % 2 ? '#ff5a3c' : '#f7f3ea' }); n.beam([a.x, ya - 0.3, a.z], [a.x, ya + 0.85, a.z], 0.16); k.col.box((a.x + c.x) / 2, (a.z + c.z) / 2, Math.hypot(c.x - a.x, c.z - a.z) + 0.1, 0.35, Math.atan2(-(c.z - a.z), c.x - a.x), Math.min(ya, yc) - 2, Math.max(ya, yc) + 1, 'rail'); }
     // леса и рощи
-    const away = (x: number, z: number, d: number) => roads.nearest(x, z).d > d;
+    const away = (x: number, z: number, d: number) => (Math.abs(z + 232.5) > 11 || Math.abs(x) > 640) && roads.nearest(x, z).d > d;
     k.forest(-740, -740, 740, -345, 15, (x, z, y) => y > 6 && y < 112 && away(x, z, 13) && col.free(x, z, 2));
     k.forest(-740, -330, -520, 320, 14, (x, z, y) => y > 4 && away(x, z, 14) && col.free(x, z, 3));
     k.forest(600, -260, 752, 420, 13, (x, z, y) => y > 5 && away(x, z, 14) && col.free(x, z, 4));
@@ -317,10 +323,12 @@ export function buildCity(onStep?: (t: number) => void): City {
     for (const [x, z] of [[PIER.x + 11, PIER.z1 + 19], [-630, 512], [-612, 486], [24, -572], [-420, -604], [396, -548], [-440, 398], [-300, 420], [138, 414], [306, 366], [640, 396], [330, 398], [500, 306], [-8, -232], [-470, -270], [470, -262], [68, -22], [-72, 28], [-124, 74], [120, 100], [-262, -100], [-206, 150], [210, -104], [240, 60], [376, 146], [430, 20], [-366, -100], [-380, 26], [-372, 160], [-360, 290], [-214, 282], [-70, 282], [70, 282], [214, 270], [370, 270], [596, 340], [280, 404], [-520, 318], [690, -210], [-690, -214]] as [number, number][]) { let px = x, pz = z; for (let t = 0; t < 24 && !col.free(px, pz, 1.1); t++) { px = x + rand(r, -1, 1) * (2 + t); pz = z + rand(r, -1, 1) * (2 + t); } shells.push([px, ground.height(px, pz), pz]); }
     P('fishShop', 'Рыбный склад', 'service', 'fish', [352, embZ(352) - 9], 0); P('raceStart', 'Старт гонок', 'fun', 'flag', [-250, -302], 0);
   }
+  /** Ближайшее свободное место вокруг точки. */
+  function free(x: number, z: number, r: number): [number, number] { for (let i = 0; i < 90; i++) { const a = i * 2.4, q = Math.sqrt(i) * 0.9, px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q; if (col.free(px, pz, r)) return [px, pz]; } return [x, z]; }
   function parkRow(p: [number, number], n: number) { park(new Frame(p[0], p[1] + 2, 0), n); }
 
   const [sx, sz] = st.spawn;
-  return { ground, roads, chunks, col, blocks, foot: k.foot, stops, poi, parking, fish: refs.pier.fish, ferris: refs.ferris, lighthouse: refs.lh, fountains, turbines, blades: turbineBlades(), shells, spawn: { x: sx, z: sz, yaw: 0 } };
+  return { ground, roads, chunks, col, blocks, foot: k.foot, stops, poi, parking, fish: refs.pier.fish, ferris: refs.ferris, lighthouse: refs.lh, fountains, turbines, blades: turbineBlades(), shells, spawn: { x: sx, z: sz, yaw: 0 }, benches: k.benches };
 }
 
 /** Ротор ветряка — крутится отдельно от башни. */

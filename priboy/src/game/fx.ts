@@ -1,0 +1,108 @@
+// Эффекты: частицы, следы шин, контактные тени, метки заданий, значки точек.
+import * as THREE from 'three';
+import { clamp01, TAU } from '../core/math';
+import { sharedUniforms, U } from '../world/materials';
+import { drawIcon, KIND_COLOR, type IconName } from '../ui/icons';
+
+const MAXP = 420;
+interface Pt { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; r0: number; r1: number; c: [number, number, number]; a: number; add: number; g: number }
+
+export class Fx {
+  root = new THREE.Group();
+  private pts: Pt[] = [];
+  private pg = new THREE.BufferGeometry(); private pp = new Float32Array(MAXP * 12); private pc = new Float32Array(MAXP * 16); private pq = new Float32Array(MAXP * 12);
+  private pm: THREE.Mesh;
+  // следы шин
+  private sk = 520; private sp = new Float32Array(520 * 12); private sa = new Float32Array(520 * 4); private si = 0; private sg = new THREE.BufferGeometry(); private last = new Map<number, [number, number, number, number, number, number]>(); private sdirty = false;
+  // контактные тени
+  private blob: THREE.InstancedMesh; private bn = 0; private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private v = new THREE.Vector3(); private sc = new THREE.Vector3();
+  density = 1;
+
+  constructor() {
+    const ix: number[] = []; for (let i = 0; i < MAXP; i++) { const b = i * 4; ix.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+    this.pg.setAttribute('position', new THREE.BufferAttribute(this.pp, 3).setUsage(THREE.DynamicDrawUsage)); this.pg.setAttribute('aCol', new THREE.BufferAttribute(this.pc, 4).setUsage(THREE.DynamicDrawUsage)); this.pg.setAttribute('aQ', new THREE.BufferAttribute(this.pq, 3).setUsage(THREE.DynamicDrawUsage)); this.pg.setIndex(ix); this.pg.setDrawRange(0, 0);
+    this.pm = new THREE.Mesh(this.pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: sharedUniforms(),
+      vertexShader: 'attribute vec4 aCol;attribute vec3 aQ;varying vec2 vQ;varying vec4 vC;void main(){vQ=aQ.xy;vC=aCol;vec4 mv=viewMatrix*vec4(position,1.);mv.xy+=aQ.xy*aQ.z;gl_Position=projectionMatrix*mv;}',
+      fragmentShader: 'varying vec2 vQ;varying vec4 vC;uniform vec3 uHorizon,uSunCol;uniform float uNight;void main(){float d=length(vQ);float a=smoothstep(1.,.15,d)*abs(vC.a);vec3 l=vC.a<0.?vec3(1.):(uHorizon*.55+uSunCol*.55);gl_FragColor=vec4(vC.rgb*l*a,vC.a<0.?0.:a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
+    this.pm.frustumCulled = false; this.pm.renderOrder = 8;
+    const si: number[] = []; for (let i = 0; i < this.sk; i++) { const b = i * 4; si.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+    this.sg.setAttribute('position', new THREE.BufferAttribute(this.sp, 3).setUsage(THREE.DynamicDrawUsage)); this.sg.setAttribute('aA', new THREE.BufferAttribute(this.sa, 1).setUsage(THREE.DynamicDrawUsage)); this.sg.setIndex(si);
+    const sm = new THREE.Mesh(this.sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, vertexShader: 'attribute float aA;varying float vA;void main(){vA=aA;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: 'varying float vA;void main(){gl_FragColor=vec4(.012,.012,.014,vA);}' })); sm.frustumCulled = false; sm.renderOrder = 1;
+    const bg = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    this.blob = new THREE.InstancedMesh(bg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, uniforms: { uK: { value: 0.5 } }, vertexShader: 'varying vec2 vQ;void main(){vQ=position.xz;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 vQ;uniform float uK;void main(){vec2 q=abs(vQ);float d=pow(pow(q.x,3.)+pow(q.y,3.),1./3.);gl_FragColor=vec4(0.,0.,0.,smoothstep(1.,.35,d)*uK);}' }), 90);
+    this.blob.frustumCulled = false; this.blob.renderOrder = 1; this.blob.count = 0;
+    this.root.add(sm, this.blob, this.pm); this.root.matrixAutoUpdate = false;
+  }
+  spawn(o: Partial<Pt> & { x: number; y: number; z: number }) {
+    if (this.pts.length >= MAXP || (this.density < 1 && Math.random() > this.density)) return;
+    this.pts.push({ vx: 0, vy: 0, vz: 0, t: 0, life: 1, r0: 0.2, r1: 0.6, c: [1, 1, 1], a: 0.5, add: 0, g: 0, ...o });
+  }
+  smoke(x: number, y: number, z: number, k: number, dark = false) { const r = Math.random; this.spawn({ x: x + (r() - 0.5) * 0.4, y, z: z + (r() - 0.5) * 0.4, vx: (r() - 0.5) * 0.9, vy: 0.5 + r() * 0.7, vz: (r() - 0.5) * 0.9, life: 0.8 + r() * 0.8, r0: 0.22, r1: 1.1 + r(), c: dark ? [0.08, 0.08, 0.09] : [0.82, 0.83, 0.85], a: 0.34 * k }); }
+  dust(x: number, y: number, z: number, k: number, c: [number, number, number] = [0.72, 0.6, 0.42]) { const r = Math.random; this.spawn({ x: x + (r() - 0.5) * 0.5, y, z: z + (r() - 0.5) * 0.5, vx: (r() - 0.5) * 1.4, vy: 0.4 + r() * 0.8, vz: (r() - 0.5) * 1.4, life: 0.7 + r() * 0.7, r0: 0.25, r1: 1.2 + r() * 0.8, c, a: 0.36 * k }); }
+  sparks(x: number, y: number, z: number, n: number) { const r = Math.random; for (let i = 0; i < n; i++) this.spawn({ x, y, z, vx: (r() - 0.5) * 7, vy: 1 + r() * 3.5, vz: (r() - 0.5) * 7, life: 0.25 + r() * 0.35, r0: 0.05, r1: 0.02, c: [3, 1.7, 0.5], a: 1, add: 1, g: 11 }); }
+  splash(x: number, y: number, z: number, n: number) { const r = Math.random; for (let i = 0; i < n; i++) this.spawn({ x: x + (r() - 0.5), y, z: z + (r() - 0.5), vx: (r() - 0.5) * 4, vy: 2 + r() * 4, vz: (r() - 0.5) * 4, life: 0.5 + r() * 0.5, r0: 0.12, r1: 0.4, c: [0.9, 0.96, 1], a: 0.5, g: 9 }); }
+  confetti(x: number, y: number, z: number, n = 46) { const r = Math.random, C: [number, number, number][] = [[2, 0.5, 0.25], [2, 1.4, 0.3], [0.2, 1.4, 1.3], [1.7, 1.7, 1.7]]; for (let i = 0; i < n; i++) this.spawn({ x, y: y + 1.4, z, vx: (r() - 0.5) * 7, vy: 3 + r() * 5, vz: (r() - 0.5) * 7, life: 1.4 + r(), r0: 0.07, r1: 0.05, c: C[(r() * 4) | 0], a: 1, add: 1, g: 6 }); }
+  fountain(x: number, y: number, z: number, R: number) { const r = Math.random, a = r() * TAU, s = 0.5 + r() * R * 0.28; this.spawn({ x, y: y + 1.9, z, vx: Math.cos(a) * s, vy: 4.6 + r() * 1.4, vz: Math.sin(a) * s, life: 1.05, r0: 0.07, r1: 0.22, c: [0.92, 0.97, 1], a: 0.42, g: 9.8 }); }
+
+  /** Сегмент следа для колеса key. */
+  skid(key: number, x: number, y: number, z: number, w: number, k: number) {
+    const p = this.last.get(key);
+    if (!p) { this.last.set(key, [x, y, z, 0, 0, k]); return; }
+    const dx = x - p[0], dz = z - p[2], l = Math.hypot(dx, dz); if (l < 0.35) return;
+    if (l > 3) { this.last.set(key, [x, y, z, 0, 0, k]); return; }
+    const nx = (-dz / l) * w * 0.5, nz = (dx / l) * w * 0.5, px = p[3] || nx, pz = p[4] || nz, i = this.si * 12;
+    this.sp.set([p[0] - px, p[1] + 0.03, p[2] - pz, p[0] + px, p[1] + 0.03, p[2] + pz, x + nx, y + 0.03, z + nz, x - nx, y + 0.03, z - nz], i); this.sa.set([p[5], p[5], k, k], this.si * 4);
+    this.si = (this.si + 1) % this.sk; this.last.set(key, [x, y, z, nx, nz, k]); this.sdirty = true;
+  }
+  endSkid(key: number) { this.last.delete(key); }
+
+  beginBlobs() { this.bn = 0; }
+  shadow(x: number, y: number, z: number, w: number, l: number, yaw = 0, pitch = 0, roll = 0) { if (this.bn >= 90) return; this.e.set(pitch, yaw, roll); this.q.setFromEuler(this.e); this.m4.compose(this.v.set(x, y + 0.045, z), this.q, this.sc.set(w, 1, l)); this.blob.setMatrixAt(this.bn++, this.m4); }
+  endBlobs(k: number) { this.blob.count = this.bn; this.blob.instanceMatrix.needsUpdate = true; (this.blob.material as THREE.ShaderMaterial).uniforms.uK.value = k; }
+
+  update(dt: number) {
+    let n = 0;
+    for (let i = this.pts.length - 1; i >= 0; i--) { const p = this.pts[i]; p.t += dt; if (p.t >= p.life) { this.pts[i] = this.pts[this.pts.length - 1]; this.pts.pop(); } }
+    for (const p of this.pts) {
+      p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (!p.g) { const f = Math.exp(-1.2 * dt); p.vx *= f; p.vz *= f; }
+      const k = p.t / p.life, r = p.r0 + (p.r1 - p.r0) * Math.sqrt(k), a = p.a * (1 - k) * clamp01(k * 12 + 0.2) * (p.add ? -1 : 1), o = n * 12, c = n * 16;
+      for (let j = 0; j < 4; j++) { this.pp[o + j * 3] = p.x; this.pp[o + j * 3 + 1] = p.y; this.pp[o + j * 3 + 2] = p.z; this.pc[c + j * 4] = p.c[0]; this.pc[c + j * 4 + 1] = p.c[1]; this.pc[c + j * 4 + 2] = p.c[2]; this.pc[c + j * 4 + 3] = a; this.pq[o + j * 3] = j === 0 || j === 3 ? -1 : 1; this.pq[o + j * 3 + 1] = j < 2 ? -1 : 1; this.pq[o + j * 3 + 2] = r; }
+      n++;
+    }
+    this.pg.setDrawRange(0, n * 6); this.pm.visible = n > 0;
+    if (n) for (const a of ['position', 'aCol', 'aQ']) { const t = this.pg.getAttribute(a) as THREE.BufferAttribute; t.clearUpdateRanges(); t.addUpdateRange(0, n * 4 * t.itemSize); t.needsUpdate = true; }
+    if (this.sdirty) { this.sdirty = false; (this.sg.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true; (this.sg.getAttribute('aA') as THREE.BufferAttribute).needsUpdate = true; }
+  }
+}
+
+// ── Метки в мире ────────────────────────────────────────────────────────────
+const cylGeo = (() => { const p: number[] = [], q: number[] = [], ix: number[] = [], N = 28; for (let i = 0; i <= N; i++) { const a = (i / N) * TAU; for (const y of [0, 1]) { p.push(Math.cos(a), y, Math.sin(a)); q.push(i / N, y); } } for (let i = 0; i < N; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } const b = p.length / 3; p.push(-1, 0.03, -1, 1, 0.03, -1, 1, 0.03, 1, -1, 0.03, 1); q.push(-2, -2, 2, -2, 2, 2, -2, 2); ix.push(b, b + 2, b + 1, b, b + 3, b + 2); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aQ', new THREE.Float32BufferAttribute(q, 2)); g.setIndex(ix); return g; })();
+/** Светящийся столб с кольцом на земле. */
+export class Marker {
+  mesh: THREE.Mesh; private u: { uCol: { value: THREE.Color }; uT: { value: number }; uA: { value: number } };
+  x = 0; y = 0; z = 0; r = 1.5;
+  constructor(color: string, r = 1.5, h = 1.6) {
+    this.u = { uCol: { value: new THREE.Color(color) }, uT: U.uTime, uA: { value: 1 } }; this.r = r;
+    this.mesh = new THREE.Mesh(cylGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: this.u,
+      vertexShader: 'attribute vec2 aQ;varying vec2 vQ;void main(){vQ=aQ;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: 'varying vec2 vQ;uniform vec3 uCol;uniform float uT,uA;void main(){float a;if(vQ.x<-1.5||vQ.y<-.01||vQ.x>1.01||vQ.y>1.01||abs(vQ.x)+abs(vQ.y)>2.02){vec2 q=vQ*.5;float d=length(q);a=smoothstep(.06,.0,abs(d-.93))*.9+smoothstep(1.,.2,d)*.10+smoothstep(.05,0.,abs(d-fract(uT*.6)))*.3*step(d,.93);if(d>1.)discard;}else{float y=vQ.y;a=pow(1.-y,2.2)*.62*(.8+.2*sin(uT*3.+vQ.x*37.7));}gl_FragColor=vec4(uCol*1.5,a*uA);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
+    this.mesh.scale.set(r, h, r); this.mesh.renderOrder = 4; this.mesh.visible = false;
+  }
+  set(x: number, y: number, z: number, r = this.r, h?: number) { this.x = x; this.y = y; this.z = z; this.r = r; this.mesh.position.set(x, y + 0.03, z); this.mesh.scale.set(r, h ?? this.mesh.scale.y, r); this.mesh.visible = true; }
+  color(c: string) { this.u.uCol.value.set(c); }
+  hide() { this.mesh.visible = false; }
+}
+
+const texs = new Map<string, THREE.CanvasTexture>();
+function iconTex(name: IconName, color: string): THREE.CanvasTexture {
+  const k = name + color; let t = texs.get(k); if (t) return t;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 96; const c = cv.getContext('2d')!;
+  c.fillStyle = 'rgba(10,32,40,.92)'; c.beginPath(); c.roundRect(12, 6, 72, 72, 22); c.fill(); c.beginPath(); c.moveTo(38, 76); c.lineTo(48, 92); c.lineTo(58, 76); c.fill(); c.strokeStyle = color; c.lineWidth = 4; c.beginPath(); c.roundRect(14, 8, 68, 68, 20); c.stroke(); drawIcon(c, name, 48, 42, 42, color, 2.3);
+  t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; texs.set(k, t); return t;
+}
+/** Парящий значок точки интереса. */
+export class PoiSign {
+  spr: THREE.Sprite; base: number;
+  constructor(icon: IconName, kind: string, x: number, y: number, z: number) { this.spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconTex(icon, KIND_COLOR[kind] ?? '#ffffff'), transparent: true, depthWrite: false, toneMapped: false, fog: false })); this.spr.scale.setScalar(0.95); this.spr.position.set(x, y + 2.7, z); this.spr.renderOrder = 9; this.base = y + 2.7; }
+  update(t: number, d: number) { this.spr.visible = d < 70; if (!this.spr.visible) return; this.spr.position.y = this.base + Math.sin(t * 2 + this.spr.position.x) * 0.08; const s = 0.85 + Math.min(1, d / 70) * 1.1; this.spr.scale.setScalar(s); this.spr.material.opacity = d < 2 ? d / 2 : d > 55 ? (70 - d) / 15 : 1; }
+}

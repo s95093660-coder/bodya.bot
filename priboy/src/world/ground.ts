@@ -43,7 +43,7 @@ export function natural(x: number, z: number): number {
 
   // горы на севере
   const mk = smooth(-338, -560, z);
-  if (mk > 0) y += mk * (34 + 74 * fbm(x * 0.0052 + 4.2, z * 0.0052, 4)) + smooth(-600, -768, z) * 46;
+  if (mk > 0) y += mk * (26 + 54 * fbm(x * 0.0052 + 4.2, z * 0.0052, 4)) + smooth(-612, -768, z) * 78;
   if (z < -334) y += smooth(-334, -380, z) * (noise2(x * 0.045, z * 0.045) - 0.4) * 5;
   // холмы по краям карты
   const side = smooth(x > 0 ? lerp(566, 656, smooth(150, 215, z)) : 566, 768, Math.abs(x)) * smooth(x < 0 ? 330 : 440, x < 0 ? 170 : 220, z);

@@ -26,7 +26,7 @@ function htmlFor(target: Target): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const target: Target = mode === 'single' || mode === 'yandex' || mode === 'android' ? mode : 'web';
   return {
     base: './',
@@ -35,6 +35,8 @@ export default defineConfig(({ mode }) => {
       __TARGET__: JSON.stringify(target),
       __VERSION__: JSON.stringify(process.env.npm_package_version ?? '1.0.0'),
       __SERVER_URL__: JSON.stringify(process.env.PRIBOY_SERVER_URL ?? ''),
+      // демо: покупки начисляются без оплаты, вместо рекламы — короткая пауза
+      __DEMO__: JSON.stringify(process.env.PRIBOY_DEMO === '1' || target === 'single' || command === 'serve'),
     },
     plugins: [htmlFor(target), ...(target === 'single' ? [viteSingleFile()] : [])],
     build: {

@@ -1,50 +1,73 @@
-import * as THREE from 'three';
-import { buildAtlas } from './world/atlas';
-import { U, makeGlowMaterial, makeLeafDepth, makeLeafMaterial, makeTerrainMaterial, makeWorldMaterial } from './world/materials';
-import { Environment } from './world/environment';
-import { HALF, WATER_Y } from './world/ground';
-import { buildCity } from './world/city';
-import { CARS } from './entities/carspec';
-import { CarVisual, randomPlate } from './entities/carvisual';
+// Запуск: шрифты → площадка → сохранение → город → титр → игра.
+import '@fontsource/golos-text/cyrillic-500.css';
+import '@fontsource/golos-text/cyrillic-600.css';
+import '@fontsource/golos-text/cyrillic-700.css';
+import '@fontsource/golos-text/latin-500.css';
+import '@fontsource/golos-text/latin-600.css';
+import '@fontsource/golos-text/latin-700.css';
+import '@fontsource/golos-text/latin-ext-500.css';
+import '@fontsource/golos-text/latin-ext-600.css';
+import '@fontsource/golos-text/latin-ext-700.css';
+import '@fontsource/unbounded/cyrillic-700.css';
+import '@fontsource/unbounded/cyrillic-800.css';
+import '@fontsource/unbounded/latin-700.css';
+import '@fontsource/unbounded/latin-800.css';
+import '@fontsource/unbounded/latin-ext-700.css';
+import '@fontsource/unbounded/latin-ext-800.css';
+import './ui/style.css';
+import { Game } from './game/game';
+import { guessQuality, type Quality } from './game/gfx';
+import { Store } from './game/store';
+import { dayOf } from '../shared/economy';
+import { platform } from './platform/platform';
+import { creator, intro, title, type Shot } from './ui/start';
 
-const canvas = document.getElementById('view') as HTMLCanvasElement;
-canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;display:block';
-document.body.style.margin = '0';
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-renderer.setSize(innerWidth, innerHeight, false);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.CustomToneMapping;
-const scene = new THREE.Scene();
-const cam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 4000);
-(async () => {
-  const t0 = performance.now();
-  const at = await buildAtlas(256);
-  U.uAtlas.value = at.tex;
-  const t1 = performance.now();
-  const city = buildCity();
-  const t2 = performance.now();
-  scene.add(...city.ground.meshes(makeTerrainMaterial(), () => 0));
-  const mat = makeWorldMaterial();
-  const tris = city.chunks.finish(mat, makeLeafMaterial(), makeLeafDepth(), makeGlowMaterial('pool'), makeGlowMaterial('sprite'));
-  scene.add(city.chunks.root);
-  const rim = new THREE.Mesh(city.ferris.rim.build()!, mat); rim.position.set(...city.ferris.hub); scene.add(rim);
-  U.uHeight.value = city.ground.heightTexture();
-  const env = new Environment(scene, WATER_Y, HALF);
-  env.sun.shadow.mapSize.set(2048, 2048);
-  env.sun.shadow.bias = -0.0006; env.sun.shadow.normalBias = 0.05;
-  const cars = [...CARS.map((c) => new CarVisual(c, { paint: c.color, plate: randomPlate(), look: {} })), new CarVisual(CARS[3], { paint: '#ffd23f', plate: randomPlate(), look: { livery: 'taxi' } }), new CarVisual(CARS[3], { paint: '#f4f6f6', plate: randomPlate(), look: { livery: 'police' } }), new CarVisual(CARS[9], { paint: '#f4f6f6', plate: randomPlate(), look: { livery: 'ambulance' } })];
-  let cx = 18; cars.forEach((c, i) => { const w = c.spec.W + 1.1; cx += w / 2; c.mesh.position.set(cx, city.ground.height(cx, 25), 25); cx += w / 2; void i; scene.add(c.mesh); });
-  console.log('cars', cars.map((c) => c.spec.id + ':' + c.mesh.geometry.index!.count / 3 + '/' + c.model.low.index!.count / 3).join(' '));
-  const t3 = performance.now();
-  (window as any).dbg = {
-    shot(x: number, y: number, z: number, tx: number, ty: number, tz: number, hour: number, fov = 60, abs = 0) {
-      env.hour = hour; cam.fov = fov; const g = abs ? 0 : city.ground.height(x, z), g2 = abs ? 0 : city.ground.height(tx, tz); cam.position.set(x, y + g, z); cam.lookAt(tx, ty + g2, tz); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-      env.update(0, cam, true); env.followShadow(tx, ty, tz, 70); city.chunks.cull(x, z, 150, 1100, U.uNight.value);
-      renderer.render(scene, cam);
-      return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
-    },
-    city, cars, U,
-    info: { atlas: t1 - t0, city: t2 - t1, mesh: t3 - t2, tris, boxes: city.col.boxes.length, posts: city.col.posts.length },
+const root = document.getElementById('ui')!, canvas = document.getElementById('view') as HTMLCanvasElement, boot = root.querySelector<HTMLElement>('.boot')!;
+const barE = boot.querySelector<HTMLElement>('.bar > i')!, label = boot.querySelector('small')!, tip = boot.querySelector('.tip')!;
+const TIPS = ['Машина далеко? Вызови её с телефона: водитель пригонит к обочине.', 'Каждый разряд в работе прибавляет к оплате пять процентов.', 'На рассвете и на закате крупная рыба клюёт чаще.', 'Кофейня зарабатывает, даже когда игра закрыта.', 'В заносе копятся очки дрифта. Удар их сжигает.', 'Сорок ракушек спрятаны по всему городу. Одна из них — на пирсе.', 'Камеры штрафуют, только если превысить на двадцать и больше.', 'Дома можно поспать бесплатно, в гостинице — за деньги.'];
+tip.textContent = TIPS[(Math.random() * TIPS.length) | 0];
+const step = (k: number, l: string) => { barE.style.width = `${Math.round(k * 100)}%`; label.textContent = l; };
+
+/** Планы титра и вступления. */
+const TITLE: Shot[] = [
+  { a: [-60, 13, 402], b: [70, 15, 396], ta: [-150, 14, 300], tb: [150, 16, 290], T: 15, fov: 50 },
+  { a: [470, 24, 250], b: [420, 30, 180], ta: [560, 14, 330], tb: [600, 14, 200], T: 13, fov: 48 },
+  { a: [-250, 9, 330], b: [-120, 10, 336], ta: [-100, 12, 300], tb: [40, 16, 300], T: 14, fov: 52 },
+];
+const INTRO: Shot[] = [
+  { a: [-60, 13, 402], b: [30, 14, 400], ta: [-150, 14, 300], tb: [60, 16, 290], T: 5.2, fov: 50, text: 'Прибойск пахнет солью, бензином и булочками с корицей.' },
+  { a: [470, 24, 250], b: [440, 28, 210], ta: [560, 14, 330], tb: [590, 14, 240], T: 5.2, fov: 48, text: 'Дед оставил тебе гараж №17 и то, что в нём стоит.' },
+];
+
+async function main() {
+  step(0.02, 'Открываем порт');
+  const F = ['700 20px Unbounded', '800 20px Unbounded', "500 16px 'Golos Text'", "600 16px 'Golos Text'", "700 16px 'Golos Text'"];
+  await Promise.race([Promise.all(F.flatMap((f) => [document.fonts.load(f, 'Прибой'), document.fonts.load(f, 'Priboy 125'), document.fonts.load(f, '₽')])), new Promise((r) => setTimeout(r, 5000))]).catch(() => undefined);
+  await platform.init(); const store = new Store(); await store.load();
+  const q = (['low', 'medium', 'high', 'ultra'].includes(store.set.quality) ? store.set.quality : guessQuality()) as Quality;
+  const g = new Game(canvas, root, store, q); if (import.meta.env.DEV || new URLSearchParams(location.search).has('dbg')) debug(g);
+  store.on(() => g.ui.refresh()); await g.init(step); step(1, 'Готово');
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); g.stop(); store.save(true); fail('Телефону не хватило видеопамяти. Перезапусти игру: прогресс сохранён.'); });
+  for (const sku of await platform.pending()) g.act({ t: 'iap', sku });
+  (window as unknown as { __priboyBack: () => boolean }).__priboyBack = () => g.ui.back();
+  const back = store.s.made; if (back) home(g); g.start(); platform.ready(); boot.classList.add('out'); setTimeout(() => boot.remove(), 600);
+  await title(g, TITLE, back);
+  if (!back) { await g.ui.fade(1); g.cam.cine = null; await wait(120); void g.ui.fade(0); await creator(g); await g.ui.fade(1); await intro(g, [...INTRO, arrival(g)]); } else { await g.ui.fade(1); g.cam.cine = null; g.cam.snap(); g.ui.hideHud(false); await wait(80); await g.ui.fade(0); }
+  g.started = true; g.ui.mode('foot'); if (!back) g.ui.teach(); else if (store.s.daily.day !== dayOf(store.now()) && store.s.story > 1) g.ui.toast('Подарок дня ждёт в телефоне', 'info', 'gift');
+  const net = new URLSearchParams(location.search).get('server') || (__SERVER_URL__ && store.set.server === '' ? __SERVER_URL__ : ''); if (net && back) void g.net.connect(net);
+}
+/** Вернувшийся игрок просыпается дома, у гаража или на вокзале. */
+function home(g: Game) { const s = g.save, H = ['homePent', 'homeLoft', 'homeHouse', 'homeFlat', 'homeRoom'], I = ['penthouse', 'loft', 'house', 'flat', 'room'], i = I.findIndex((h) => s.homes.includes(h)), p = g.city.poi[i >= 0 ? H[i] : s.story > 3 ? 'garage' : 'station'], k = 2.4; const x = p.x + Math.sin(p.yaw) * k, z = p.z + Math.cos(p.yaw) * k; g.teleport(g.city.col.free(x, z, 0.4) ? x : p.x, g.city.col.free(x, z, 0.4) ? z : p.z, p.yaw); if (s.cars.length) { const c = g.curb(g.px, g.pz, 4); if (c) g.spawnOwn(c.x, c.z, c.yaw); } }
+/** Последний план вступления: герой выходит с вокзала. */
+function arrival(g: Game): Shot { const P = g.player, s = Math.sin(P.yaw), c = Math.cos(P.yaw), at = (f: number, r: number, h: number): [number, number, number] => [P.x + s * f - c * r, h, P.z + c * f + s * r], y = P.y; return { a: at(6.5, 3.4, 1.1), b: at(-4.2, 1.1, 2.2), ta: [P.x, y + 1.2, P.z], tb: [P.x + s * 6, y + 1.3, P.z + c * 6], T: 5.4, fov: 50, text: 'Поезд, рюкзак и ключ от чужой жизни. Дальше сам.' }; }
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+function fail(why: string) { const e = document.createElement('div'); e.className = 'boot'; e.innerHTML = `<div class="logo">ПРИБОЙ</div><p class="tip"></p><button class="btn go">Перезапустить</button>`; e.querySelector('.tip')!.textContent = why; e.querySelector('button')!.addEventListener('click', () => location.reload()); boot.remove(); root.append(e); }
+
+/** Отладка в режиме разработки: window.dbg. */
+function debug(g: Game) {
+  (window as unknown as { dbg: unknown }).dbg = {
+    g, step(n: number, dt = 1 / 30) { for (let i = 0; i < n; i++) g.tick(dt); }, render() { g.render(1 / 60); },
+    shot(x: number, y: number, z: number, tx: number, ty: number, tz: number, hour: number, fov = 60, abs = 0) { const G = g.city.ground, a = abs ? 0 : G.height(x, z), b = abs ? 0 : G.height(tx, tz), V = g.cam.cam.position.constructor as new (x: number, y: number, z: number) => typeof g.cam.cam.position; g.gfx.env.hour = hour; g.cam.cine = { p: new V(x, y + a, z), t: new V(tx, ty + b, tz), fov }; g.cam.snap(); g.tick(0.001); g.gfx.env.update(0, g.cam.cam, true); g.render(1 / 60); g.cam.cine = null; return { calls: g.gfx.r.info.render.calls, tris: g.gfx.r.info.render.triangles }; },
   };
-})();
+}
+main().catch((e) => { console.error(e); fail(/webgl/i.test(String(e)) ? 'Браузер не поддерживает WebGL 2. Обнови его или открой игру в Chrome.' : 'Город не загрузился. Проверь связь и попробуй ещё раз.'); });

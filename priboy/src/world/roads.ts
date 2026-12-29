@@ -5,7 +5,7 @@ import { MeshBuilder, type P3 } from './builder';
 import { Ground, SURF, natural, streetY } from './ground';
 import { KIND } from './materials';
 
-export interface RNode { id: string; i: number; x: number; z: number; y: number; light: boolean; e: REdge[]; r: number }
+export interface RNode { id: string; i: number; x: number; z: number; y: number; light: boolean; e: REdge[]; r: number; /** насколько узел выше уровня улиц */ dy: number }
 export interface Pt { x: number; z: number; y: number }
 export interface REdge {
   i: number; a: RNode; b: RNode; type: RoadType; name: string; w: number; lanes: number; med: number; speed: number;
@@ -68,7 +68,7 @@ export class RoadNet {
 
   constructor(ground: Ground) {
     this.ground = ground;
-    for (const d of NODES) { const r: RNode = { id: d.id, i: this.nodes.length, x: d.x, z: d.z, y: 0, light: !!d.light, e: [], r: 6 }; this.nodes.push(r); this.byId.set(d.id, r); }
+    for (const d of NODES) { const r: RNode = { id: d.id, i: this.nodes.length, x: d.x, z: d.z, y: 0, light: !!d.light, e: [], r: 6, dy: 0 }; this.nodes.push(r); this.byId.set(d.id, r); }
     for (const d of EDGES) {
       const a = this.byId.get(d.a)!, b = this.byId.get(d.b)!, k = ROAD[d.type];
       const hill = d.type === 'hill' || d.type === 'highway';
@@ -92,23 +92,28 @@ export class RoadNet {
 
   private profile() {
     for (const n of this.nodes) { let s = 0, k = 0; for (let dx = -12; dx <= 12; dx += 6) for (let dz = -12; dz <= 12; dz += 6) { s += natural(n.x + dx, n.z + dz); k++; } n.y = n.id[0] === 'm' || n.id[0] === 'l' || n.id[0] === 'h' ? s / k : streetY(n.x, n.z); if (n.id[0] === 'p' || n.id === 'd7' || n.id === 'c7') n.y = n.id === 'c7' ? n.y : 3.4 + (n.id === 'd7' ? 1.2 : 0); }
+    for (const id of ['h0', 'h6']) this.byId.get(id)!.y = 27; // шоссе уходит в тоннели, а не лезет на холм
+    for (const n of this.nodes) n.dy = n.y - streetY(n.x, n.z);
     for (const e of this.edges) {
       const m = e.pts.length;
+      if (!e.hill && e.type !== 'port') { for (let i = 0; i < m; i++) e.pts[i].y = streetY(e.pts[i].x, e.pts[i].z) + this.blend(e, e.cum[i]); continue; }
       const ys = e.pts.map((p) => natural(p.x, p.z));
       ys[0] = e.a.y; ys[m - 1] = e.b.y;
-      if (e.type === 'port') { for (let i = 0; i < m; i++) ys[i] = lerp(e.a.y, e.b.y, e.cum[i] / e.len); }
+      if (e.type === 'port') { for (let i = 0; i < m; i++) ys[i] = lerp(e.a.y, e.b.y, e.a.id === 'd7' ? smooth(10, 50, e.cum[i]) : e.cum[i] / e.len); }
       else {
-        const it = e.type === 'hill' ? 90 : e.type === 'highway' ? 40 : 6;
+        const it = e.type === 'hill' ? 90 : 60, G = Math.max(0.115, (Math.abs(e.a.y - e.b.y) / e.len) * 1.06);
         for (let k = 0; k < it; k++) for (let i = 1; i < m - 1; i++) ys[i] = (ys[i - 1] + ys[i] * 2 + ys[i + 1]) / 4;
-        if (e.type === 'hill') for (let k = 0; k < 60; k++) for (let i = 1; i < m - 1; i++) { // ограничение уклона 13%
-          const l = e.cum[i] - e.cum[i - 1], mx = l * 0.13;
-          ys[i] = clamp(ys[i], ys[i - 1] - mx, ys[i - 1] + mx);
-          const l2 = e.cum[i + 1] - e.cum[i], mx2 = l2 * 0.13;
-          ys[i] = clamp(ys[i], ys[i + 1] - mx2, ys[i + 1] + mx2);
+        // ограничение уклона: проходы вперёд и назад, затем мягкое сглаживание изломов
+        for (let k = 0; k < 6; k++) {
+          for (let i = 1; i < m - 1; i++) { const mx = (e.cum[i] - e.cum[i - 1]) * G; ys[i] = clamp(ys[i], ys[i - 1] - mx, ys[i - 1] + mx); }
+          for (let i = m - 2; i > 0; i--) { const mx = (e.cum[i + 1] - e.cum[i]) * G; ys[i] = clamp(ys[i], ys[i + 1] - mx, ys[i + 1] + mx); }
+          for (let i = 1; i < m - 1; i++) ys[i] = (ys[i - 1] + ys[i] * 4 + ys[i + 1]) / 6;
         }
       }
       for (let i = 0; i < m; i++) e.pts[i].y = ys[i];
     }
+    for (const g of [-1, 1]) { const y = streetY(g * 560, -232); this.ground.carve([{ x: g * 556, z: -232.5, y }, { x: g * 640, z: -232.5, y }], 9, 19, 0); } // выемка под железнодорожный тоннель
+    for (const e of this.edges) if (!e.hill && e.type !== 'port' && Math.max(Math.abs(e.a.dy), Math.abs(e.b.dy)) > 0.5) this.ground.carve(e.pts, e.w / 2 + Math.max(e.swL, e.swR) + 0.6, e.w / 2 + Math.max(e.swL, e.swR) + 16, 0.2);
     for (const e of this.edges) if (e.hill || e.type === 'port') this.ground.carve(e.pts, e.w / 2 + (e.type === 'hill' ? 7.5 : 8.5), e.w / 2 + (e.type === 'hill' ? 26 : 24), 0.2);
   }
 
@@ -144,10 +149,12 @@ export class RoadNet {
     return lineIntersect(ax, az, di.x, di.z, bx, bz, dj.x, dj.z) ?? { x: (ax + bx) / 2, z: (az + bz) / 2 };
   }
 
+  /** Плавный переход к узлу, который стоит не на уровне городских улиц (порт). */
+  private blend(e: REdge, s: number) { return e.a.dy * (1 - smooth(14, 100, s)) + e.b.dy * (1 - smooth(14, 100, e.len - s)); }
   /** Высота поверхности дороги в точке ребра. */
   private yAt(e: REdge, x: number, z: number, s: number): number {
     if (e.hill || e.type === 'port') return edgeAt(e, s).y + LIFT;
-    return streetY(x, z) + LIFT;
+    return streetY(x, z) + this.blend(e, s) + LIFT;
   }
 
   build(get: (x: number, z: number) => MeshBuilder) {
@@ -248,8 +255,8 @@ export class RoadNet {
     const es = n.e.map((e) => ({ e, d: this.dirFrom(e, n), t: e.a === n ? e.ta : e.tb }));
     if (es.length === 1) return;
     const flat = es.some((x) => x.e.hill || x.e.type === 'port');
-    const yOf = (x: number, z: number, e: REdge, t: number) => (e.hill || e.type === 'port' ? edgeAt(e, e.a === n ? t : e.len - t).y + LIFT : streetY(x, z) + LIFT);
-    const cy = (flat ? n.y : streetY(n.x, n.z)) + LIFT;
+    const yOf = (x: number, z: number, e: REdge, t: number) => (e.hill || e.type === 'port' ? edgeAt(e, e.a === n ? t : e.len - t).y + LIFT : streetY(x, z) + n.dy + LIFT);
+    const cy = n.y + LIFT;
     const ring: P3[] = [];
     const SEG = 6;
     for (let i = 0; i < es.length; i++) {
@@ -265,8 +272,8 @@ export class RoadNet {
         const t = k / SEG, u = 1 - t;
         const f = (a: V2, c: V2, b: V2): V2 => ({ x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, z: u * u * a.z + 2 * u * t * c.z + t * t * b.z });
         const ip = f(Pi, K, Pj), op = f(Qi, Ko, Qj);
-        const y = flat ? lerp(yi, yj, smooth(0, 1, t)) : streetY(ip.x, ip.z) + LIFT;
-        inner.push(V(ip, y)); outer.push(V(op, flat ? y : streetY(op.x, op.z) + LIFT));
+        const y = flat ? lerp(yi, yj, smooth(0, 1, t)) : streetY(ip.x, ip.z) + n.dy + LIFT;
+        inner.push(V(ip, y)); outer.push(V(op, flat ? y : streetY(op.x, op.z) + n.dy + LIFT));
       }
       ring.push(...inner);
       const walk = si > 0.1 && sj > 0.1;

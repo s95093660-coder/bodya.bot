@@ -1,0 +1,100 @@
+// Площадки: сайт, Яндекс Игры, Android, демо-файл. Игра знает только этот интерфейс.
+export interface Buy { ok: boolean; err?: string; /** сервер уже начислил сам */ credited?: boolean }
+export interface Platform {
+  id: 'web' | 'yandex' | 'android' | 'single';
+  /** Есть ли настоящая реклама и настоящие платежи. */
+  realAds: boolean; realPay: boolean;
+  init(): Promise<void>;
+  ready(): void; gameplay(on: boolean): void;
+  load(): Promise<string | null>; save(json: string, flush?: boolean): void;
+  rewarded(): Promise<boolean>; interstitial(): Promise<void>;
+  buy(sku: string): Promise<Buy>;
+  prices(): Promise<Record<string, string>>;
+  /** Покупки, которые оплачены, но не были зачислены (вкладка закрылась). */
+  pending(): Promise<string[]>;
+  score(points: number): void; vibrate(ms: number): void;
+  userName(): string | null;
+}
+const KEY = 'priboy.save.v1';
+export const localStore = {
+  get(k: string): string | null { try { return localStorage.getItem(k); } catch { return mem.get(k) ?? null; } },
+  set(k: string, v: string) { mem.set(k, v); try { localStorage.setItem(k, v); } catch { /* приватный режим: держим в памяти */ } },
+  del(k: string) { mem.delete(k); try { localStorage.removeItem(k); } catch { /* нет доступа */ } },
+};
+const mem = new Map<string, string>();
+
+/** Показ заглушки рекламы и тестовой покупки — для демо, где рекламной сети и кассы нет. */
+export type DemoUi = { ad(): Promise<boolean>; pay(sku: string): Promise<boolean> };
+export let demo: DemoUi = { ad: async () => true, pay: async () => false };
+export const setDemoUi = (d: DemoUi) => { demo = d; };
+
+class Web implements Platform {
+  id: Platform['id'] = __TARGET__ === 'single' ? 'single' : 'web';
+  realAds = false; realPay = false;
+  /** Касса сервера: включается, когда игра подключена к своему серверу с ключами ЮKassa. */
+  pay: ((sku: string) => Promise<Buy>) | null = null;
+  async init() { if (this.id === 'web' && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => undefined); }
+  ready() { /* не требуется */ } gameplay() { /* не требуется */ }
+  async load() { return localStore.get(KEY); }
+  save(j: string) { localStore.set(KEY, j); }
+  rewarded() { return demo.ad(); }
+  async interstitial() { /* на своём сайте полноэкранной рекламы нет */ }
+  async buy(sku: string): Promise<Buy> { if (this.pay) return this.pay(sku); return (await demo.pay(sku)) ? { ok: true } : { ok: false, err: 'Покупка отменена' }; }
+  async prices() { return {}; } async pending() { return []; }
+  score() { /* таблица рекордов — на сервере */ }
+  vibrate(ms: number) { try { navigator.vibrate?.(ms); } catch { /* не поддерживается */ } }
+  userName() { return null; }
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+class Yandex implements Platform {
+  id = 'yandex' as const; realAds = true; realPay = false;
+  private sdk: any = null; private player: any = null; private payments: any = null; private lastAd = 0;
+  async init() {
+    const Y = (window as any).YaGames; if (!Y) return;
+    try { this.sdk = await Y.init(); } catch { return; }
+    try { this.player = await this.sdk.getPlayer({ scopes: false }); } catch { this.player = null; }
+    try { this.payments = await this.sdk.getPayments({ signed: false }); this.realPay = true; } catch { this.payments = null; }
+  }
+  ready() { this.sdk?.features?.LoadingAPI?.ready?.(); }
+  gameplay(on: boolean) { const g = this.sdk?.features?.GameplayAPI; if (on) g?.start?.(); else g?.stop?.(); }
+  async load() {
+    const loc = localStore.get(KEY);
+    try { const d = await this.player?.getData?.(['save']); const c = typeof d?.save === 'string' ? (d.save as string) : null; if (c && loc) return JSON.parse(c).last >= JSON.parse(loc).last ? c : loc; return c ?? loc; } catch { return loc; }
+  }
+  private t = 0; private next: string | null = null;
+  save(j: string, flush = false) {
+    localStore.set(KEY, j); this.next = j; const now = Date.now();
+    // облако Яндекса ограничивает частоту записи, поэтому пишем не чаще раза в 20 секунд
+    if (flush || now - this.t > 20000) { this.t = now; this.next = null; try { this.player?.setData?.({ save: j }, flush)?.catch?.(() => undefined); } catch { /* офлайн */ } }
+  }
+  rewarded() { return new Promise<boolean>((res) => { if (!this.sdk) return res(false); let ok = false; this.sdk.adv.showRewardedVideo({ callbacks: { onRewarded: () => { ok = true; }, onClose: () => res(ok), onError: () => res(false) } }); }); }
+  interstitial() { return new Promise<void>((res) => { if (!this.sdk || Date.now() - this.lastAd < 90000) return res(); this.lastAd = Date.now(); this.sdk.adv.showFullscreenAdv({ callbacks: { onClose: () => res(), onError: () => res(), onOffline: () => res() } }); }); }
+  async buy(sku: string): Promise<Buy> { if (!this.payments) return { ok: false, err: 'Покупки сейчас недоступны' }; try { const p = await this.payments.purchase({ id: sku }); await this.payments.consumePurchase(p.purchaseToken); return { ok: true }; } catch { return { ok: false, err: 'Покупка не завершена' }; } }
+  async prices() { try { const c = await this.payments?.getCatalog(); return Object.fromEntries((c ?? []).map((x: any) => [x.id, x.price])); } catch { return {}; } }
+  async pending() { try { const l = await this.payments?.getPurchases(), out: string[] = []; for (const p of l ?? []) { await this.payments.consumePurchase(p.purchaseToken); out.push(p.productID); } return out; } catch { return []; } }
+  score(n: number) { try { this.sdk?.getLeaderboards?.().then((l: any) => l.setLeaderboardScore('respect', Math.floor(n))).catch(() => undefined); } catch { /* таблица не создана */ } }
+  vibrate(ms: number) { try { navigator.vibrate?.(ms); } catch { /* не поддерживается */ } }
+  userName() { try { return this.player?.getName?.() || null; } catch { return null; } }
+}
+
+/** Мост к приложению Android: методы объявлены в MainActivity. */
+class Android implements Platform {
+  id = 'android' as const; realAds = false; realPay = false;
+  private b = (window as any).PriboyAndroid as Record<string, (...a: any[]) => any> | undefined; private wait = new Map<string, (v: any) => void>(); private n = 0;
+  async init() { (window as any).__priboyNative = (id: string, ok: boolean, data?: string) => { const f = this.wait.get(id); this.wait.delete(id); f?.({ ok, data }); }; this.realAds = !!this.b?.hasAds?.(); this.realPay = !!this.b?.hasBilling?.(); }
+  private call(m: string, ...a: unknown[]): Promise<{ ok: boolean; data?: string }> { return new Promise((res) => { if (!this.b?.[m]) return res({ ok: false }); const id = 'c' + ++this.n; this.wait.set(id, res); try { this.b[m](id, ...a); } catch { this.wait.delete(id); res({ ok: false }); } setTimeout(() => { if (this.wait.delete(id)) res({ ok: false }); }, 180000); }); }
+  ready() { try { this.b?.ready?.(); } catch { /* старая оболочка */ } } gameplay() { /* не требуется */ }
+  async load() { return localStore.get(KEY); }
+  save(j: string) { localStore.set(KEY, j); }
+  async rewarded() { return this.realAds ? (await this.call('showRewarded')).ok : demo.ad(); }
+  async interstitial() { if (this.realAds) await this.call('showInterstitial'); }
+  async buy(sku: string): Promise<Buy> { if (!this.realPay) return (await demo.pay(sku)) ? { ok: true } : { ok: false, err: 'Покупка отменена' }; const r = await this.call('purchase', sku); return r.ok ? { ok: true } : { ok: false, err: r.data || 'Покупка не завершена' }; }
+  async prices() { if (!this.realPay) return {}; try { return JSON.parse((await this.call('prices')).data ?? '{}'); } catch { return {}; } }
+  async pending() { if (!this.realPay) return []; try { return JSON.parse((await this.call('pending')).data ?? '[]'); } catch { return []; } }
+  score() { /* таблица рекордов — на сервере */ }
+  vibrate(ms: number) { try { this.b?.vibrate ? this.b.vibrate(ms) : navigator.vibrate?.(ms); } catch { /* не поддерживается */ } }
+  userName() { return null; }
+}
+export const platform: Platform = __TARGET__ === 'yandex' ? new Yandex() : __TARGET__ === 'android' ? new Android() : new Web();
+export type { Web };

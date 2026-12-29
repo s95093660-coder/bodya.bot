@@ -184,7 +184,9 @@ export class Kit {
     else head(0, 1.7, y + H + 0.2);
     this.col.post(x, z, 0.14, y + H, true);
   }
+  benches: { x: number; z: number; yaw: number }[] = [];
   bench(x: number, z: number, yaw: number) {
+    this.benches.push({ x, z, yaw });
     const b = this.ch.near(x, z), F = new Frame(x, z, yaw), y = this.h(x, z);
     b.set({ layer: 'wood', kind: KIND.matte, color: '#d99a5c' });
     this.lbox(b, F, 0, y + 0.42, 0, 1.8, 0.07, 0.46); this.lbox(b, F, 0, y + 0.62, -0.24, 1.8, 0.34, 0.06);

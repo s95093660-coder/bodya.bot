@@ -79,7 +79,7 @@ export function station(k: Kit) {
 function railway(k: Kit, y: number) {
   const cross = [[-452, -418], [-303, -268], [270, 303], [428, 460]];
   for (const z of [-229, -236]) {
-    for (let x = -744; x < 744; x += 12) {
+    for (let x = -624; x < 624; x += 12) {
       const mid = x + 6, inCross = cross.some((c) => mid > c[0] + 6 && mid < c[1] - 6), b = k.ch.base(mid, z), F = new Frame(mid, z, 0);
       if (!inCross) k.pad(F, 0, 0, 12, 4.6, 'gravel', SURF.rail, { lift: 0.1, color: '#a39a8d' });
       const y0 = k.h(x, z), y1 = k.h(x + 12, z), n = k.ch.near(mid, z);
@@ -87,6 +87,7 @@ function railway(k: Kit, y: number) {
       b.set({ layer: 'white', kind: G, color: '#9a8f86' }); for (const s of [-0.76, 0.76]) b.beam([x, y0 + (inCross ? 0.02 : 0.2), z + s], [x + 12, y1 + (inCross ? 0.02 : 0.2), z + s], 0.09, 0.14);
     }
   }
+  for (const s of [-1, 1]) tunnel(k, new Frame(s * 612, -232.5, (-s * Math.PI) / 2), k.h(s * 606, -232.5), 13, 4, 15);
   // платформа и навес
   const F = new Frame(0, -221, 0), b = k.ch.base(0, -221), py = y;
   b.set({ layer: 'concrete', kind: M, color: '#c9c2b4' }); k.lbox(b, F, 0, py - 1.6, 0, 150, 1.7, 9, { uv: 6, s0: 0.7 }); k.g.quad(F.v(-75, py + 0.1, 4.5), F.v(75, py + 0.1, 4.5), F.v(75, py + 0.1, -4.5), F.v(-75, py + 0.1, -4.5), SURF.concrete);
@@ -305,3 +306,19 @@ export function beach(k: Kit, x: number, z: number, cs: [string, string]) {
   for (const s of [-1.3, 1.3]) { const yaw = rand(k.r, -0.2, 0.2), F = new Frame(x + s, z + 0.5, yaw), yy = k.h(x + s, z + 0.5); b.set({ layer: 'white', kind: M, color: '#fbf8f0' }); k.lbox(b, F, 0, yy + 0.26, 0.2, 0.66, 0.08, 1.4); b.quad(F.v(-0.33, yy + 0.34, -0.5), F.v(0.33, yy + 0.34, -0.5), F.v(0.33, yy + 0.8, -1.05), F.v(-0.33, yy + 0.8, -1.05)); b.set({ layer: 'white', kind: M, color: cs[0] }); k.lbox(b, F, 0, yy + 0.33, 0.3, 0.52, 0.03, 1.1); for (const q of [-0.4, 0.8]) k.lbox(b, F, 0, yy, q, 0.6, 0.27, 0.06); }
 }
 export { CONT };
+
+/** Портал автомобильного тоннеля: шоссе уходит в гору на краю карты. Лицом (+z) к городу. */
+export function tunnel(k: Kit, F: Frame, y: number, W = 19, S = 12, D = 26) {
+  const b = k.ch.base(F.x, F.z), H = 6.6;
+  b.set({ layer: 'concrete', kind: M, color: '#d6cfc0' });
+  for (const s of [-1, 1]) { k.lbox(b, F, s * (W / 2 + S / 2), y - 3, 0, S, 17, 3, { uv: 4, s0: 0.75, s1: 1 }); k.lbox(b, F, s * (W / 2 + 1.1), y - 1, 1.9, 1.6, H + 2.6, 1.2, { uv: 3 }); k.solid(F, s * (W / 2 + S / 2), 0, S, 3, y - 4, y + 14); k.solid(F, s * (W / 2 + 0.4), -D / 2, 0.8, D, y - 2, y + H); }
+  k.lbox(b, F, 0, y + H, 0, W, 14 - H, 3, { uv: 4, bottom: true });
+  b.set({ layer: 'white', kind: M, color: '#ff5a3c' }); k.lbox(b, F, 0, y + H + 1.5, 1.55, W + 5, 0.7, 0.3, { bottom: true });
+  b.set({ layer: 'white', kind: M, color: '#fbf6ea' }); k.lbox(b, F, 0, y + H + 2.2, 1.55, W + 5, 0.24, 0.24);
+  b.set({ layer: 'white', kind: M, color: '#20262a' });
+  const A = (x: number, h: number, z: number) => F.v(x, y + h, z);
+  b.quad(A(-W / 2, -0.2, -1.4), A(-W / 2, -0.2, -D), A(-W / 2, H, -D), A(-W / 2, H, -1.4)); b.quad(A(W / 2, -0.2, -D), A(W / 2, -0.2, -1.4), A(W / 2, H, -1.4), A(W / 2, H, -D)); b.quad(A(-W / 2, H, -D), A(W / 2, H, -D), A(W / 2, H, -1.4), A(-W / 2, H, -1.4));
+  b.set({ layer: 'white', kind: M, color: '#05080a' }); b.quad(A(-W / 2, -0.3, -D), A(W / 2, -0.3, -D), A(W / 2, H, -D), A(-W / 2, H, -D));
+  b.set({ layer: 'white', kind: KIND.neon, color: '#ffd9a0', seed: 0 }); for (let i = 0; i * 4.8 + 5 < D; i++) for (const s of [-1, 1]) k.lbox(b, F, s * W * 0.28, y + H - 0.12, -3 - i * 4.8, 0.5, 0.1, 2, { bottom: true });
+  k.solid(F, 0, -D + 4, W, 1, y - 2, y + H);
+}
