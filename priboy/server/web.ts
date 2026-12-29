@@ -9,6 +9,7 @@ import { brotliCompress, constants, gzip } from 'node:zlib';
 import { Admin } from './admin.ts';
 import type { Config } from './config.ts';
 import type { Hub } from './hub.ts';
+import { privacy, rules } from './legal.ts';
 import type { Desk } from './pay.ts';
 
 const br = promisify(brotliCompress);
@@ -92,6 +93,8 @@ export class Web {
       const id = (url.searchParams.get('id') ?? '').replace(/[^\w.-]/g, '');
       return this.send(res, 200, MIME['.html'], page('Тестовая касса', `<h1>Тестовая касса</h1><p>Здесь будет страница ЮKassa. Сейчас деньги не списываются.</p><form method="post"><input type="hidden" name="id" value="${id}"><button>Оплатить понарошку</button></form>`));
     }
+    if (path === '/privacy') return this.send(res, 200, MIME['.html'], privacy(this.cfg));
+    if (path === '/rules') return this.send(res, 200, MIME['.html'], rules(this.cfg));
     if (path === '/admin' || path === '/admin/') {
       res.setHeader('X-Frame-Options', 'DENY');
       res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'");
@@ -132,7 +135,9 @@ export class Web {
     const mtime = statSync(full).mtimeMs;
     let e = this.cache.get(full);
     if (!e || e.mtime !== mtime) {
-      const raw = readFileSync(full);
+      let raw = readFileSync(full);
+      // своей странице говорим, что игровой сервер здесь же, а ссылке в мессенджерах — полный адрес обложки
+      if (full === join(this.cfg.web, 'index.html')) raw = Buffer.from(raw.toString('utf8').replace('name="priboy-server" content=""', 'name="priboy-server" content="1"').replace('content="./cover.jpg"', `content="${this.cfg.url}/cover.jpg"`));
       e = { mtime, raw, type: MIME[extname(full).toLowerCase()] ?? 'application/octet-stream', tag: `"${createHash('sha1').update(raw).digest('base64url').slice(0, 16)}"` };
       if (raw.length < 8e6) this.cache.set(full, e);
     }

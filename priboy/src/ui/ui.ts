@@ -214,7 +214,7 @@ export class UI {
   closePay() { if (!this.payBox) return; this.payBox.remove(); this.payBox = null; this.modals--; }
   private buying = false;
   async buy(sku: string): Promise<boolean> {
-    const g = this.g; if (this.buying) return false; this.buying = true; try { const r = g.net.online ? await g.net.pay(sku) : await platform.buy(sku); if (!r.ok) { if (r.err) this.toast(r.err, 'info', 'wallet'); return false; } if (r.credited) return true; const ok = g.act({ t: 'iap', sku }).ok; g.store.save(true); return ok; } finally { this.buying = false; }
+    const g = this.g; if (this.buying) return false; this.buying = true; try { const r = g.net.online ? await g.net.pay(sku) : await platform.buy(sku); if (!r.ok) { if (r.err) this.toast(r.err, 'info', 'wallet'); return false; } if (r.credited) return true; const ok = g.act({ t: 'iap', sku }).ok; await g.store.save(true); if (ok) await r.done?.(); return ok; } finally { this.buying = false; }
   }
   private async demoAd(): Promise<boolean> { let n = 3; this.modals++; const s = el('div', 'scrim'), e = el('div', 'modal', `<h2>Рекламная пауза</h2><p class="txt">Это демо: вместо ролика рекламной сети — короткое ожидание.</p><div class="gets"><span class="disp">${n}</span></div>`); s.append(e); this.root.insertBefore(s, this.fx.black); while (n > 0) { e.querySelector('.disp')!.textContent = String(n--); await wait(800); } s.remove(); this.modals--; return true; }
   private async demoPay(sku: string): Promise<boolean> { void sku; return (await this.box('<h2>Тестовая покупка</h2><p class="txt">Это демо-версия: деньги не списываются, товар начислится сразу. В опубликованной игре здесь откроется касса магазина.</p>', [{ t: 'Отмена' }, { t: 'Получить', c: 'go' }])) === 1; }

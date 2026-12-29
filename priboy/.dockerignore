@@ -1,0 +1,9 @@
+node_modules
+dist
+android
+art
+docs
+tests
+server/data
+.env
+deploy/.env

@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex">
 <title>ПРИБОЙ — управление</title>
 <style>
+[hidden]{display:none!important}
 :root { color-scheme: dark; --ink: #081e27; --card: #0f303b; --card2: #174452; --line: rgba(214,240,240,.14); --text: #f7fbf8; --dim: #a9c4c8; --coral: #ff5a3c; --sun: #ffc44d; --aqua: #25c2b7; --bad: #ff8a75; --good: #8bd450; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ink); color: var(--text); font: 500 15px/1.45 system-ui, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums; }
@@ -82,6 +83,7 @@ const PAGES = {
     <div class="charts">${bars('Игроков в день', D, (d) => d.players, num)}${bars('Новых игроков в день', D, (d) => d.fresh, num)}${bars('Выручка в день', D, (d) => d.rub, rub)}</div>
     <details class="card"><summary>Те же данные таблицей</summary><div class="scroll"><table><thead><tr><th>День</th><th class="n">Игроков</th><th class="n">Новых</th><th class="n">Минут на игрока</th><th class="n">Выручка</th></tr></thead><tbody>${s.days.map((d) => `<tr><td>${day(d.day)}</td><td class="n">${num(d.players)}</td><td class="n">${num(d.fresh)}</td><td class="n">${num(d.min)}</td><td class="n">${rub(d.rub)}</td></tr>`).join('')}</tbody></table></div></details>
     <form class="card" data-f="say" style="display:grid;gap:10px"><h3>Объявление всем в игре</h3><input name="text" maxlength="160" placeholder="Например: в 20:00 общий заезд на Набережной" required aria-label="Текст объявления"><div class="act"><label class="chk"><input type="checkbox" name="big">Крупно на весь экран</label><button class="go">Отправить</button></div></form>
+    ${s.need.length ? `<p class="card">Впиши в настройки сервера реквизиты: ${s.need.join(', ')}. Они появятся на страницах <a href="/rules" target="_blank">правил</a> и <a href="/privacy" target="_blank">конфиденциальности</a>. Без них нельзя принимать оплату.</p>` : ''}
     <p class="dim">Касса: ${s.desk === 'yoo' ? 'ЮKassa подключена' : s.desk === 'test' ? 'тестовая, деньги не списываются' : 'не подключена, купить жемчуг нельзя'}. Реклама: ${s.ads ? 'засчитывается' : 'выключена'}. Сервер работает ${up < 1 ? Math.round(up * 60) + ' мин' : Math.round(up) + ' ч'}, память ${s.mem} МБ, мест ${s.max}.</p>`;
   }],
   online: ['Онлайн', async () => { const L = await api('online'); return `<h2>Сейчас в городе: ${L.length}</h2><section class="card">${L.length ? `<div class="scroll"><table><thead><tr><th>Игрок</th><th class="n">Уровень</th><th>Чем занят</th><th class="n">Минут</th></tr></thead><tbody>${L.map((p) => `<tr><td><button class="link" data-p="${p.id}">${esc(p.name)}</button></td><td class="n">${p.lvl}</td><td>${[JOBS[p.job] && 'работа: ' + JOBS[p.job], CARS[p.car] && 'за рулём: ' + CARS[p.car]].filter(Boolean).join(', ') || 'гуляет'}</td><td class="n">${p.min}</td></tr>`).join('')}</tbody></table></div>` : '<p class="dim">Пока никого. Позови друзей: ссылка на игру — это адрес сервера.</p>'}</section>`; }],

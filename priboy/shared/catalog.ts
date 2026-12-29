@@ -82,7 +82,7 @@ export const FOOD: FoodDef[] = [{ id: 'coffee', name: 'Капучино', price:
 // ── Жемчуг, VIP, сезон ──────────────────────────────────────────────────────
 export interface Pack { sku: string; pearls: number; bonus: number; rub: number; name: string; tag?: string }
 export const PACKS: Pack[] = [
-  { sku: 'pearl_80', pearls: 80, bonus: 0, rub: 79, name: 'Горсть' }, { sku: 'pearl_250', pearls: 250, bonus: 20, rub: 229, name: 'Мешочек' }, { sku: 'pearl_600', pearls: 600, bonus: 80, rub: 499, name: 'Ларец', tag: 'Чаще всего берут' }, { sku: 'pearl_1300', pearls: 1300, bonus: 250, rub: 990, name: 'Сундук' }, { sku: 'pearl_3000', pearls: 3000, bonus: 800, rub: 1990, name: 'Клад', tag: 'Больше всего бонусов' },
+  { sku: 'pearl_80', pearls: 80, bonus: 0, rub: 79, name: 'Горсть' }, { sku: 'pearl_250', pearls: 250, bonus: 20, rub: 229, name: 'Мешочек' }, { sku: 'pearl_600', pearls: 600, bonus: 80, rub: 499, name: 'Ларец', tag: 'Хватит на пропуск' }, { sku: 'pearl_1300', pearls: 1300, bonus: 250, rub: 990, name: 'Сундук' }, { sku: 'pearl_3000', pearls: 3000, bonus: 800, rub: 1990, name: 'Клад', tag: 'Больше всего бонусов' },
 ];
 export const STARTER = { sku: 'starter', rub: 149, pearls: 150, cash: 60000, name: 'Набор новичка', cloth: 'cap_navy' };
 export const VIP_PRICE = 390, VIP_DAYS = 30, SEASON_PRICE = 490, PEARL_RUB = 900;

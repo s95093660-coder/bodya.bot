@@ -30,13 +30,14 @@ export class Store {
   adopt(s: Save) { this.s = migrate(s, this.now()); this.emit(); }
   on(f: () => void) { this.subs.add(f); return () => this.subs.delete(f); }
   emit() { for (const f of this.subs) f(); }
-  save(flush = false) {
+  /** Обещание исполняется, когда запись дошла до хранилища (для flush). */
+  async save(flush = false): Promise<void> {
     if (this.remote) return; // онлайн-прогресс хранит сервер
     if (this.t) clearTimeout(this.t);
-    const w = () => { this.t = null; try { platform.save(JSON.stringify(this.s), flush); } catch { /* переполнено хранилище */ } };
-    if (flush) w(); else this.t = setTimeout(w, 600);
+    const w = async () => { this.t = null; try { await platform.save(JSON.stringify(this.s), flush); } catch { /* переполнено хранилище */ } };
+    if (flush) await w(); else this.t = setTimeout(w, 600);
   }
   /** Стирает одиночную игру: дальше страница перезагружается и начинается с титра. */
-  reset() { if (this.t) clearTimeout(this.t); this.s = newSave('', Date.now()); const j = JSON.stringify(this.s); this.save = () => undefined; platform.save(j, true); }
+  reset() { if (this.t) clearTimeout(this.t); this.s = newSave('', Date.now()); const j = JSON.stringify(this.s); this.save = async () => undefined; void platform.save(j, true); }
   saveSettings() { localStore.set('priboy.set.v1', JSON.stringify(this.set)); }
 }

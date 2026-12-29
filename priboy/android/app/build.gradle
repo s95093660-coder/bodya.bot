@@ -27,6 +27,13 @@ android {
         buildConfig true
     }
     signingConfigs {
+        // проверочные сборки всегда подписаны одним ключом, чтобы новая вставала поверх старой
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
         if (keyFile) {
             release {
                 storeFile file(keyFile)

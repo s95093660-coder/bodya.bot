@@ -18,7 +18,8 @@ function htmlFor(target: Target): Plugin {
         const sdk = target === 'yandex' ? '<script src="/sdk.js"></script>' : '';
         const pwa =
           target === 'web'
-            ? '<link rel="manifest" href="./manifest.webmanifest" /><link rel="apple-touch-icon" href="./icon-192.png" /><link rel="icon" href="./icon-192.png" />'
+            ? // priboy-server и полный адрес обложки вписывает игровой сервер, когда раздаёт страницу
+              '<link rel="manifest" href="./manifest.webmanifest" /><link rel="apple-touch-icon" href="./apple-touch-icon.png" /><link rel="icon" href="./icon-192.png" /><meta name="priboy-server" content="" /><meta property="og:type" content="website" /><meta property="og:title" content="ПРИБОЙ — открытый город" /><meta property="og:description" content="Работай, гоняй, строй своё дело. Играй сразу в браузере, без скачивания." /><meta property="og:image" content="./cover.jpg" /><meta name="twitter:card" content="summary_large_image" />'
             : '';
         return html.replace('<!--platform-head-->', sdk + pwa);
       },

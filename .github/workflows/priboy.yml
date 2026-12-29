@@ -1,0 +1,90 @@
+name: ПРИБОЙ
+
+# Проверяет игру и собирает всё для публикации. Готовые файлы лежат внизу страницы сборки, в разделе Artifacts.
+on:
+  push:
+    paths: ["priboy/**", ".github/workflows/priboy.yml"]
+  pull_request:
+    paths: ["priboy/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: priboy
+
+jobs:
+  check:
+    name: Проверка
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: priboy/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  build:
+    name: Сборка
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      # Settings → Secrets and variables → Actions → Variables. Всё необязательно.
+      PRIBOY_SERVER_URL: ${{ vars.PRIBOY_SERVER_URL }}
+      ORG_GRADLE_PROJECT_VERSION_CODE: ${{ github.run_number }}
+      # Там же, вкладка Secrets: ключ подписи для магазинов.
+      KEYSTORE_BASE64: ${{ secrets.PRIBOY_KEYSTORE_BASE64 }}
+      PRIBOY_KEYSTORE_PASSWORD: ${{ secrets.PRIBOY_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: priboy/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npm run build:all
+
+      - name: Рекламные блоки
+        env:
+          ADS_REWARDED: ${{ vars.ADS_REWARDED }}
+          ADS_INTERSTITIAL: ${{ vars.ADS_INTERSTITIAL }}
+        run: |
+          if [ -n "$ADS_REWARDED" ]; then sed -i "s|^ADS_REWARDED=.*|ADS_REWARDED=$ADS_REWARDED|" android/gradle.properties; fi
+          if [ -n "$ADS_INTERSTITIAL" ]; then sed -i "s|^ADS_INTERSTITIAL=.*|ADS_INTERSTITIAL=$ADS_INTERSTITIAL|" android/gradle.properties; fi
+
+      - name: Приложение для проверки
+        working-directory: priboy/android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Приложение для магазинов
+        if: env.KEYSTORE_BASE64 != ''
+        working-directory: priboy/android
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/priboy.jks"
+          PRIBOY_KEYSTORE="$RUNNER_TEMP/priboy.jks" ./gradlew --no-daemon assembleRelease bundleRelease
+          rm -f "$RUNNER_TEMP/priboy.jks"
+
+      - name: Складываем файлы
+        run: |
+          mkdir -p out/test out/store
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/test/priboy-test.apk
+          cp android/app/build/outputs/apk/release/app-release.apk out/store/priboy.apk 2>/dev/null || true
+          cp android/app/build/outputs/bundle/release/app-release.aab out/store/priboy.aab 2>/dev/null || true
+          cp dist/single/index.html out/priboy.html
+
+      - uses: actions/upload-artifact@v4
+        with: { name: PRIBOY-Android-test, path: priboy/out/test }
+      - uses: actions/upload-artifact@v4
+        if: env.KEYSTORE_BASE64 != ''
+        with: { name: PRIBOY-Android-store, path: priboy/out/store }
+      - uses: actions/upload-artifact@v4
+        with: { name: PRIBOY-Yandex-Games, path: priboy/dist/yandex }
+      - uses: actions/upload-artifact@v4
+        with: { name: PRIBOY-site, path: priboy/dist/web }
+      - uses: actions/upload-artifact@v4
+        with: { name: PRIBOY-one-file, path: priboy/out/priboy.html }

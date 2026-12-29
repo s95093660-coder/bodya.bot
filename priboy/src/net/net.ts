@@ -17,6 +17,8 @@ export interface Peer {
 }
 export interface ChatLine { name: string; text: string; color: string; sys?: boolean }
 const DELAY = 170;
+/** Домашний сервер: вшит при сборке или тот самый, что раздал эту страницу (он помечает её сам). */
+export const HOME = __SERVER_URL__ || (__TARGET__ === 'web' && document.querySelector<HTMLMetaElement>('meta[name=priboy-server]')?.content ? location.origin : '');
 
 export class Net {
   online = false; busy = false; status = ''; count = 0; ping = 0; /** Что умеет этот сервер: принимать оплату, засчитывать рекламу. */ can = { shop: false, ads: false };
@@ -42,6 +44,8 @@ export class Net {
     });
   }
   /** Есть ли у игрока профиль на этом сервере. */
+  /** Адрес сайта сервера: там лежат правила и политика. */
+  get site(): string { const u = this.url || Net.norm(this.g.store.set.server || HOME); return u.replace(/^ws/, 'http').replace(/\/ws$/, ''); }
   knows(raw: string): boolean { return !!this.g.store.set.keys?.[Net.norm(raw)]; }
   /** Ключ профиля хранится отдельно для каждого сервера. */
   private key(v?: string): string { const S = this.g.store.set, all = (S.keys ??= {}); if (v !== undefined) { if (v) all[this.url] = v; else delete all[this.url]; this.g.store.saveSettings(); } return all[this.url] ?? ''; }

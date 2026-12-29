@@ -1,5 +1,6 @@
 node_modules/
 dist/
+out/
 server/dist/
 server/data/
 *.db
@@ -15,3 +16,6 @@ android/app/src/main/assets/www/
 android/local.properties
 *.keystore
 *.jks
+# ключ для проверочных сборок не секретный: он только позволяет ставить их одну поверх другой
+!android/app/debug.keystore
+deploy/.env

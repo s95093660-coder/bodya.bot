@@ -4,7 +4,7 @@ import { cleanName } from '../../shared/economy';
 import { CLOTHES, DEFAULT_LOOK, FACES, HAIR_COLORS, HAIRS, SKINS, type Look, type Slot } from '../../shared/wardrobe';
 import { lerp, smooth } from '../core/math';
 import type { Game } from '../game/game';
-import { platform } from '../platform/platform';
+import { install, platform } from '../platform/platform';
 import { count, el, esc, ic, text } from './dom';
 import { Orbit } from './orbit';
 import { faceActs, faceHtml } from './panels';
@@ -24,13 +24,13 @@ function fly(g: Game, s: Shot, k: number, p: THREE.Vector3, t: THREE.Vector3) {
 export function title(g: Game, shots: Shot[]): Promise<void> {
   const ui = g.ui; ui.hold++; ui.hideHud(true); let i = 0, t = 0; const p = new THREE.Vector3(), q = new THREE.Vector3(), cam = (dt: number) => { t += dt; const s = shots[i]; if (t > s.T) { t = 0; i = (i + 1) % shots.length; veil(); } fly(g, shots[i], t / shots[i].T, p, q); };
   const fog = el('div', 'fx black'); fog.style.transition = 'opacity .5s'; ui.root.insertBefore(fog, ui.root.lastElementChild); const veil = () => { fog.style.transition = 'none'; fog.style.opacity = '.55'; requestAnimationFrame(() => { fog.style.transition = 'opacity 1.1s'; fog.style.opacity = '0'; }); };
-  ui.tickers.add(cam); cam(0); const e = el('div', 'title', `<h1 class="logo">ПРИБОЙ${WAVE}</h1><p></p><div class="acts"><button class="btn go" data-k="go"></button><button class="btn" data-k="set">Настройки</button></div><span class="ver"></span>`), [hi, ver, btnGo] = ['p', '.ver', '.go'].map((q) => e.querySelector<HTMLElement>(q)!);
-  const words = () => { const on = g.save.made, N = g.net; text(hi, on ? `С возвращением, ${g.save.name}. Город заждался.` : 'Открытый город у моря: работай, гоняй, строй своё дело и живи как хочешь.'); text(btnGo, on ? 'Продолжить' : 'Играть'); text(ver, `Версия ${__VERSION__}${N.online ? `. В городе ${count(N.count, 'игрок', 'игрока', 'игроков')}` : N.busy ? '. Подключаемся к серверу' : ''}`); }; words(); ui.tickers.add(words);
+  ui.tickers.add(cam); cam(0); const e = el('div', 'title', `<h1 class="logo">ПРИБОЙ${WAVE}</h1><p></p><div class="acts"><button class="btn go" data-k="go"></button><button class="btn" data-k="set">Настройки</button><button class="btn" data-k="put" hidden>Установить</button></div><span class="ver"></span>`), [hi, ver, btnGo, put] = ['p', '.ver', '.go', '[data-k=put]'].map((q) => e.querySelector<HTMLElement>(q)!);
+  const words = () => { const on = g.save.made, N = g.net; text(hi, on ? `С возвращением, ${g.save.name}. Город заждался.` : 'Открытый город у моря: работай, гоняй, строй своё дело и живи как хочешь.'); text(btnGo, on ? 'Продолжить' : 'Играть'); put.hidden = !install.ask; text(ver, `Версия ${__VERSION__}${N.online ? `. В городе ${count(N.count, 'игрок', 'игрока', 'игроков')}` : N.busy ? '. Подключаемся к серверу' : ''}`); }; words(); ui.tickers.add(words);
   ui.root.insertBefore(e, ui.root.lastElementChild);
   return new Promise((done) => {
     const go = () => { removeEventListener('keydown', key); g.audio.unlock(); g.audio.sfx('start'); fullscreen(); ui.tickers.delete(cam); ui.tickers.delete(words); e.remove(); fog.remove(); ui.hold--; done(); };
     const key = (ev: KeyboardEvent) => { if (ev.code === 'Enter' && !ui.sheet) { ev.preventDefault(); go(); } }; addEventListener('keydown', key);
-    e.addEventListener('click', (ev) => { const k = (ev.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (k === 'go') go(); else if (k === 'set') { g.audio.unlock(); ui.reopen('settings'); } });
+    e.addEventListener('click', (ev) => { const k = (ev.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (k === 'go') go(); else if (k === 'put') void install.ask?.(); else if (k === 'set') { g.audio.unlock(); ui.reopen('settings'); } });
   });
 }
 /** Полный экран на телефоне: браузер разрешает его только по касанию и может отказать. */

@@ -21,6 +21,7 @@ import { guessQuality, type Quality } from './game/gfx';
 import { lanePath } from './game/lanes';
 import { Store } from './game/store';
 import { dayOf } from '../shared/economy';
+import { HOME } from './net/net';
 import { platform } from './platform/platform';
 import { ONLINE } from './ui/panels';
 import { creator, intro, title, type Shot } from './ui/start';
@@ -48,11 +49,12 @@ async function main() {
   const g = new Game(canvas, root, store, q); if (import.meta.env.DEV || (__DEMO__ && new URLSearchParams(location.search).has('dbg'))) debug(g);
   store.on(() => g.ui.refresh()); await g.init(step); step(1, 'Готово');
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); g.stop(); store.save(true); fail('Телефону не хватило видеопамяти. Перезапусти игру: прогресс сохранён.'); });
-  for (const sku of await platform.pending()) g.act({ t: 'iap', sku });
+  for (const p of await platform.pending()) if (g.act({ t: 'iap', sku: p.sku }).ok) { await store.save(true); await p.done(); }
+  if (platform.id === 'yandex') setInterval(() => { if (!document.hidden && store.s.made) platform.score(store.s.xp); }, 90000);
   (window as unknown as { __priboyBack: () => boolean }).__priboyBack = () => g.ui.back();
   if (store.s.made) home(g); g.start(); platform.ready(); boot.classList.add('out'); setTimeout(() => boot.remove(), 600);
   // на сервер входим, пока на экране титр: к нажатию «Играть» профиль уже загружен
-  const net = !ONLINE ? '' : new URLSearchParams(location.search).get('server') || store.set.server || __SERVER_URL__, mine = !!net && g.net.knows(net); let link = net && (store.s.made || mine) ? enter(g, net) : null;
+  const net = !ONLINE ? '' : new URLSearchParams(location.search).get('server') || store.set.server || HOME, mine = !!net && g.net.knows(net); let link = net && (store.s.made || mine) ? enter(g, net) : null;
   await title(g, TITLE); await g.ui.fade(1);
   if (link) { if (g.net.busy) await Promise.race([link, wait(5000)]); while (!g.net.online && mine && !(await alone(g))) await (link = enter(g, net)); }
   const back = store.s.made; g.cam.cine = null;

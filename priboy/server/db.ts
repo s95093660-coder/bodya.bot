@@ -303,6 +303,7 @@ export class Db {
     this.d.prepare('DELETE FROM links WHERE until < ?').run(now);
     this.d.prepare("UPDATE payments SET status = 'expired' WHERE status = 'new' AND created < ?").run(now - 2 * 86400000);
     this.d.prepare('DELETE FROM journal WHERE at < ?').run(now - 90 * 86400000);
+    this.d.prepare('DELETE FROM reports WHERE at < ?').run(now - 90 * 86400000);
     this.d.prepare('DELETE FROM visits WHERE day < ?').run(dayOf(now) - 400);
   }
 }

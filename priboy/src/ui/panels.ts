@@ -8,7 +8,8 @@ import { randomPlate, type CarStyle } from '../entities/carvisual';
 import type { Mode } from '../entities/rig';
 import { perf } from '../game/carbody';
 import type { Quality } from '../game/gfx';
-import { platform } from '../platform/platform';
+import { HOME } from '../net/net';
+import { install, platform } from '../platform/platform';
 import { bar, clock, count, dist, esc, ic, lap, num, pearls, price, rub } from './dom';
 import { KIND_COLOR } from './icons';
 import { BigMap } from './map';
@@ -294,7 +295,7 @@ export const panels: Record<string, Make> = {
 
   // ── Люди и профиль ───────────────────────────────────────────────────────
   online: (ui) => {
-    const g = ui.g, S = g.store.set; let url = S.server || __SERVER_URL__, code = '', give = '', other = !__SERVER_URL__ || !!S.server;
+    const g = ui.g, S = g.store.set; let url = S.server || HOME, code = '', give = '', other = !HOME || !!S.server;
     return {
       id: 'online', title: 'Онлайн', flag: 'H', live: false, back: toPhone(ui),
       html() {
@@ -305,7 +306,7 @@ export const panels: Record<string, Make> = {
       foot: () => (g.net.online ? btn('top', 'Рейтинг', 'wide') + btn('off', 'Отключиться', 'wide') : btn('on', g.net.busy ? 'Подключаемся…' : 'Подключиться', 'go wide', g.net.busy)),
       input: { url: (v) => { url = v.trim(); }, code: (v) => { code = v; } },
       acts: {
-        on: () => { S.server = url === __SERVER_URL__ ? '' : url; g.store.saveSettings(); g.net.code = code.trim().toUpperCase(); const p = g.net.connect(url); ui.repaint(); void p.then(() => { if (ui.sheet?.id === 'online') ui.open('online'); }); }, off: () => { g.net.disconnect(); ui.open('online'); }, top: () => ui.open('top'), other: () => { other = true; ui.repaint(); },
+        on: () => { S.server = url === HOME ? '' : url; g.store.saveSettings(); g.net.code = code.trim().toUpperCase(); const p = g.net.connect(url); ui.repaint(); void p.then(() => { if (ui.sheet?.id === 'online') ui.open('online'); }); }, off: () => { g.net.disconnect(); ui.open('online'); }, top: () => ui.open('top'), other: () => { other = true; ui.repaint(); },
         link: () => void g.net.link().then((c) => { if (c) give = c; else ui.toast('Сервер не ответил, попробуй ещё раз', 'bad', 'cloud'); ui.repaint(); }),
         erase: () => void ui.ask('Стереть профиль?', `«${g.save.name}» исчезнет с сервера вместе с машинами, деньгами и покупками. Вернуть его не сможет даже администратор.`, 'Стереть навсегда').then((y) => { if (y) g.net.erase(); }),
         rep: (id) => { g.net.report(+id); ui.toast('Жалоба отправлена администрации', 'good', 'shield'); },
@@ -329,17 +330,18 @@ export const panels: Record<string, Make> = {
       html: () => `<div class="sec">Управление машиной</div>${seg('steer', S.steer, [['buttons', 'Кнопки'], ['wheel', 'Руль'], ['tilt', 'Наклон']])}${rg('sens', 'Чувствительность камеры', S.sens, 0.4, 2)}${rg('hud', 'Размер кнопок', S.hudScale, 0.8, 1.3)}${tg('left', 'Зеркальная раскладка', S.left, 'Джойстик справа, кнопки слева')}${tg('invert', 'Инверсия камеры', S.invert)}${tg('autoAlign', 'Камера сама следит за машиной', S.autoAlign)}${tg('vibro', 'Вибрация', S.vibro)}
         <div class="sec">Звук</div>${rg('music', 'Музыка', S.music, 0, 1)}${rg('sfx', 'Эффекты', S.sfx, 0, 1)}
         <div class="sec">Графика</div>${seg('q', g.gfx.quality, [['low', 'Лёгкая'], ['medium', 'Средняя'], ['high', 'Высокая'], ['ultra', 'Максимум']])}${tg('auto', 'Подстраивать под телефон', S.auto, 'Снижает качество, если игра тормозит')}${tg('fps30', 'Экономия батареи', S.fps30, '30 кадров в секунду')}${document.fullscreenEnabled && __TARGET__ !== 'yandex' && __TARGET__ !== 'android' ? `<div style="margin-top:10px">${btn('full', 'На весь экран', 'wide')}</div>` : ''}
-        <div class="sec">Игра</div>${btn('open:help', 'Как играть', 'wide')}<div style="height:8px"></div>${btn('open:legal', 'Конфиденциальность', 'wide')}<div style="height:8px"></div>${g.net.online ? '' : btn('reset', 'Начать заново', 'wide')}<p class="note">ПРИБОЙ ${__VERSION__}. Кадров в секунду: ${Math.round(g.gfx.fps)}.</p>`,
+        <div class="sec">Игра</div>${install.ask ? btn('install', 'Установить на телефон', 'wide') + '<div style="height:8px"></div>' : install.ios() ? '<p class="note">Чтобы играть на весь экран, нажми в Safari «Поделиться», затем «На экран «Домой».</p>' : ''}${btn('open:help', 'Как играть', 'wide')}<div style="height:8px"></div>${btn('open:legal', 'Конфиденциальность', 'wide')}<div style="height:8px"></div>${g.net.online ? '' : btn('reset', 'Начать заново', 'wide')}<p class="note">ПРИБОЙ ${__VERSION__}. Кадров в секунду: ${Math.round(g.gfx.fps)}.</p>`,
       input: { sens: (v) => { S.sens = +v; save(); }, hud: (v) => { S.hudScale = +v; save(); }, music: (v) => { S.music = +v; save(); }, sfx: (v) => { S.sfx = +v; save(); } },
       acts: {
         steer: (v) => { S.steer = v as typeof S.steer; save(); ui.repaint(); }, q: (v) => { S.auto = false; g.setQuality(v as Quality); ui.repaint(); }, tg: (k) => { const o = S as unknown as Record<string, boolean>; o[k] = !o[k]; save(); ui.repaint(); },
         full: () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen().catch(() => ui.toast('Браузер не разрешил полный экран', 'info', 'info')); },
+        install: () => void install.ask?.().then(() => ui.repaint()),
         reset: () => void (async () => { if (await ui.ask('Начать заново?', 'Деньги, машины и сюжет этой игры сотрутся без возможности вернуть.', 'Стереть всё')) { g.store.reset(); location.reload(); } })(),
       },
     };
   },
   help: (ui) => ({ id: 'help', title: 'Как играть', flag: 'K', bal: false, back: () => ui.reopen('settings'), html: () => `${row(tile('star', 'var(--coral)'), 'Иди за коралловой меткой', 'Это сюжет. Он знакомит с городом и дарит первую машину.')}${row(tile('box', 'var(--sun)'), 'Нужны деньги — работай', 'Восемь профессий. Разряд растёт, и платят больше.')}${row(tile('car', 'var(--sky)'), 'Машина далеко?', 'Вызови её в телефоне. Сломалась — там же есть механик.')}${row(tile('coffee', 'var(--green)'), 'Вложись в дело', 'Кофейня приносит деньги, даже когда игра закрыта.')}${row(tile('siren', 'var(--coral)'), 'Мигалки', 'За аварии, драки и угон ищет полиция. Скройся из виду или остановись и заплати штраф.')}${row(tile('camera', 'var(--dim)'), 'Камеры', 'Стоят на шоссе и проспектах. Штраф начинается с превышения на 20 км/ч.')}${ui.coarse ? '' : `<div class="sec">Клавиши</div><p class="txt">WASD — ходить и ехать, Shift — бег, Пробел — прыжок и ручник, E — действие, F — сесть и выйти, Q или мышь — удар, C — вид, H — гудок, R — радио, L — фары, G — сирена, M — карта, P — телефон, B — жесты.</p>`}` }),
-  legal: (ui) => ({ id: 'legal', title: 'Конфиденциальность', flag: 'S', bal: false, back: () => ui.reopen('settings'), html: () => `<p class="txt"><b>Одиночная игра.</b> Прогресс и настройки хранятся только на твоём устройстве${__TARGET__ === 'yandex' ? ' и в облаке Яндекс Игр' : ''}. Игра не спрашивает имя, телефон или почту и не следит за тобой.</p><p class="txt"><b>Онлайн.</b> Сервер хранит придуманное имя персонажа, внешность, прогресс, сообщения чата за последние сутки и технический адрес подключения для защиты от нарушителей.</p><p class="txt"><b>Покупки.</b> Платёжные данные обрабатывает магазин приложений или платёжный сервис. К игре они не попадают.</p><p class="txt"><b>Удаление.</b> «Начать заново» в настройках стирает данные одиночной игры. Онлайн-профиль удаляет администрация по запросу.</p>` }),
+  legal: (ui) => ({ id: 'legal', title: 'Конфиденциальность', flag: 'S', bal: false, back: () => ui.reopen('settings'), html: () => `<p class="txt"><b>Одиночная игра.</b> Прогресс и настройки хранятся только на твоём устройстве${__TARGET__ === 'yandex' ? ' и в облаке Яндекс Игр' : ''}. Игра не спрашивает имя, телефон или почту и не следит за тобой.</p><p class="txt"><b>Онлайн.</b> Сервер хранит придуманное имя персонажа, внешность, прогресс, сообщения чата за сутки и отпечаток адреса подключения для защиты от нарушителей. Стереть профиль можно в телефоне, в разделе «Онлайн».</p><p class="txt"><b>Покупки.</b> Платёжные данные обрабатывает магазин приложений или платёжный сервис. К игре они не попадают.</p><p class="txt"><b>Удаление.</b> «Начать заново» в настройках стирает данные одиночной игры.</p>${ONLINE && ui.g.net.site ? `<div style="display:flex;gap:8px;margin-top:12px"><a class="btn wide" href="${ui.g.net.site}/rules" target="_blank" rel="noopener">Правила</a><a class="btn wide" href="${ui.g.net.site}/privacy" target="_blank" rel="noopener">Политика целиком</a></div>` : ''}` }),
   ...{ emotes: ((ui: UI): Sheet | null => { emotes(ui); return null; }) as Make, photo: ((ui: UI): Sheet | null => { photo(ui); return null; }) as Make },
 };
 

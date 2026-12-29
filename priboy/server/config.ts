@@ -26,6 +26,8 @@ export interface Config {
   vat: number;
   /** Тестовая касса: покупка проходит без денег. Только для проверки на своём компьютере. */
   payTest: boolean;
+  /** Кто принимает деньги и отвечает игрокам. Показывается в правилах и политике. */
+  owner: { name: string; inn: string; mail: string; address: string };
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -47,6 +49,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     receipts: env.YOOKASSA_RECEIPTS === '1',
     vat: Number(env.YOOKASSA_VAT) || 1,
     payTest: env.PAY_TEST === '1',
+    owner: { name: env.OWNER_NAME || '', inn: env.OWNER_INN || '', mail: env.OWNER_MAIL || '', address: env.OWNER_ADDRESS || '' },
   };
 }
 

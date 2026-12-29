@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "ПРИБОЙ — открытый город",
+  "short_name": "ПРИБОЙ",
+  "description": "Работай, гоняй, строй своё дело и живи как хочешь в южном портовом городе.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0b2630",
+  "theme_color": "#0b2630",
+  "categories": ["games"],
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
