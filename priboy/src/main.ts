@@ -36,10 +36,7 @@ const TITLE: Shot[] = [
   { a: [470, 24, 250], b: [420, 30, 180], ta: [560, 14, 330], tb: [600, 14, 200], T: 13, fov: 48 },
   { a: [-250, 9, 330], b: [-120, 10, 336], ta: [-100, 12, 300], tb: [40, 16, 300], T: 14, fov: 52 },
 ];
-const INTRO: Shot[] = [
-  { a: [-60, 13, 402], b: [30, 14, 400], ta: [-150, 14, 300], tb: [60, 16, 290], T: 5.2, fov: 50, text: 'Прибойск пахнет солью, бензином и булочками с корицей.' },
-  { a: [470, 24, 250], b: [440, 28, 210], ta: [560, 14, 330], tb: [590, 14, 240], T: 5.2, fov: 48, text: 'Дед оставил тебе гараж №17 и то, что в нём стоит.' },
-];
+const INTRO: Shot = { a: [-60, 13, 402], b: [30, 14, 400], ta: [-150, 14, 300], tb: [60, 16, 290], T: 5.2, fov: 50, text: 'Прибойск пахнет солью, бензином и булочками с корицей.' };
 
 async function main() {
   step(0.02, 'Открываем порт');
@@ -54,12 +51,14 @@ async function main() {
   (window as unknown as { __priboyBack: () => boolean }).__priboyBack = () => g.ui.back();
   const back = store.s.made; if (back) home(g); g.start(); platform.ready(); boot.classList.add('out'); setTimeout(() => boot.remove(), 600);
   await title(g, TITLE, back);
-  if (!back) { await g.ui.fade(1); g.cam.cine = null; await wait(120); void g.ui.fade(0); await creator(g); await g.ui.fade(1); await intro(g, [...INTRO, arrival(g)]); } else { await g.ui.fade(1); g.cam.cine = null; g.cam.snap(); g.ui.hideHud(false); await wait(80); await g.ui.fade(0); }
+  if (!back) { await g.ui.fade(1); g.cam.cine = null; await wait(120); void g.ui.fade(0); await creator(g); await g.ui.fade(1); await intro(g, [INTRO, garage(g), arrival(g)]); } else { await g.ui.fade(1); g.cam.cine = null; g.cam.snap(); g.ui.hideHud(false); await wait(80); await g.ui.fade(0); }
   g.started = true; g.ui.mode('foot'); if (!back) g.ui.teach(); else if (store.s.daily.day !== dayOf(store.now()) && store.s.story > 1) g.ui.toast('Подарок дня ждёт в телефоне', 'info', 'gift');
   const net = new URLSearchParams(location.search).get('server') || (__SERVER_URL__ && store.set.server === '' ? __SERVER_URL__ : ''); if (net && back) void g.net.connect(net);
 }
 /** Вернувшийся игрок просыпается дома, у гаража или на вокзале. */
 function home(g: Game) { const s = g.save, H = ['homePent', 'homeLoft', 'homeHouse', 'homeFlat', 'homeRoom'], I = ['penthouse', 'loft', 'house', 'flat', 'room'], i = I.findIndex((h) => s.homes.includes(h)), p = g.city.poi[i >= 0 ? H[i] : s.story > 3 ? 'garage' : 'station'], k = 2.4; const x = p.x + Math.sin(p.yaw) * k, z = p.z + Math.cos(p.yaw) * k; g.teleport(g.city.col.free(x, z, 0.4) ? x : p.x, g.city.col.free(x, z, 0.4) ? z : p.z, p.yaw); if (s.cars.length) { const c = g.curb(g.px, g.pz, 4); if (c) g.spawnOwn(c.x, c.z, c.yaw); } }
+/** Второй план вступления: ряд гаражей и та самая дверь. */
+function garage(g: Game): Shot { const P = g.city.poi.garage, s = Math.sin(P.yaw), c = Math.cos(P.yaw), at = (f: number, r: number, h: number): [number, number, number] => [P.x + s * f - c * r, h, P.z + c * f + s * r]; return { a: at(15, -9, 4.2), b: at(9, 2, 2.2), ta: at(-2, 0, P.y + 1.9), tb: at(-2, 0.4, P.y + 1.7), T: 5.2, fov: 50, text: 'Дед оставил тебе гараж №17 и то, что в нём стоит.' }; }
 /** Последний план вступления: герой выходит с вокзала. */
 function arrival(g: Game): Shot { const P = g.player, s = Math.sin(P.yaw), c = Math.cos(P.yaw), at = (f: number, r: number, h: number): [number, number, number] => [P.x + s * f - c * r, h, P.z + c * f + s * r], y = P.y; return { a: at(6.5, 3.4, 1.1), b: at(-4.2, 1.1, 2.2), ta: [P.x, y + 1.2, P.z], tb: [P.x + s * 6, y + 1.3, P.z + c * 6], T: 5.4, fov: 50, text: 'Поезд, рюкзак и ключ от чужой жизни. Дальше сам.' }; }
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

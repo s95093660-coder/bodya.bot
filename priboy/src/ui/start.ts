@@ -42,10 +42,10 @@ const starter = (s: Slot) => CLOTHES.filter((c) => c.slot === s && !c.work && !c
 
 /** Создание персонажа: слева живой герой, справа выбор. */
 export function creator(g: Game): Promise<void> {
-  const ui = g.ui, P = g.player; let l: Look = { ...DEFAULT_LOOK }, name = cleanName(platform.userName() ?? ''); P.h.lod(2); g.setLook(l);
+  const ui = g.ui, P = g.player; let l: Look = { ...DEFAULT_LOOK }, name = cleanName(platform.userName() ?? ''), own = name.length > 1; const suggest = (sex: number) => `${any(NAMES[sex])} ${any(LAST)}`; if (!own) name = suggest(l.sex); P.h.lod(2); g.setLook(l);
   const O = new Orbit(g, () => ({ x: P.x, y: P.y, z: P.z }), { a: P.yaw + 0.32, p: 0.07, d: 3.5, h: 0.93, min: 1.3, max: 5 }), S: [Slot, string][] = [['top', 'Верх'], ['bottom', 'Низ'], ['shoes', 'Обувь'], ['hat', 'Голова']];
   const put = (n: Look) => { l = n; g.setLook(l); ui.repaint(); };
-  const dice = () => { const sex: 0 | 1 = Math.random() < 0.5 ? 0 : 1, hair = sex ? any([3, 4, 6, 7].filter((i) => HAIRS[i])) : any([0, 1, 2, 5].filter((i) => HAIRS[i])); name = `${any(NAMES[sex])} ${any(LAST)}`; put({ ...l, sex, skin: (Math.random() * SKINS.length) | 0, hair, hairC: (Math.random() * HAIR_COLORS.length) | 0, face: sex ? 0 : (Math.random() * FACES.length) | 0, top: any(starter('top')).id, bottom: any(starter('bottom')).id, shoes: any(starter('shoes')).id, hat: Math.random() < 0.6 ? 'none_hat' : any(starter('hat')).id }); };
+  const dice = () => { const sex: 0 | 1 = Math.random() < 0.5 ? 0 : 1, hair = sex ? any([3, 4, 6, 7].filter((i) => HAIRS[i])) : any([0, 1, 2, 5].filter((i) => HAIRS[i])); if (!own) name = suggest(sex); put({ ...l, sex, skin: (Math.random() * SKINS.length) | 0, hair, hairC: (Math.random() * HAIR_COLORS.length) | 0, face: sex ? 0 : (Math.random() * FACES.length) | 0, top: any(starter('top')).id, bottom: any(starter('bottom')).id, shoes: any(starter('shoes')).id, hat: Math.random() < 0.6 ? 'none_hat' : any(starter('hat')).id }); };
   return new Promise((done) => {
     const ready = () => { const n = cleanName(name); if (n.length < 2) { ui.toast('Придумай имя: хотя бы две буквы', 'info', 'user'); ui.root.querySelector<HTMLInputElement>('[data-i=name]')?.focus(); return; } if (!g.act({ t: 'name', name: n, look: l }, false).ok) return; ui.close(true); done(); };
     ui.present({
@@ -54,8 +54,8 @@ export function creator(g: Game): Promise<void> {
         <div class="sec">Кто ты</div><div class="seg"><button class="chip${l.sex ? '' : ' on'}" data-a="sex:0">Парень</button><button class="chip${l.sex ? ' on' : ''}" data-a="sex:1">Девушка</button></div>
         <div class="sec">Кожа</div><div class="sw">${SKINS.map((c, i) => `<button class="swt${l.skin === i ? ' on' : ''}" style="--c:${c}" data-a="skin:${i}" aria-label="Тон кожи ${i + 1}"></button>`).join('')}</div>${faceHtml(l)}
         ${S.map(([s, n]) => `<div class="sec">${n}<small>${CLOTHES.find((c) => c.id === l[s])?.name ?? ''}</small></div><div class="sw">${starter(s).map((c) => `<button class="swt two${l[s] === c.id ? ' on' : ''}" style="--c:${c.style ? c.c1 : 'transparent'};--d:${c.style ? c.c2 : 'transparent'}" data-a="wear:${s}|${c.id}" aria-label="${esc(c.name)}">${c.style ? '' : ic('x', 17)}</button>`).join('')}</div>`).join('')}<p class="note">Всё это потом можно сменить в магазине «Бриз».</p>`,
-      foot: () => `<button class="btn go wide" data-a="ready">В город</button>`, input: { name: (v) => { name = v; } },
-      acts: { dice, ready, sex: (v) => put({ ...l, sex: v === '1' ? 1 : 0, hair: v === '1' ? 3 : 1, face: 0 }), skin: (v) => put({ ...l, skin: +v }), wear: (a) => { const [s, id] = a.split('|'); put({ ...l, [s]: id }); }, ...faceActs(() => l, put) },
+      foot: () => `<button class="btn go wide" data-a="ready">В город</button>`, input: { name: (v) => { name = v; own = v.trim().length > 0; } },
+      acts: { dice, ready, sex: (v) => { const x = v === '1' ? 1 : 0; if (!own && x !== l.sex) name = suggest(x); put({ ...l, sex: x, hair: x ? 3 : 1, face: 0 }); }, skin: (v) => put({ ...l, skin: +v }), wear: (a) => { const [s, id] = a.split('|'); put({ ...l, [s]: id }); }, ...faceActs(() => l, put) },
       opened: (e) => e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && (ev.target as HTMLElement).tagName === 'INPUT') { (ev.target as HTMLInputElement).blur(); } }), frame: (dt) => O.update(dt), closed: () => { O.end(); P.h.lod(1); },
     });
   });
