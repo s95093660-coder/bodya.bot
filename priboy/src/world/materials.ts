@@ -267,12 +267,18 @@ export function makeCharMaterial(tex: { color: { value: THREE.Texture | null }; 
       { float lc=dot(col,vec3(.2126,.7152,.0722)), k=smoothstep(0.,.35,lc); col=mix(vec3(lc),col,vC1.a<.25?mix(.60,.82,k):vC1.a<.75?mix(.70,.90,k):mix(.58,.80,k)); } col*=.25+.75*vC2.a; if(!gl_FrontFacing&&vC1.a<.25) col*=.38;
       diffuseColor.rgb*=col;`,
     fragOut: `
-      N=inverseTransformDirection(normal,viewMatrix); float nv=clamp(dot(-V,N),0.,1.), day=1.-uNight, nl=dot(N,uSunDir); vec3 hv=normalize(uSunDir-V); float nh=max(dot(N,hv),0.);
-      float rim=pow(1.-nv,3.4); outgoingLight+=diffuseColor.rgb*mix(skyCol(vec3(0.,1.,0.)),uSunCol,.35)*rim*(vC1.a>.25&&vC1.a<.75?.2:.42)*smoothstep(-.35,.5,N.y);
+      N=inverseTransformDirection(normal,viewMatrix); float nv=clamp(dot(-V,N),0.,1.), day=(1.-uNight)*gSh, nl=dot(N,uSunDir); vec3 hv=normalize(uSunDir-V); float nh=max(dot(N,hv),0.);
+      float rim=pow(1.-nv,3.4); outgoingLight+=diffuseColor.rgb*mix(skyCol(vec3(0.,1.,0.)),uSunCol,.35*gSh)*rim*(vC1.a>.25&&vC1.a<.75?.2:.42)*smoothstep(-.35,.5,N.y);
       if(vC1.a<.25){ vec3 R=reflect(V,N); float f=gGloss*(.10+.55*pow(1.-nv,4.)); outgoingLight=mix(outgoingLight,envCol(R),f*.55)+uSunCol*(pow(nh,mix(12.,90.,gGloss))*gGloss*gGloss*.9)*day; }
       else if(vC1.a<.75){ float w=smoothstep(-.42,.10,nl)*(1.-smoothstep(.02,.55,nl)); outgoingLight+=diffuseColor.rgb*vec3(.50,.13,.07)*w*uSunCol*.20*day; outgoingLight+=uSunCol*pow(nh,26.)*.055*day+skyCol(reflect(V,N))*pow(1.-nv,4.)*.05; }
       else { vec3 T=normalize(vec3(0.,1.,0.)-N*N.y+vec3(.0001)); float th=dot(T,hv), an=pow(max(1.-th*th,0.),42.); outgoingLight+=uSunCol*(diffuseColor.rgb*1.3+.02)*an*max(nl*.7+.3,0.)*day*.85; }`,
   });
+  // Тень домов и деревьев: проверяем не саму кожу, а точку за пределами тела в сторону солнца — человек не затеняет сам себя рваными пятнами.
+  { const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => {
+    prev.call(m, s, r);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uSunDir;').replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('worldPosition + vec4( shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias, 0 )', 'worldPosition + vec4( uSunDir * min( 2.2, .62 / max( .1, length( uSunDir.xz ) ) ), 0 )'));
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nfloat gSh=1.;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ],', 'gSh = ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ],').replace('vDirectionalShadowCoord[ i ] ) : 1.0;', 'vDirectionalShadowCoord[ i ] ) : 1.0; directLight.color *= gSh;'));
+  }; }
   if (bump) {
     const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => {
       prev.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

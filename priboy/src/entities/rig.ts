@@ -42,7 +42,7 @@ export class Human {
     this.mesh = new THREE.SkinnedMesh(humanGeometry(look, q), material());
     this.mesh.add(this.bones[0]);
     this.mesh.bind(new THREE.Skeleton(this.bones, this.rig.inv.map((m) => m.clone())), BIND);
-    this.mesh.castShadow = true; this.mesh.receiveShadow = false;
+    this.mesh.castShadow = true; this.mesh.receiveShadow = true;
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.7);
     this.mesh.scale.setScalar(scale);
     this.root.add(this.mesh);
@@ -107,7 +107,7 @@ export class Human {
     switch (this.mode) {
       case 'moto': both((s, a, f, l, k, o) => { this.s(a, -0.92, 0, s * 0.2); this.s(f, -0.42, 0, 0); this.s(l, -1.32, 0, s * 0.16); this.s(k, 1.28); this.s(o, 0.04); }); this.s(B.spine, 0.12, 0, this.lean); this.s(B.head, -0.12, 0, -this.lean * 0.6); this.offT[1] = -0.0; break;
       case 'seat': both((s, a, f, l, k, o) => { this.s(a, -1.0, 0, s * 0.1); this.s(f, -0.55, 0, 0); this.s(l, -1.5, 0, s * 0.1); this.s(k, 0.95); this.s(o, 0.2); }); this.s(B.hips, -0.2); this.s(B.head, 0.12); break;
-      case 'bench': both((s, a, f, l, k) => { this.s(a, -0.35, 0, s * 0.1); this.s(f, -0.75, 0, 0); this.s(l, -1.5, 0, s * 0.08); this.s(k, 1.45); }); this.s(B.head, Math.sin(t * 0.6) * 0.08, Math.sin(t * 0.37) * 0.4); this.offT[1] = -0.46; break;
+      case 'bench': both((s, a, f, l, k) => { this.s(a, -0.35, 0, s * 0.1); this.s(f, -0.75, 0, 0); this.s(l, -1.5, 0, s * 0.08); this.s(k, 1.45); }); this.s(B.head, Math.sin(t * 0.6) * 0.08, Math.sin(t * 0.37) * 0.4); this.offT[1] = 0.035 - this.rig.leg[0]; break;
       case 'fish': both((s, _a, _f, l, k, o) => { this.s(l, -0.1 * s, 0, s * 0.1); this.s(k, 0.14); this.s(o, -0.05); }); this.s(B.armR, -0.75 + Math.sin(t * 1.3) * 0.03, 0.1, -0.1); this.s(B.foreR, -0.8); this.s(B.armL, -0.55, 0, 0.12); this.s(B.foreL, -1.15, -0.4, 0); this.s(B.spine, 0.06); this.offT[1] = -0.012; break;
       case 'work': { const w = Math.sin(t * 6.5); both((s, a, f, l, k, o) => { this.s(a, -0.95 + w * 0.22 * s, 0, s * 0.1); this.s(f, -0.75 - w * 0.2 * s); this.s(l, -0.35 * (s > 0 ? 1 : 0.4), 0, s * 0.08); this.s(k, 0.4 * (s > 0 ? 1 : 0.7)); this.s(o, -0.1); }); this.s(B.spine, 0.42); this.s(B.chest, 0.12); this.offT[1] = -0.035; break; }
       case 'swim': { const c = t * 3.4; both((s, a, f, l, k) => { const u = c + (s > 0 ? 0 : Math.PI); this.s(a, -1.6 + Math.sin(u) * 1.5, 0, s * 0.35); this.s(f, -0.5 - 0.5 * Math.cos(u)); this.s(l, Math.sin(u * 2) * 0.35); this.s(k, 0.25 + 0.25 * Math.cos(u * 2)); }); this.s(B.head, -0.75); this.offT[3] = 1.25; this.offT[1] = -0.62; this.offT[2] = -0.4; break; }

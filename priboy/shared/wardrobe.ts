@@ -167,7 +167,7 @@ export const SLOTS: Slot[] = ['top', 'bottom', 'shoes', 'hat', 'acc'];
 /** Надевает готовый образ, оставляя лицо и причёску. */
 export const wearSkin = (l: Look, k: Skin): Look => ({ ...l, top: k.top, bottom: k.bottom, shoes: k.shoes, hat: k.hat, acc: k.acc });
 
-export const SKINS = ['#f0cdbd', '#e2b19d', '#c98f77', '#9d6b52', '#6b4536'];
+export const SKINS = ['#f2cdbb', '#e0b096', '#c98f72', '#a87256', '#875a45'];
 export const HAIRS = ['Под машинку', 'Короткая', 'Набок', 'Длинные', 'Хвост', 'Кудри', 'Каре', 'Без волос', 'Зачёс назад', 'Пучок', 'Косички'];
 export const HAIR_COLORS = ['#2a1d16', '#5a3820', '#8c5a2e', '#c99a55', '#e8cf97', '#8f4528', '#7d8287', '#1f7f8a'];
 export const SHAPES = ['Мягкие', 'Скулы', 'Широкие', 'Острые', 'Курносые', 'Крупные'];
