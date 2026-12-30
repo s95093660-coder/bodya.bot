@@ -16,6 +16,15 @@ export class Synth {
 type Fx = (s: Synth, v: number, p: number) => void;
 const chord = (s: Synth, f: number[], v: number, gap = 0.07, type: OscillatorType = 'triangle', t = 0.5) => f.forEach((x, i) => s.tone({ f: x, v: v * 0.22, t, type, at: i * gap }));
 export const FX: Record<string, Fx> = {
+  ratchet: (s, v) => { for (let i = 0; i < 5; i++) { s.hiss({ f: 3100, t: 0.022, v: v * 0.34, q: 3, at: i * 0.048 }); s.tone({ f: 1500 + i * 60, t: 0.02, v: v * 0.09, type: 'square', at: i * 0.048 }); } s.tone({ f: 190, f2: 120, t: 0.1, v: v * 0.3, at: 0.24 }); },
+  pin: (s, v) => { s.tone({ f: 2300, f2: 1700, t: 0.045, v: v * 0.22, type: 'triangle' }); s.hiss({ f: 5200, t: 0.025, v: v * 0.3, q: 4 }); s.tone({ f: 520, t: 0.05, v: v * 0.12, at: 0.03 }); },
+  rustle: (s, v) => { for (let i = 0; i < 3; i++) s.hiss({ f: 2600 + i * 700, f2: 1500, t: 0.09, v: v * 0.2, q: 0.8, at: i * 0.06 }); },
+  slip: (s, v) => { s.hiss({ f: 1900, f2: 600, t: 0.13, v: v * 0.4, q: 1.4 }); s.tone({ f: 260, f2: 130, t: 0.16, v: v * 0.3, type: 'sawtooth', lp: 900 }); },
+  steam: (s, v, p) => { s.hiss({ f: 4200, f2: 2200, t: 0.7, v: v * 0.34, q: 0.5, a: 0.03, pan: p }); },
+  hood: (s, v, p) => { s.tone({ f: 420, f2: 700, t: 0.22, v: v * 0.07, type: 'sawtooth', lp: 1600, a: 0.05, pan: p }); s.hiss({ f: 1200, t: 0.06, v: v * 0.4, at: 0.2, pan: p }); s.tone({ f: 120, f2: 70, t: 0.14, v: v * 0.5, at: 0.2, pan: p }); },
+  lift: (s, v, p) => { s.tone({ f: 74, f2: 96, t: 1.5, v: v * 0.34, type: 'sawtooth', lp: 420, a: 0.1, pan: p }); s.hiss({ f: 700, t: 1.4, v: v * 0.14, q: 0.8, a: 0.15, pan: p }); },
+  meow: (s, v, p) => { s.tone({ f: 620, f2: 940, t: 0.2, v: v * 0.2, type: 'sawtooth', lp: 1800, a: 0.05, pan: p }); s.tone({ f: 940, f2: 520, t: 0.34, v: v * 0.2, type: 'sawtooth', lp: 1500, a: 0.03, at: 0.18, pan: p }); },
+  stamp: (s, v) => { s.tone({ f: 150, f2: 48, t: 0.16, v: v * 0.8 }); s.hiss({ f: 620, f2: 240, t: 0.1, v: v * 0.55, q: 0.5 }); s.hiss({ f: 2600, t: 0.03, v: v * 0.25 }); },
   click: (s, v) => { s.tone({ f: 900, f2: 1300, t: 0.05, v: v * 0.14, type: 'triangle' }); },
   open: (s, v) => { s.tone({ f: 420, f2: 780, t: 0.12, v: v * 0.13, type: 'triangle' }); },
   close: (s, v) => { s.tone({ f: 700, f2: 380, t: 0.12, v: v * 0.12, type: 'triangle' }); },

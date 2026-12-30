@@ -1,11 +1,13 @@
 // Интерфейс: HUD, окна, диалоги, всплывающие сообщения. Игра вызывает методы и ничего не знает о разметке.
 import * as THREE from 'three';
 import { clamp, damp } from '../core/math';
-import { BIZ, CAR_PRICE, HOMES, JOBS, levelOf, RACES, rankName, type JobDef, type JobId, type RaceDef } from '../../shared/catalog';
+import { BIZ, CAR_PRICE, HOMES, JOB, JOBS, levelOf, RACES, rankName, type JobDef, type JobId, type RaceDef } from '../../shared/catalog';
 import { bizIncome, dayOf, type Action, type Result } from '../../shared/economy';
 import { CLOTH, type Look } from '../../shared/wardrobe';
 import { SPEC } from '../entities/carspec';
+import { CAST, QUIZ } from '../game/cast';
 import type { Game } from '../game/game';
+import { portrait } from '../game/stage';
 import { platform, setDemoUi } from '../platform/platform';
 import { clock, count, css, dist, el, esc, hm, ic, lap, num, pearls, rub, show, text } from './dom';
 import { CityMap } from './map';
@@ -13,11 +15,13 @@ import { ONLINE, panels, type Sheet } from './panels';
 import { Pics } from './pics';
 import { Touch } from './touch';
 import { WORLD_LIMIT } from './limits';
+import { bossOf, hired } from './work';
+import { skill, type SkillOpts } from './skill';
 
 export interface Objective { icon: string; title: string; sub?: string; timer?: number; clock?: number; meter?: { k: number; label: string }; stars?: number; big?: string; story?: boolean }
 export interface Sms { from: string; text: string; color: string; t: number }
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const SMS_COLOR: Record<string, string> = { 'Дед Матвей': '#ffc44d', 'Капитан Рудаков': '#9fb4c2', 'Михалыч': '#ff9a4d', 'Лера Штиль': '#b49cff', 'Тётя Зина': '#ff8fb3', 'Гоша Компрессор': '#6cb8ff', 'Инга Вольская': '#25c2b7' };
+const SMS_COLOR: Record<string, string> = Object.fromEntries(Object.values(CAST).map((c) => [c.name, c.color]));
 /** Какие события сюжета вызывает покупка или действие. */
 const STORY_EV: Partial<Record<Action['t'], [string, string?]>> = { food: ['eat'], biz: ['buy', 'biz'], buyCar: ['buy', 'car'], home: ['buy', 'home'], paint: ['tune'], neon: ['tune'], rim: ['tune'], spoiler: ['tune'], finish: ['tune'], wrap: ['tune'], tint: ['tune'], part: ['tune'], repair: ['tune'], collect: ['collect'] };
 
@@ -25,6 +29,10 @@ export class UI {
   g: Game; root: HTMLElement; touch: Touch; map!: CityMap; pics: Pics;
   /** Кнопка «Тяни» на рыбалке. */
   reel = false; adOpen = false;
+  /** Большая кнопка смены (вода у пожарного) сейчас зажата. */
+  gripped = false; private gripEl: HTMLElement | null = null;
+  /** Для автопроверок: мини-игра сама возвращает это число. */
+  autoSkill: number | null = null;
   /** Экран, который сейчас полностью перекрывает управление (титр, создание персонажа, ролик). */
   hold = 0;
   log: Sms[] = [];
@@ -175,10 +183,31 @@ export class UI {
   fade(k: number): Promise<void> { this.fx.black.style.opacity = String(k); this.fx.black.classList.toggle('on', k > 0); return wait(270); }
 
   // ── Диалоги и вопросы ─────────────────────────────────────────────────
-  async dialog(name: string, role: string, lines: string[], color: string, look: Look) {
+  async dialog(name: string, role: string, lines: string[], color: string, look: Look) { await this.talk(name, role, color, look, async (say) => { for (const l of lines) await say(l); }); }
+  /** Разговор в одном окне: реплики и ответы на выбор. Камера всё время у собеседника, если он рядом. */
+  async talk(name: string, role: string, color: string, look: Look, run: (say: (t: string) => Promise<void>, ask: (q: string, a: string[]) => Promise<number>) => Promise<void>) {
     this.dlg = true; this.close(); const g = this.g, e = el('div', 'dlg', `<img alt="" src="${this.pics.face(look, color)}"><b>${esc(name)}<small>${esc(role)}</small></b><p></p><i>Дальше</i>`); e.style.setProperty('--c', color); this.root.insertBefore(e, this.fx.black); this.root.classList.add('talk'); const p = e.querySelector('p')!, npc = g.places.npcs.find((n) => n.name === name), near = npc && Math.hypot(npc.x - g.px, npc.z - g.pz) < 9 && !g.player.car;
-    if (near) { const a = Math.atan2(g.px - npc!.x, g.pz - npc!.z), y = npc!.y + (look.sex ? 1.5 : 1.58), D = 1.75, b = a + 0.42; g.cam.cine = { p: new THREE.Vector3(npc!.x + Math.sin(b) * D, y + 0.06, npc!.z + Math.cos(b) * D), t: new THREE.Vector3(npc!.x, y - 0.16, npc!.z), fov: 40 }; g.player.yaw = a + Math.PI; }
-    try { for (const line of lines) await this.line(p, e, line); } finally { e.remove(); this.root.classList.remove('talk'); this.dlg = false; if (near) { g.cam.cine = null; g.cam.snap(); } }
+    if (near) { const a = Math.atan2(g.px - npc!.x, g.pz - npc!.z); g.cam.cine = portrait(g, npc!.x, npc!.y + (look.sex ? 1.5 : 1.58), npc!.z, a, 1.75); g.player.yaw = a + Math.PI; }
+    try { await run((t) => this.line(p, e, t), (q, a) => this.choose(p, e, q, a)); } finally { e.remove(); this.root.classList.remove('talk'); this.dlg = false; if (near) { g.cam.cine = null; g.cam.snap(); } }
+  }
+  /** Вопрос собеседника с ответами на выбор; возвращает номер ответа. */
+  private choose(p: HTMLElement, box: HTMLElement, q: string, a: string[]) {
+    return new Promise<number>((done) => {
+      const A = el('div', 'ans', a.map((t, i) => `<button class="btn" data-i="${i}">${esc(t)}</button>`).join('')); box.classList.add('q'); box.append(A); p.textContent = q; this.g.audio.sfx('talk');
+      const end = (i: number) => { removeEventListener('keydown', key, true); A.remove(); box.classList.remove('q'); this.g.audio.sfx('click'); done(i); }, key = (ev: KeyboardEvent) => { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(ev.code); if (i >= 0 && i < a.length) { ev.preventDefault(); ev.stopPropagation(); end(i); } };
+      A.addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-i]'); if (b) { ev.stopPropagation(); end(Number(b.dataset.i)); } }); addEventListener('keydown', key, true);
+    });
+  }
+  /** Приём на работу: собеседование, запись в трудовую книжку и сразу смена. */
+  async interview(id: JobId) {
+    const g = this.g, c = bossOf(id), Q = QUIZ[id], back = !!g.save.jobs[id], n = g.places.npc(JOB[id].boss); n.said = 1e9;
+    try {
+      await this.talk(c.name, c.role, c.color, c.look, async (say, ask) => {
+        if (back || !Q) { await say('С возвращением! Форма на месте, разряд мы помним.'); return; } await say(Q.hi); const left = Q.a.map((_, i) => i);
+        for (;;) { const i = left[await ask(Q.q, left.map((k) => Q.a[k][0]))]; await say(Q.a[i][1]); if (i === Q.ok) return; left.splice(left.indexOf(i), 1); }
+      });
+    } finally { n.said = 0; }
+    const r = g.act({ t: 'hire', job: id }, true); if (!r.ok) { this.toast(r.err ?? 'Не получилось', 'bad', 'alert'); return; } if (await hired(this, id, r.rub ?? 0)) g.jobs.start(id);
   }
   private line(p: HTMLElement, box: HTMLElement, s: string) {
     return new Promise<void>((done) => { let i = 0, over = false; this.g.audio.sfx('talk'); const T = setInterval(() => { i += 2; p.textContent = s.slice(0, i); if (i % 26 === 0) this.g.audio.sfx('talk', 0.7); if (i >= s.length) { clearInterval(T); over = true; } }, 28); const next = (ev: Event) => { if (ev instanceof KeyboardEvent && !['Space', 'Enter', 'KeyE'].includes(ev.code)) return; ev.preventDefault(); ev.stopPropagation(); if (!over) { clearInterval(T); p.textContent = s; over = true; return; } box.removeEventListener('click', next); removeEventListener('keydown', next, true); this.g.audio.sfx('click'); done(); }; box.addEventListener('click', next); addEventListener('keydown', next, true); });
@@ -189,7 +218,7 @@ export class UI {
   }
   async ask(title: string, body: string, yes: string, no = 'Отмена'): Promise<boolean> { return (await this.box(`<h2>${esc(title)}</h2>${body ? `<p class="txt">${esc(body)}</p>` : ''}`, [{ t: esc(no) }, { t: esc(yes), c: 'go' }])) === 1; }
   shift(j: JobDef, n: number, sum: number) {
-    const g = this.g, names: Record<string, [string, string, string]> = { loader: ['ящик', 'ящика', 'ящиков'], courier: ['заказ', 'заказа', 'заказов'], fisher: ['рыба', 'рыбы', 'рыб'], taxi: ['поездка', 'поездки', 'поездок'], bus: ['остановка', 'остановки', 'остановок'], medic: ['вызов', 'вызова', 'вызовов'], trucker: ['рейс', 'рейса', 'рейсов'], police: ['протокол', 'протокола', 'протоколов'] }, w = names[j.id]; const what = `${count(n, w[0], w[1], w[2])}${sum ? `, ${rub(sum)}` : ''}`; if (this.modal || g.fading || g.player.busy || g.police.stars || !sum) { this.toast(`Смена окончена: ${what}`, 'good', j.icon); return; }
+    const g = this.g, names: Record<string, [string, string, string]> = { loader: ['ящик', 'ящика', 'ящиков'], courier: ['заказ', 'заказа', 'заказов'], fisher: ['рыба', 'рыбы', 'рыб'], taxi: ['поездка', 'поездки', 'поездок'], mech: ['ремонт', 'ремонта', 'ремонтов'], fire: ['пожар', 'пожара', 'пожаров'], bus: ['остановка', 'остановки', 'остановок'], medic: ['вызов', 'вызова', 'вызовов'], trucker: ['рейс', 'рейса', 'рейсов'], police: ['протокол', 'протокола', 'протоколов'] }, w = names[j.id]; const what = `${count(n, w[0], w[1], w[2])}${sum ? `, ${rub(sum)}` : ''}`; if (this.modal || g.fading || g.player.busy || g.police.stars || !sum) { this.toast(`Смена окончена: ${what}`, 'good', j.icon); return; }
     const cap = Math.min(sum, 3000 + levelOf(g.save.xp).lvl * 700); void this.box(`<h2>Смена окончена</h2><p class="txt">${esc(j.name)}: ${count(n, w[0], w[1], w[2])}</p><div class="gets"><span>${rub(sum)}</span></div>`, this.canAds ? [{ t: 'Готово' }, { t: `${ic('ad', 18)}Ещё ${rub(cap)} за ролик`, c: 'sun' }] : [{ t: 'Готово', c: 'go' }]).then((i) => { if (i === 1) void this.watch('double', cap); });
   }
   async raceEnd(R: RaceDef, place: number, tm: number, rec: boolean, r: Result | null): Promise<boolean> {
@@ -225,6 +254,16 @@ export class UI {
     if (!this.fishEl) { const e = (this.fishEl = el('div', 'fish', `<div class="fpr sh"><span></span><i class="bar"><i></i></i></div><div class="ftu"><i></i></div><button class="fbtn">${ic('fish', 30)}<span></span></button>`)); const b = e.querySelector<HTMLElement>('.fbtn')!; b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); try { b.setPointerCapture(ev.pointerId); } catch { /* уже отпущен */ } b.classList.add('on'); this.reel = true; g.jobs.use(); }); const up = () => { b.classList.remove('on'); this.reel = false; }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up); b.addEventListener('contextmenu', (ev) => ev.preventDefault()); this.root.insertBefore(e, this.fx.black); this.root.classList.add('fishing'); }
     const e = this.fishEl, f = o.st === 'fight', [pr, tu, b] = [e.children[0] as HTMLElement, e.children[1] as HTMLElement, e.children[2] as HTMLElement]; show(pr, f); show(tu, f); b.classList.toggle('now', o.st === 'bite'); b.classList.toggle('calm', o.st === 'wait' || o.st === 'cast'); text(b.lastElementChild as HTMLElement, f ? 'Тяни' : o.st === 'bite' ? 'Подсекай!' : 'Смотать'); if (f) { css(tu.firstElementChild as HTMLElement, 'bottom', `${Math.round(clamp(o.ten, 0, 1) * 100)}%`); text(pr.firstElementChild as HTMLElement, 'Леска'); css(pr.querySelector<HTMLElement>('.bar > i')!, 'width', `${Math.round(clamp(o.pr, 0, 1) * 100)}%`); }
   }
+  /** Большая кнопка справа внизу, которую держат: вода у пожарного. */
+  grip(o: { icon: string; label: string; k?: number; color?: string } | null) {
+    if (!o) { if (this.gripEl) { this.gripEl.remove(); this.gripEl = null; this.gripped = false; this.root.classList.remove('fishing'); } return; }
+    if (!this.gripEl) { const e = (this.gripEl = el('div', 'fish', `<button class="fbtn grip"><i></i>${ic(o.icon, 32)}<span></span></button>`)), b = e.querySelector<HTMLElement>('.fbtn')!, set = (on: boolean) => { b.classList.toggle('on', on); this.gripped = on; }; b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); this.g.audio.unlock(); try { b.setPointerCapture(ev.pointerId); } catch { /* уже отпущен */ } set(true); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => set(false)); b.addEventListener('contextmenu', (ev) => ev.preventDefault()); this.root.insertBefore(e, this.fx.black); this.root.classList.add('fishing'); }
+    const b = this.gripEl.firstElementChild as HTMLElement; text(b.lastElementChild as HTMLElement, o.label); css(b, '--q', `${Math.round(clamp(o.k ?? 1, 0, 1) * 100)}%`); if (o.color) css(b, '--c', o.color);
+  }
+  /** Мини-игра на ловкость: 0 — не вышло, иначе чистота работы до 1. */
+  skill(o: SkillOpts) { return skill(this, o); }
+  /** Пока открыт полноэкранный помощник, управление и кнопки мира отключены. */
+  block(on: boolean) { this.modals += on ? 1 : -1; }
   ride(on: boolean) { this.hideHud(on); this.root.querySelector('.skip')?.remove(); if (on) { const b = el('button', 'skip sh', 'Сойти с колеса'); b.addEventListener('click', () => this.g.places.endRide()); this.root.insertBefore(b, this.fx.black); } }
   /** Первые секунды игры: показываем, где ходьба, а где камера. */
   teach() { if (!this.touchSeen || this.hints.length) return; this.moved = 0; for (const [c, t] of [['l', 'Идти'], ['r', 'Осмотреться']]) { const e = el('div', 'hint sh ' + c, `<i></i><span>${t}</span>`); this.root.insertBefore(e, this.fx.black); this.hints.push(e); } }
@@ -257,7 +296,7 @@ export class UI {
   private paint(first: boolean) {
     const s = this.sh, e = this.shEl; if (!s || !e) return; const b0 = e.querySelector('.body'), top = b0?.scrollTop ?? 0, side = ['.track', '.tabs', '.cars'].map((k) => [k, e.querySelector(k)?.scrollLeft ?? 0] as const), S = this.g.save, foot = s.foot?.();
     if (s.big && !first) return; e.innerHTML = `${s.phone ? `<div class="pst"><span>${hm(this.g.gfx.env.hour)}</span><span>${ic(this.g.net.online ? 'users' : 'cloud', 15)}${this.g.net.online ? num(this.g.net.count) : 'офлайн'}</span></div>` : ''}<header>${s.back ? `<button class="ib" data-a="back" aria-label="Назад">${ic('left', 22)}</button>` : `<i class="flag" style="background:${FLAG[s.flag ?? 'K'] ?? FLAG.K}"></i>`}<h2>${esc(s.title)}</h2>${s.bal === false ? '' : `<div class="bal"><span>${rub(S.rub)}</span><span class="p">${ic('pearl', 14)}${num(S.pearl)}</span></div>`}${s.locked ? '' : `<button class="ib" data-a="close" aria-label="Закрыть">${ic('x', 21)}</button>`}</header>${s.big ? s.html() : `<div class="body">${s.html()}</div>`}${foot ? `<footer>${foot}</footer>` : ''}`;
-    if (!first) { const b = e.querySelector('.body'); if (b) b.scrollTop = top; for (const [k, x] of side) { const t = e.querySelector(k); if (t) t.scrollLeft = x; } } s.drawn?.(e, first);
+    if (!first) { const b = e.querySelector('.body'); if (b) b.scrollTop = top; for (const [k, x] of side) { const t = e.querySelector(k); if (t) t.scrollLeft = x; } } for (const c of e.querySelectorAll<HTMLElement>('.tabs .chip.on')) { const T = c.parentElement!, a = T.getBoundingClientRect(), b = c.getBoundingClientRect(); if (b.left < a.left || b.right > a.right) T.scrollLeft += b.left - a.left - (a.width - b.width) / 2; } s.drawn?.(e, first);
   }
   close(swap = false) { const s = this.sh; if (!s) return; this.sh = null; this.scrim?.remove(); this.scrim = this.shEl = null; this.hideHud(!this.g.started); s.closed?.(); if (!swap) this.g.audio.sfx('close'); }
   closeAll() { this.close(true); this.closeChat(); this.root.querySelector('.emo')?.remove(); }
@@ -273,6 +312,6 @@ import { TASKS } from '../../shared/catalog';
 const TASK_N: Record<string, number> = Object.fromEntries(TASKS.map((t) => [t.id, t.n]));
 /** Морские сигнальные флаги — значок каждого раздела. */
 export const FLAG: Record<string, string> = {
-  K: 'linear-gradient(90deg,#ffd23f 50%,#1d5a9e 50%)', C: 'linear-gradient(#1d5a9e 20%,#fff 20% 40%,#d63a2f 40% 60%,#fff 60% 80%,#1d5a9e 80%)', D: 'linear-gradient(#ffd23f 25%,#1d5a9e 25% 75%,#ffd23f 75%)', E: 'linear-gradient(#1d5a9e 50%,#d63a2f 50%)', G: 'repeating-linear-gradient(90deg,#ffd23f 0 16.6%,#1d5a9e 16.6% 33.2%)', H: 'linear-gradient(90deg,#fff 50%,#d63a2f 50%)', I: 'radial-gradient(circle,#14181c 0 5px,#ffd23f 5.5px)', J: 'linear-gradient(#1d5a9e 33%,#fff 33% 66%,#1d5a9e 66%)', L: 'conic-gradient(#14181c 25%,#ffd23f 25% 50%,#14181c 50% 75%,#ffd23f 75%)', O: 'linear-gradient(to top right,#ffd23f 50%,#d63a2f 50%)', P: 'linear-gradient(#fff,#fff) center/42% 42% no-repeat,#1d5a9e', R: 'linear-gradient(#ffd23f,#ffd23f) center/26% 100% no-repeat,linear-gradient(#ffd23f,#ffd23f) center/100% 26% no-repeat,#d63a2f', S: 'linear-gradient(#1d5a9e,#1d5a9e) center/46% 46% no-repeat,#fff', T: 'linear-gradient(90deg,#d63a2f 33%,#fff 33% 66%,#1d5a9e 66%)', U: 'conic-gradient(#fff 25%,#d63a2f 25% 50%,#fff 50% 75%,#d63a2f 75%)', W: 'linear-gradient(#d63a2f,#d63a2f) center/34% 34% no-repeat,linear-gradient(#fff,#fff) center/68% 68% no-repeat,#1d5a9e', X: 'linear-gradient(#1d5a9e,#1d5a9e) center/22% 100% no-repeat,linear-gradient(#1d5a9e,#1d5a9e) center/100% 26% no-repeat,#fff', F: 'linear-gradient(45deg,#fff 25%,#0000 25% 75%,#fff 75%),linear-gradient(-45deg,#fff 25%,#d63a2f 25% 75%,#fff 75%)',
+  K: 'repeating-linear-gradient(45deg,#d63a2f 0 4px,#ffd23f 4px 8px)', C: 'repeating-linear-gradient(#25a79c 0 25%,#fff 25% 50%)', D: 'conic-gradient(from 45deg,#1d5a9e 25%,#d63a2f 25% 50%,#14181c 50% 75%,#ffd23f 75%)', E: 'linear-gradient(#ff5a3c 50%,#0f3a45 50%)', G: 'repeating-conic-gradient(#1d5a9e 0 25%,#fff 0 50%) 0 0/50% 50%', H: 'linear-gradient(90deg,#fff 50%,#25a79c 50%)', I: 'radial-gradient(circle,#14181c 0 5px,#ffd23f 5.5px)', J: 'linear-gradient(to bottom right,#25a79c 50%,#f4f1e8 50%)', L: 'conic-gradient(#14181c 25%,#ffd23f 25% 50%,#14181c 50% 75%,#ffd23f 75%)', O: 'linear-gradient(to top right,#ffd23f 50%,#d63a2f 50%)', P: 'linear-gradient(#fff,#fff) center/42% 42% no-repeat,#1d5a9e', R: 'linear-gradient(#ffd23f,#ffd23f) center/26% 100% no-repeat,linear-gradient(#ffd23f,#ffd23f) center/100% 26% no-repeat,#d63a2f', S: 'linear-gradient(#1d5a9e,#1d5a9e) center/46% 46% no-repeat,#fff', T: 'linear-gradient(45deg,transparent 44%,#d63a2f 44% 56%,transparent 56%),linear-gradient(-45deg,transparent 44%,#d63a2f 44% 56%,transparent 56%),#fff', U: 'conic-gradient(#fff 25%,#d63a2f 25% 50%,#fff 50% 75%,#d63a2f 75%)', W: 'linear-gradient(#d63a2f,#d63a2f) center/34% 34% no-repeat,linear-gradient(#fff,#fff) center/68% 68% no-repeat,#1d5a9e', X: 'conic-gradient(#25a79c 25%,#fff 25% 50%,#25a79c 50% 75%,#fff 75%)', F: 'linear-gradient(45deg,#fff 25%,#0000 25% 75%,#fff 75%),linear-gradient(-45deg,#fff 25%,#d63a2f 25% 75%,#fff 75%)',
 };
 void CLOTH; void HOMES; void pearls;

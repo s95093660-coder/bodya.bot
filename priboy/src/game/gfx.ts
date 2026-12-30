@@ -45,6 +45,8 @@ export class Gfx {
   onSlow: (() => void) | null = null;
   /** Открытая студия рисуется вместо города. */
   studio: Studio | null = null;
+  /** Общий материал города: им же красим переносные и подвижные предметы. */
+  mat!: THREE.Material;
   constructor(canvas: HTMLCanvasElement, quality: Quality) { this.canvas = canvas; this.quality = quality; this.q = { ...QUALITY[quality] }; }
 
   async init(step: (k: number, label: string) => void) {
@@ -61,7 +63,7 @@ export class Gfx {
     // парк ухожен лучше всего, городские газоны — похуже, а за городом трава выгорает
     const poly = city.blocks[8].poly; city.ground.park = (x, z) => { let c = false; for (let i = 0, j = 3; i < 4; j = i++) if (poly[i][1] > z !== poly[j][1] > z && x < ((poly[j][0] - poly[i][0]) * (z - poly[i][1])) / (poly[j][1] - poly[i][1]) + poly[i][0]) c = !c; return c ? 1 : z > -242 && z < 336 && Math.abs(x) < 545 ? 0.62 : 0; };
     for (const m of city.ground.meshes(makeTerrainMaterial())) this.scene.add(m);
-    const mat = makeWorldMaterial(); await loadLeaves(q.leaf, q.lv >= 2 ? 4 : 1); if (q.room) await loadRooms(q.room, q.lv >= 2 ? 4 : 1); city.chunks.finish(mat, makeFloraMaterial(), q.shadow ? makeFloraDepth() : null, makeGlowMaterial('pool'), makeGlowMaterial('sprite')); this.scene.add(city.chunks.root); this.details = new Details(city.details, mat, this.scene); if (q.grass) { this.grass = new Grass(city.ground, (x, z) => city.col.free(x, z, 0.12), ...q.grass); this.scene.add(this.grass.mesh); }
+    const mat = (this.mat = makeWorldMaterial()); await loadLeaves(q.leaf, q.lv >= 2 ? 4 : 1); if (q.room) await loadRooms(q.room, q.lv >= 2 ? 4 : 1); city.chunks.finish(mat, makeFloraMaterial(), q.shadow ? makeFloraDepth() : null, makeGlowMaterial('pool'), makeGlowMaterial('sprite')); this.scene.add(city.chunks.root); this.details = new Details(city.details, mat, this.scene); if (q.grass) { this.grass = new Grass(city.ground, (x, z) => city.col.free(x, z, 0.12), ...q.grass); this.scene.add(this.grass.mesh); }
     step(0.9, 'Запускаем прибой'); await wait();
     U.uHeight.value = city.ground.heightTexture(); this.env = new Environment(this.scene, WATER_Y, HALF); this.env.sun.castShadow = q.shadow > 0; this.env.sun.shadow.mapSize.set(q.shadow || 512, q.shadow || 512); this.env.sun.shadow.bias = -0.0006; this.env.sun.shadow.normalBias = 0.05; this.nearMap(q.shadow);
     U.uVis.value = visibility(this.r, city.chunks, city.ground.heightTexture(), float); this.farSh = new FarShadow(city.chunks, q.far2, q.far2R); if (GFX.level > 0) this.lamps = new LampField(city.chunks.lamps, q.lamps, 112, float);

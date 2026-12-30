@@ -98,17 +98,29 @@ export class Ground {
   /** Переносит сетку рельефа в метровую карту высот и определяет тип поверхности. */
   bake() {
     for (let j = 0; j < SIZE; j++) {
-      const z = j + 0.5, gj = z / TG, j0 = Math.min(TN - 2, Math.floor(gj)), fj = gj - j0;
+      const z = j + 0.5;
       for (let i = 0; i < SIZE; i++) {
-        const gi = (i + 0.5) / TG, i0 = Math.min(TN - 2, Math.floor(gi)), fi = gi - i0;
-        const a = j0 * TN + i0;
-        const y = (this.t[a] * (1 - fi) + this.t[a + 1] * fi) * (1 - fj) + (this.t[a + TN] * (1 - fi) + this.t[a + TN + 1] * fi) * fj;
-        const o = j * SIZE + i;
+        const y = this.raw(i, j), o = j * SIZE + i;
         this.h[o] = y;
         const wx = i - HALF, wz = z - HALF;
         this.s[o] = wz > 330 && wx > -470 && y < 2.4 ? SURF.sand : y < 0.4 ? SURF.sand : SURF.grass;
       }
     }
+  }
+
+  /** Выравнивает рельеф под участком: внутри прямоугольника (в осях F) ровно y, к краям плавный откос: edge — в стороны и назад, front — к улице. */
+  level(F: { x: number; z: number; c: number; s: number }, lx0: number, lx1: number, lz0: number, lz1: number, y: number, edge: number, front: number) {
+    const mx = (lx0 + lx1) / 2, mz = (lz0 + lz1) / 2, R = Math.hypot(lx1 - lx0, lz1 - lz0) / 2 + edge, X = F.x + mx * F.c + mz * F.s, Z = F.z - mx * F.s + mz * F.c;
+    for (let j = Math.max(0, Math.floor((Z - R + HALF) / TG)); j <= Math.min(TN - 1, Math.ceil((Z + R + HALF) / TG)); j++) for (let i = Math.max(0, Math.floor((X - R + HALF) / TG)); i <= Math.min(TN - 1, Math.ceil((X + R + HALF) / TG)); i++) {
+      const dx = i * TG - HALF - F.x, dz = j * TG - HALF - F.z, lx = dx * F.c - dz * F.s, lz = dx * F.s + dz * F.c, d = Math.hypot(Math.max(lx0 - lx, 0, lx - lx1) / edge, Math.max(lz0 - lz, 0) / edge, Math.max(lz - lz1, 0) / front), id = j * TN + i;
+      if (d < 1) this.t[id] = lerp(this.t[id], y, 1 - smooth(0, 1, d));
+    }
+    for (let j = Math.max(0, Math.floor(Z - R - TG + HALF)); j < Math.min(SIZE, Z + R + TG + HALF); j++) for (let i = Math.max(0, Math.floor(X - R - TG + HALF)); i < Math.min(SIZE, X + R + TG + HALF); i++) if (this.s[j * SIZE + i] === SURF.grass) this.h[j * SIZE + i] = this.raw(i, j);
+  }
+  /** Высота метровой клетки по сетке рельефа. */
+  private raw(i: number, j: number) {
+    const gj = (j + 0.5) / TG, j0 = Math.min(TN - 2, Math.floor(gj)), fj = gj - j0, gi = (i + 0.5) / TG, i0 = Math.min(TN - 2, Math.floor(gi)), fi = gi - i0, a = j0 * TN + i0;
+    return (this.t[a] * (1 - fi) + this.t[a + 1] * fi) * (1 - fj) + (this.t[a + TN] * (1 - fi) + this.t[a + TN + 1] * fi) * fj;
   }
 
   /** Растеризует треугольник поверхности (дорога, тротуар, площадь) в карту высот. */

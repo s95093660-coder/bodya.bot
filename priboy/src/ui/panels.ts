@@ -1,5 +1,5 @@
 // Окна игры: телефон с приложениями, магазины, мастерская, гардероб. Каждое окно — функция, которая описывает содержимое.
-import { BIZ, BIZ_MAX, bizRate, bizUpCost, CAR_PRICE, DAILY, FINISHES, FISH, FOOD, FUEL_PRICE, HOMES, JOB, JOBS, levelOf, NEONS, PACKS, PAINTS, PART_MAX, partCost, PARTS, PEARL_RUB, PLATE_PEARL, RACES, rankName, rankOf, RENAME_COST, repairCost, RIMS, rimCost, SEASON, SEASON_FREE, SEASON_PREM, SEASON_PRICE, SHELLS, spoilerCost, SPOILERS, STARTER, TASKS, TINTS, VIP_DAYS, VIP_PRICE, WRAP_COLORS, WRAPS, type JobId, type Part, type Reward } from '../../shared/catalog';
+import { BIZ, BIZ_MAX, bizRate, bizUpCost, CAR_PRICE, DAILY, FINISHES, FISH, FOOD, FUEL_PRICE, HOMES, JOB, levelOf, NEONS, PACKS, PAINTS, PART_MAX, partCost, PARTS, PEARL_RUB, PLATE_PEARL, RACES, rankName, rankOf, RENAME_COST, repairCost, RIMS, rimCost, SEASON, SEASON_FREE, SEASON_PREM, SEASON_PRICE, SHELLS, spoilerCost, SPOILERS, STARTER, TASKS, TINTS, VIP_DAYS, VIP_PRICE, WRAP_COLORS, WRAPS, type JobId, type Part, type Reward } from '../../shared/catalog';
 import { bizIncome, dayOf, isVip, offlineCap, PLATE_RE, racesLeft, seasonXpOf, slots, tasksFor, type OwnedCar } from '../../shared/economy';
 import { CLOTH, CLOTHES, FACES, HAIR_COLORS, HAIRS, RARITY, SHAPES, SKIN_SET, SKIN_SETS, SLOTS, wearSkin, type Look, type Slot } from '../../shared/wardrobe';
 import { STATIONS } from '../audio/radio';
@@ -15,6 +15,7 @@ import { bar, clock, count, dist, esc, ic, lap, num, pearls, price, rub } from '
 import { KIND_COLOR } from './icons';
 import { BigMap } from './map';
 import type { UI } from './ui';
+import { bookSheet, jobSheet, jobsSheet, workSheet } from './work';
 
 export interface Sheet {
   id: string; title: string; flag?: string;
@@ -31,9 +32,9 @@ export interface Sheet {
 }
 type Make = (ui: UI, arg: string) => Sheet | null;
 
-const tile = (icon: string, color: string, size = 21) => `<span class="tile" style="--t:${color}">${ic(icon, size)}</span>`;
-const row = (left: string, title: string, sub: string, right = '', off = false) => `<div class="row${off ? ' off' : ''}">${left}<div><b>${title}</b><small>${sub}</small></div>${right}</div>`;
-const btn = (act: string, label: string, cls = '', off = false) => `<button class="btn ${cls}" data-a="${act}"${off ? ' disabled' : ''}>${label}</button>`;
+export const tile = (icon: string, color: string, size = 21) => `<span class="tile" style="--t:${color}">${ic(icon, size)}</span>`;
+export const row = (left: string, title: string, sub: string, right = '', off = false) => `<div class="row${off ? ' off' : ''}">${left}<div><b>${title}</b><small>${sub}</small></div>${right}</div>`;
+export const btn = (act: string, label: string, cls = '', off = false) => `<button class="btn ${cls}" data-a="${act}"${off ? ' disabled' : ''}>${label}</button>`;
 const lock = (lvl: number) => `<span class="lock">${ic('lock', 14)}${lvl} ур.</span>`;
 const stat = (n: string, k: number, v: string, c = 'var(--aqua)') => `<div><span>${n}</span>${bar(k, c)}<em>${v}</em></div>`;
 const toPhone = (ui: UI) => () => ui.open('phone');
@@ -103,26 +104,7 @@ export const panels: Record<string, Make> = {
   },
 
   // ── Работа ───────────────────────────────────────────────────────────────
-  jobs: (ui) => {
-    const g = ui.g;
-    return {
-      id: 'jobs', title: 'Работа', flag: 'K', back: toPhone(ui),
-      html() { const l = levelOf(g.save.xp).lvl; return JOBS.map((j) => { const p = g.city.poi[j.poi], r = rankOf(g.save.jobs[j.id]?.xp ?? 0), on = g.jobs.id === j.id; return row(tile(j.icon, on ? 'var(--aqua)' : 'var(--sun)'), j.name, l < j.lvl ? j.about : `${rub(avgPay(j.id, r, isVip(g.save, g.store.now())))} за ${j.unit}. Разряд ${r}. ${dist(g.distTo(p.x, p.z))}`, on ? btn('stop', 'Закончить', 's') : l < j.lvl ? lock(j.lvl) : btn('go:' + j.poi, 'Маршрут', 's'), l < j.lvl); }).join(''); },
-      acts: { go: (p) => ui.goTo(p), stop: () => { ui.close(); g.jobs.stop(); } },
-    };
-  },
-  job: (ui, id) => {
-    const g = ui.g, j = JOB[id as JobId]; if (!j) return null;
-    return {
-      id: 'job', title: j.name, flag: 'K',
-      html() {
-        const xp = g.save.jobs[j.id]?.xp ?? 0, r = rankOf(xp), a = 60 * (r - 1) ** 2, b = 60 * r * r, n = g.save.jobs[j.id]?.n ?? 0, l = levelOf(g.save.xp).lvl;
-        return `<p class="txt">${j.about}</p>${row(tile('wallet', 'var(--aqua)'), `Около ${rub(avgPay(j.id, r, isVip(g.save, g.store.now())))} за ${j.unit}`, j.id === 'fisher' ? 'Зависит от рыбы: крупную берут дороже' : 'Чем аккуратнее и быстрее, тем больше')}${row(tile('medal', 'var(--sun)'), `Разряд ${r} из 10`, r < 10 ? `До следующего ещё ${num(b - xp)} очков опыта, плюс 5% к оплате` : 'Мастер своего дела')}${r < 10 ? bar((xp - a) / (b - a), 'var(--sun)') : ''}${n ? `<p class="note">Выполнено: ${num(n)}</p>` : ''}${l < j.lvl ? `<p class="txt"><b>Откроется на ${j.lvl} уровне.</b> Опыт дают работа, сюжет, гонки и находки.</p>` : ''}`;
-      },
-      foot: () => (g.jobs.id === j.id ? btn('stop', 'Закончить смену', 'wide') : btn('start', 'Выйти на смену', 'go wide', levelOf(g.save.xp).lvl < j.lvl)),
-      acts: { start: () => { ui.close(); g.jobs.start(j.id); }, stop: () => { ui.close(); g.jobs.stop(); } },
-    };
-  },
+  jobs: jobsSheet, job: jobSheet, work: workSheet, book: bookSheet,
 
   // ── Гараж ────────────────────────────────────────────────────────────────
   garage: (ui) => {
@@ -354,7 +336,7 @@ export const panels: Record<string, Make> = {
       },
     };
   },
-  help: (ui) => ({ id: 'help', title: 'Как играть', flag: 'K', bal: false, back: () => ui.reopen('settings'), html: () => `${row(tile('star', 'var(--coral)'), 'Иди за коралловой меткой', 'Это сюжет. Он знакомит с городом и дарит первую машину.')}${row(tile('box', 'var(--sun)'), 'Нужны деньги — работай', 'Восемь профессий. Разряд растёт, и платят больше.')}${row(tile('car', 'var(--sky)'), 'Машина далеко?', 'Вызови её в телефоне. Сломалась — там же есть механик.')}${row(tile('coffee', 'var(--green)'), 'Вложись в дело', 'Кофейня приносит деньги, даже когда игра закрыта.')}${row(tile('siren', 'var(--coral)'), 'Мигалки', 'За аварии, драки и угон ищет полиция. Скройся из виду или остановись и заплати штраф.')}${row(tile('camera', 'var(--dim)'), 'Камеры', 'Стоят на шоссе и проспектах. Штраф начинается с превышения на 20 км/ч.')}${ui.coarse ? '' : `<div class="sec">Клавиши</div><p class="txt">WASD — ходить и ехать, Shift — бег, Пробел — прыжок и ручник, E — действие, F — сесть и выйти, Q или мышь — удар, C — вид, H — гудок, R — радио, L — фары, G — сирена, M — карта, P — телефон, B — жесты.</p>`}` }),
+  help: (ui) => ({ id: 'help', title: 'Как играть', flag: 'K', bal: false, back: () => ui.reopen('settings'), html: () => `${row(tile('star', 'var(--coral)'), 'Иди за коралловой меткой', 'Это сюжет. Он знакомит с городом и дарит первую машину.')}${row(tile('box', 'var(--sun)'), 'Нужны деньги — работай', 'Приходи к начальнику, отвечай на вопрос и получай форму. Десять профессий, в каждой пять должностей.')}${row(tile('car', 'var(--sky)'), 'Машина далеко?', 'Вызови её в телефоне. Сломалась — там же есть механик.')}${row(tile('coffee', 'var(--green)'), 'Вложись в дело', 'Кофейня приносит деньги, даже когда игра закрыта.')}${row(tile('siren', 'var(--coral)'), 'Мигалки', 'За аварии, драки и угон ищет полиция. Скройся из виду или остановись и заплати штраф.')}${row(tile('camera', 'var(--dim)'), 'Камеры', 'Стоят на шоссе и проспектах. Штраф начинается с превышения на 20 км/ч.')}${ui.coarse ? '' : `<div class="sec">Клавиши</div><p class="txt">WASD — ходить и ехать, Shift — бег, Пробел — прыжок и ручник, E — действие, F — сесть и выйти, Q или мышь — удар, C — вид, H — гудок, R — радио, L — фары, G — сирена, M — карта, P — телефон, B — жесты.</p>`}` }),
   legal: (ui) => ({ id: 'legal', title: 'Конфиденциальность', flag: 'S', bal: false, back: () => ui.reopen('settings'), html: () => `<p class="txt"><b>Одиночная игра.</b> Прогресс и настройки хранятся только на твоём устройстве${__TARGET__ === 'yandex' ? ' и в облаке Яндекс Игр' : ''}. Игра не спрашивает имя, телефон или почту и не следит за тобой.</p><p class="txt"><b>Онлайн.</b> Сервер хранит придуманное имя персонажа, внешность, прогресс, сообщения чата за сутки и отпечаток адреса подключения для защиты от нарушителей. Стереть профиль можно в телефоне, в разделе «Онлайн».</p><p class="txt"><b>Покупки.</b> Платёжные данные обрабатывает магазин приложений или платёжный сервис. К игре они не попадают.</p><p class="txt"><b>Удаление.</b> «Начать заново» в настройках стирает данные одиночной игры.</p>${ONLINE && ui.g.net.site ? `<div style="display:flex;gap:8px;margin-top:12px"><a class="btn wide" href="${ui.g.net.site}/rules" target="_blank" rel="noopener">Правила</a><a class="btn wide" href="${ui.g.net.site}/privacy" target="_blank" rel="noopener">Политика целиком</a></div>` : ''}` }),
   ...{ emotes: ((ui: UI): Sheet | null => { emotes(ui); return null; }) as Make, photo: ((ui: UI): Sheet | null => { photo(ui); return null; }) as Make },
 };

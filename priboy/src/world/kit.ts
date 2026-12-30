@@ -176,11 +176,11 @@ export class Kit {
     if (solid) { const y = Math.max(this.h(x0, z0), this.h(x1, z1)); this.col.box((x0 + x1) / 2, (z0 + z1) / 2, L, 0.25, Math.atan2(-(z1 - z0), x1 - x0), Math.min(this.h(x0, z0), this.h(x1, z1)) - 0.5, y + h, 'fence'); }
   }
   /** Асфальтовая/плиточная площадка поверх земли; повторяет её уклон. */
-  pad(F: Frame, lx: number, lz: number, w: number, d: number, layer: 'asphalt' | 'plaza' | 'concrete' | 'gravel' | 'parking' | 'court' | 'sidewalk' | 'wood' | 'hatch', surf: number, o: { lift?: number; uv?: number; color?: string; fit?: boolean; y?: number } = {}) {
+  pad(F: Frame, lx: number, lz: number, w: number, d: number, layer: 'asphalt' | 'plaza' | 'concrete' | 'gravel' | 'parking' | 'court' | 'sidewalk' | 'wood' | 'hatch', surf: number, o: { lift?: number; uv?: number; color?: string; fit?: boolean; y?: number; /** своя высота по локальной координате z */ at?: (x: number, z: number, lz: number) => number; cell?: number } = {}) {
     const lift = o.lift ?? 0.05, uv = o.uv ?? (layer === 'asphalt' ? 8 : layer === 'plaza' ? 4 : layer === 'concrete' ? 6 : 4);
-    const nx = Math.max(1, Math.ceil(w / 12)), nz = Math.max(1, Math.ceil(d / 12));
+    const cell = o.cell ?? 12, nx = Math.max(1, Math.ceil(w / cell)), nz = Math.max(1, Math.ceil(d / cell));
     const hs: number[][] = [];
-    for (let j = 0; j <= nz; j++) { hs.push([]); for (let i = 0; i <= nx; i++) { const [x, z] = F.p(lx - w / 2 + (w * i) / nx, lz + d / 2 - (d * j) / nz); hs[j].push(o.y ?? this.h(x, z) + lift); } }
+    for (let j = 0; j <= nz; j++) { hs.push([]); for (let i = 0; i <= nx; i++) { const q = lz + d / 2 - (d * j) / nz, [x, z] = F.p(lx - w / 2 + (w * i) / nx, q); hs[j].push(o.y ?? (o.at ? o.at(x, z, q) : this.h(x, z)) + lift); } }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const x0 = lx - w / 2 + (w * i) / nx, x1 = lx - w / 2 + (w * (i + 1)) / nx, z0 = lz + d / 2 - (d * j) / nz, z1 = lz + d / 2 - (d * (j + 1)) / nz;
       const A = F.v(x0, hs[j][i], z0), B = F.v(x1, hs[j][i + 1], z0), C = F.v(x1, hs[j + 1][i + 1], z1), D = F.v(x0, hs[j + 1][i], z1);

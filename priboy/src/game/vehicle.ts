@@ -5,7 +5,7 @@ import { SPEC, type CarSpec, type Livery } from '../entities/carspec';
 import type { CarModel } from '../entities/carmesh';
 import { CarVisual, randomPlate, type CarStyle } from '../entities/carvisual';
 import type { LampField } from '../world/fields';
-import { GFX, makeGlowMaterial } from '../world/materials';
+import { GFX, makeGlowMaterial, U } from '../world/materials';
 import { CarBody, perf } from './carbody';
 
 export type Role = 'player' | 'traffic' | 'police' | 'parked' | 'remote' | 'race' | 'job';
@@ -60,7 +60,7 @@ export class Vehicle {
     g.position.set(b.x, b.y, b.z); g.rotation.set(b.bodyPitch, b.yaw, b.bodyRoll);
     this.vis.lod(this.vis.level === 0 ? (camD > 15 ? 1 : 0) : this.vis.level === 1 ? (camD < 13 ? 0 : camD > 46 ? 2 : 1) : camD < 42 ? 1 : 2);
     const on = this.lights || (this.driver !== 0 && night > 0.35);
-    u.uLights.value.set(on ? 1 : 0, brake ? 1 : 0, this.blink, this.siren ? 1 : 0);
+    u.uLights.value.set(on ? 1 : 0, brake ? 1 : 0, this.blink, this.siren ? 1 : 0); this.vis.gear?.on(this.siren, U.uTime.value);
     u.uWheel.value.set(b.steer, b.spin, clamp(b.land * 0.02, 0, 0.08), this.dirt);
     b.land = damp(b.land, 0, 9, dt);
     this.beam.visible = !GFX.level && on && night > 0.2 && camD < 90; this.lit = on; this.halo.visible = on && night > 0.12 && camD < 260;

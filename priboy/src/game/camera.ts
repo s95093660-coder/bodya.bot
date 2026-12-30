@@ -19,6 +19,8 @@ export class CamRig {
   /** Плавная смена плана: пешком ↔ машина. */
   snapSoft() { this.idle = 9; }
 
+  /** Высокие машины вокруг пешехода, сквозь которые камера не проходит. */
+  tall: Tall[] = [];
   update(dt: number, T: CamTarget, lookX: number, lookY: number, zoom: number, col: Colliders, g: Terrain) {
     this.t += dt; this.shake = damp(this.shake, 0, 5, dt);
     if (this.cine) { this.cam.position.copy(this.cine.p); this.cam.lookAt(this.cine.t); this.setFov(this.cine.fov); this.first = true; return; }
@@ -35,14 +37,14 @@ export class CamRig {
       if (T.moving && this.idle > 1.6 && this.autoAlign) { const d = wrapPi(T.yaw - this.yaw); if (Math.abs(d) < 2.3) this.yaw = wrapPi(this.yaw + clamp(d, -1.2, 1.2) * Math.min(1, dt * 0.75)); }
     }
     this.ty = this.first ? T.y : damp(this.ty, T.y, T.car ? 14 : 11, dt); if (Math.abs(this.ty - T.y) > 3) this.ty = T.y;
-    const cp = Math.cos(this.pitch), sx = Math.sin(this.yaw), cz = Math.cos(this.yaw), rx = -cz, rz = sx, side = T.car ? 0 : 0.34;
+    const cp = Math.cos(this.pitch), sx = Math.sin(this.yaw), cz = Math.cos(this.yaw), rx = -cz, rz = sx; let side = T.car ? 0 : 0.34; if (side) for (const o of this.tall) side = Math.min(side, 0.34 * Math.max(0, slab(o, T.x, this.ty + h, T.z, T.x + rx * 0.62, this.ty + h, T.z + rz * 0.62) * 1.82 - 0.82));
     const ax = T.x + rx * side, ay = this.ty + h, az = T.z + rz * side;
     if (T.car && this.mode === 2) { // вид с капота
       const f = T.car.L * 0.16; this.cam.position.set(T.x + Math.sin(T.yaw) * f, this.ty + T.car.H * 0.98, T.z + Math.cos(T.yaw) * f); const vy = this.idle > 1.1 ? T.yaw : this.yaw; this.look.set(this.cam.position.x + Math.sin(vy) * 10, this.cam.position.y - 0.9, this.cam.position.z + Math.cos(vy) * 10); this.cam.lookAt(this.look); this.setFov(fov + 6); this.first = false; return;
     }
     const bx = ax - sx * cp * dist, by = ay + Math.sin(this.pitch) * dist, bz = az - cz * cp * dist;
     let f = 1;
-    const hit = col.ray(ax, ay, az, bx, by, bz); if (hit < 1) f = Math.max(0.12, hit - 0.35 / dist);
+    let hit = col.ray(ax, ay, az, bx, by, bz); for (const o of this.tall) hit = Math.min(hit, slab(o, ax, ay, az, bx, by, bz)); if (hit < 1) f = Math.max(0.12, hit - 0.35 / dist);
     for (let i = 1; i <= 6; i++) { const t = (i / 6) * f, x = lerp(ax, bx, t), z = lerp(az, bz, t), y = lerp(ay, by, t), gy = g.height(x, z) + 0.28; if (gy > y && gy - y > 1.2) { f = Math.max(0.12, t - 1 / 6); break; } }
     const want = dist * f; this.cur = this.first ? want : want < this.cur ? damp(this.cur, want, 26, dt) : damp(this.cur, want, 4.5, dt);
     const q = this.cur / dist; let px = lerp(ax, bx, q), py = lerp(ay, by, q), pz = lerp(az, bz, q); py = Math.max(py, g.height(px, pz) + 0.3, 0.35);
@@ -51,5 +53,11 @@ export class CamRig {
     this.setFov(fov); this.first = false;
   }
   private setFov(f: number) { this.fov = this.first ? f : lerp(this.fov, f, 0.07); if (Math.abs(this.cam.fov - this.fov) > 0.02) { this.cam.fov = this.fov; this.cam.updateProjectionMatrix(); } }
+}
+/** Высокая машина рядом с пешеходом: фургон, автобус, пожарная. Камера не заходит внутрь. */
+export interface Tall { x: number; y: number; z: number; yaw: number; W: number; L: number; H: number }
+function slab(o: Tall, ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
+  const s = Math.sin(o.yaw), c = Math.cos(o.yaw), X = ax - o.x, Z = az - o.z, DX = bx - ax, DZ = bz - az, P = [X * c - Z * s, ay - o.y, X * s + Z * c], D = [DX * c - DZ * s, by - ay, DX * s + DZ * c], m = Math.max(0, Math.min(0.34, Math.max(Math.abs(P[0]) - o.W / 2, Math.abs(P[2]) - o.L / 2) - 0.02)), lo = [-o.W / 2 - m, 0, -o.L / 2 - m], hi = [o.W / 2 + m, o.H, o.L / 2 + m]; let t0 = 0, t1 = 1;
+  for (let i = 0; i < 3; i++) { if (Math.abs(D[i]) < 1e-6) { if (P[i] < lo[i] || P[i] > hi[i]) return 1; continue; } let a = (lo[i] - P[i]) / D[i], b = (hi[i] - P[i]) / D[i]; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) return 1; } return t0 > 1e-3 ? t0 : 1;
 }
 const lerpAngle = (a: number, b: number, k: number) => a + wrapPi(b - a) * k;

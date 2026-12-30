@@ -1,9 +1,10 @@
 // Узнаваемые места города. Каждая функция возвращает точки, нужные геймплею.
 import { shopSeed } from './surfaces';
-import { TAU, lerp, noise2, pick, rand, randInt } from '../core/math';
+import { TAU, lerp, noise2, pick, rand, randInt, smooth } from '../core/math';
 import { SIGN } from './atlas';
 import { MeshBuilder, type P3 } from './builder';
 import { KIND } from './materials';
+import { dress } from './decor';
 import { Frame, Kit } from './kit';
 import { SURF } from './ground';
 import { LIGHTHOUSE, PIER, QUAY, WHEEL } from './layout';
@@ -184,19 +185,81 @@ export function dealer(k: Kit, F: Frame) {
   return { door: F.p(0, d / 2 + 2.4), stands: [F.p(-14, d / 2 + 7), F.p(-7, d / 2 + 7), F.p(7, d / 2 + 7), F.p(14, d / 2 + 7)], delivery: F.p(0, d / 2 + 13) };
 }
 
+/** СТО «Винт»: открытый бокс с инструментом, навес с подъёмником и огромный болт на крыше. */
 export function tuning(k: Kit, F: Frame) {
-  const w = 26, d = 14, b = k.ch.base(F.x, F.z), { lo, hi } = k.span(F, w, d), y = hi + 0.1, H = 6.2;
-  walls(k, b, F, 0, 0, w, d, lo - 0.4, y + H, 'brick', 3.2, 2, '#c9a690', 7, 0.7, 1); for (const q of [-8, 0, 8]) { b.set({ layer: 'garageDoor', kind: M, color: q === 0 ? '#2a3136' : '#ffc44d' }); k.lwall(b, F, q - 2.6, d / 2 + 0.05, q + 2.6, d / 2 + 0.05, y - 0.05, y + 4.1, 1, 1, 0.85, 1); }
-  b.set({ layer: 'white', kind: M, color: '#1a1f23' }); k.lbox(b, F, 0, y + H, 0, w + 0.6, 0.5, d + 0.6, { bottom: true }); b.set({ layer: 'white', kind: KIND.neon, color: '#ffb02e', seed: 4 }); k.lbox(b, F, 0, y + 4.3, d / 2 + 0.12, w - 1, 0.12, 0.1); b.set({ layer: 'white', kind: KIND.neon, color: '#29e0d2', seed: 9 }); for (const s of [-1, 1]) k.lbox(b, F, s * (w / 2 - 0.3), y + 0.4, d / 2 + 0.12, 0.12, H - 0.8, 0.1);
-  k.sign(b, F, -5.4, y + 4.55, d / 2 + 0.08, 5.6, SIGN['ТЮНИНГ']); k.sign(b, F, 5.4, y + 4.55, d / 2 + 0.08, 5.6, SIGN['СТО «ВИНТ»']); k.pad(F, 0, d / 2 + 7, w + 4, 13, 'asphalt', SURF.asphalt, { lift: 0.06 });
-  k.solid(F, 0, 0, w, d, lo - 2, y + H); k.footprint(F, w, d); rack(k, F, -11.6, d / 2 + 0.75); k.keepClear(F, 0, d / 2 + 11, w + 2, 22);
-  return { door: F.p(0, d / 2 + 5), car: F.p(-6.2, d / 2 + 4.6), shelf: F.p(-11.6, d / 2 + 2), boss: F.p(4.2, d / 2 + 1.7) };
+  const w = 26, d = 14, hd = d / 2, b = k.ch.base(F.x, F.z), n = k.ch.near(F.x, F.z), y0 = k.h(...F.p(0, hd + 1)), y = y0 + 0.08, H = 6.4, W = (c: string, kind: number = M) => b.set({ layer: 'white', kind, color: c }), W2 = (c: string, kind: number = M) => n.set({ layer: 'white', kind, color: c });
+  const bx = -8, bw = 5.8, bh = 4.3, bd = 5.4, bz = hd - bd, X0 = bx - bw / 2, X1 = bx + bw / 2;
+  // участок ровный, к улице плавный съезд
+  const road: ((x: number, z: number) => number) = k.h; k.g.level(F, -w / 2 - 1.5, w / 2 + 1.5, -hd, hd + 6, y0 - 0.12, 9, 5); const { lo } = k.span(F, w, d);
+  b.set({ layer: 'concrete', kind: M, color: '#8f8a82' }); k.lbox(b, F, 0, lo - 0.5, 0, w + 0.3, y - lo + 0.5, d + 0.3, { s0: 0.65 });
+  // стены: кирпичный низ, графитовый профлист сверху; слева в фасаде настоящий проём
+  const up = 3.1; for (const [layer, c, y0, y1, uw, uh] of [['brick', '#c98f74', y, y + up, 2.4, 2.4], ['corrugated', '#46525a', y + up, y + H, 3, 3.3]] as const) {
+    b.set({ layer, kind: M, color: c }); const q = (x0: number, z0: number, x1: number, z1: number, a = y0, e = y1) => k.lwall(b, F, x0, z0, x1, z1, a, e, Math.max(0.2, Math.hypot(x1 - x0, z1 - z0) / uw), (e - a) / uh, a === y ? 0.74 : 0.95, 1);
+    q(w / 2, hd, w / 2, -hd); q(w / 2, -hd, -w / 2, -hd); q(-w / 2, -hd, -w / 2, hd); q(-w / 2, hd, X0, hd); q(X1, hd, w / 2, hd); if (y0 > y) q(X0, hd, X1, hd, y + bh);
+  }
+  W('#ffc44d', G); { const sy = y + up - 0.12, e = 0.07, S = (x0: number, z0: number, x1: number, z1: number) => k.lwall(b, F, x0, z0, x1, z1, sy, sy + 0.26); S(w / 2 + e, hd + e, w / 2 + e, -hd - e); S(w / 2 + e, -hd - e, -w / 2 - e, -hd - e); S(-w / 2 - e, -hd - e, -w / 2 - e, hd + e); for (const [p, q] of [[-w / 2 - e, X0 - 0.26], [X1 + 0.26, -2.88], [2.88, 4.94], [11.06, w / 2 + e]] as const) S(p, hd + e, q, hd + e); } W('#161b1f'); k.lbox(b, F, 0, y + H, 0, w + 0.7, 0.62, d + 0.7, { bottom: true }); b.set({ layer: 'roofFelt', kind: M, color: '#8d8a84' }); b.quad(F.v(-w / 2, y + H + 0.63, hd), F.v(w / 2, y + H + 0.63, hd), F.v(w / 2, y + H + 0.63, -hd), F.v(-w / 2, y + H + 0.63, -hd), 0, 0, 6, 3);
+  // нутро бокса: светлые стены с жёлтой полосой, крашеный пол, лампы
+  const inside = (x0: number, z0: number, x1: number, z1: number) => { b.set({ layer: 'plaster', kind: M, color: '#dfe3dc' }); k.lwall(b, F, x0, z0, x1, z1, y, y + bh, 2, 1.4, 0.85, 0.9); W('#ff8a2a'); const nx = -(z1 - z0), nz = x1 - x0, l = Math.hypot(nx, nz); k.lwall(b, F, x0 + (nx / l) * -0.02, z0 + (nz / l) * 0.02, x1 + (nx / l) * -0.02, z1 + (nz / l) * 0.02, y + 1.25, y + 1.42); };
+  inside(X0, bz, X1, bz); inside(X0, hd, X0, bz); inside(X1, bz, X1, hd); W('#c9cdc6'); b.quad(F.v(X0, y + bh, bz), F.v(X1, y + bh, bz), F.v(X1, y + bh, hd), F.v(X0, y + bh, hd), 0, 0, 1, 1, 0.7);
+  W('#fff6e2', KIND.lamp); for (const q of [-1.5, 1.5]) k.lbox(b, F, bx + q, y + bh - 0.12, hd - bd / 2, 0.22, 0.1, 3.4, { bottom: true });
+  // рамы ворот и свёрнутая рольставня
+  const frame = (cx: number, ww: number, hh: number) => { W('#1d2428', G); for (const s of [-1, 1]) k.lbox(b, F, cx + s * (ww / 2 + 0.13), y - 0.05, hd + 0.06, 0.28, hh + 0.2, 0.26); k.lbox(b, F, cx, y + hh, hd + 0.06, ww + 0.54, 0.3, 0.3, { bottom: true }); }; frame(bx, bw, bh); frame(0, 5.2, bh); frame(8, 5.6, bh);
+  { b.set({ layer: 'corrugated', kind: G, color: '#ffc44d' }); const a = F.v(X0, y + bh - 0.16, hd - 0.3), c = F.v(X1, y + bh - 0.16, hd - 0.3); b.beam(a, c, 0.46); }
+  // средние ворота: жёлтая рольставня с шевронами, правые — панорамные, со светом внутри
+  b.set({ layer: 'corrugated', kind: M, color: '#ffc44d' }); k.lwall(b, F, -2.6, hd + 0.04, 2.6, hd + 0.04, y - 0.05, y + bh, 1.4, 2.4, 0.85, 1); W('#20272b'); for (let i = 0; i < 4; i++) { const q = y + 0.55 + i * 0.95; for (const s of [-1, 1]) b.quad(F.v(s > 0 ? 0 : -2.6, q + (s > 0 ? 0.62 : 0), hd + 0.055), F.v(s > 0 ? 2.6 : 0, q + (s > 0 ? 0 : 0.62), hd + 0.055), F.v(s > 0 ? 2.6 : 0, q + (s > 0 ? 0.3 : 0.92), hd + 0.055), F.v(s > 0 ? 0 : -2.6, q + (s > 0 ? 0.92 : 0.3), hd + 0.055)); }
+  b.set({ layer: 'shopfront', kind: KIND.facade, color: '#ffffff', seed: shopSeed('gadgets', 0, 1) }); k.lwall(b, F, 5.2, hd + 0.04, 10.8, hd + 0.04, y - 0.05, y + bh, 2, 1, 0.9, 1); W('#d9dfdc', G); for (let i = 1; i < 4; i++) k.lbox(b, F, 8, y + i * 1.07 - 0.04, hd + 0.06, 5.6, 0.08, 0.07, { bottom: true });
+  // неон и вывески
+  W('#ffb02e', KIND.neon); b.set({ seed: 4 }); k.lbox(b, F, 0, y + H - 0.16, hd + 0.42, w + 0.3, 0.12, 0.09, { bottom: true }); W('#29e0d2', KIND.neon); b.set({ seed: 9 }); for (const s of [-1, 1]) k.lbox(b, F, s * (w / 2 - 0.22), y + 0.4, hd + 0.12, 0.12, H - 0.9, 0.1); k.sign(b, F, 0, y + 4.78, hd + 0.1, 5.2, SIGN['ТЮНИНГ']); k.sign(b, F, 8, y + 4.78, hd + 0.1, 5.4, SIGN['АВТОЗАПЧАСТИ']); k.sign(b, F, 3.4, y + H + 0.95, hd - 0.4, 9.4, SIGN['СТО «ВИНТ»']);
+  W('#3a464c'); for (const s of [-0.6, 3.4, 7.4]) b.beam(F.v(s, y + H + 0.6, hd - 2), F.v(s, y + H + 2.7, hd - 0.55), 0.14);
+  // болт на крыше: шестигранная шляпка, блестящий стержень с резьбой
+  { const cx = -8.2, cz = 0.4, y0 = y + H + 0.6, tilt = 0.36, P = (r: number, a: number, h: number): P3 => { const u = Math.cos(a) * r, v = Math.sin(a) * r; return F.v(cx + u * Math.cos(tilt) + h * Math.sin(tilt), y0 + 0.75 + h * Math.cos(tilt) - u * Math.sin(tilt), cz + v); };
+    const ring = (r0: number, r1: number, h0: number, h1: number, m: number, c: string, o = 0, s0 = 0.9, s1 = 1) => { W(c, G); for (let i = 0; i < m; i++) { const a = ((i + o) / m) * -TAU, e = ((i + 1 + o) / m) * -TAU; b.quad(P(r0, a, h0), P(r0, e, h0), P(r1, e, h1), P(r1, a, h1), 0, 0, 1, 1, s0, s1); } }, cap = (r: number, h: number, m: number, c: string, o = 0) => { W(c, G); for (let i = 1; i < m - 1; i++) b.triangle(P(r, (o / m) * -TAU, h), P(r, ((i + o) / m) * -TAU, h), P(r, ((i + 1 + o) / m) * -TAU, h), [0, 0], [1, 0], [1, 1]); };
+    ring(0.86, 0.86, -0.6, 3.1, 14, '#c9d2d4', 0, 0.75, 1); for (let i = 0; i < 9; i++) { ring(0.86, 1.04, 0.05 + i * 0.3, 0.16 + i * 0.3, 14, '#e6ecec', 0, 0.6, 1); ring(1.04, 0.86, 0.16 + i * 0.3, 0.28 + i * 0.3, 14, '#aab6ba', 0, 1, 0.8); } ring(1.5, 1.72, 3.1, 3.3, 6, '#ffb52e'); ring(1.72, 1.72, 3.3, 4.35, 6, '#ffc44d', 0, 0.9, 1); ring(1.72, 1.4, 4.35, 4.62, 6, '#ffd677'); cap(1.4, 4.62, 6, '#ffe09a'); W('#d8982a'); ring(0.86, 1.5, 3.1, 3.1, 6, '#c98a22', 0, 0.6, 0.6);
+    W('#20272b'); k.lbox(b, F, cx, y0 - 0.05, cz, 3, 0.5, 3); const [lx, lz] = F.p(cx + 1.8, cz); k.ch.at(lx, lz).spr.sprite(lx, y0 + 5.4, lz, 1.5, [0.8, 0.45, 0.12]); }
+  k.pad(F, 0, hd + 7.3, w + 4, 13.6, 'asphalt', SURF.asphalt, { lift: 0.06, cell: 3.3, at: (x, z, q) => lerp(y0, road(x, z), smooth(hd + 6, hd + 13.2, q)) }); k.pad(F, bx, hd - bd / 2 + 0.3, bw, bd + 0.6, 'concrete', SURF.concrete, { y: y + 0.01, color: '#b9c0be', uv: 3 });
+  // навес на двух стойках
+  const cw = 8.8, cz = hd + 4.5, ch = 4.75, cd = 9; W('#ffc44d', G); k.lbox(b, F, bx, y + ch, cz, cw, 0.5, cd, { s0: 0.95 }); W('#1d2428'); k.lbox(b, F, bx, y + ch + 0.08, cz, cw + 0.06, 0.12, cd + 0.06, { top: false }); b.set({ layer: 'corrugated', kind: M, color: '#dfe3dd' }); b.quad(F.v(bx - cw / 2, y + ch, cz - cd / 2), F.v(bx + cw / 2, y + ch, cz - cd / 2), F.v(bx + cw / 2, y + ch, cz + cd / 2), F.v(bx - cw / 2, y + ch, cz + cd / 2), 0, 0, 3, 3, 0.75);
+  W('#fff6e2', KIND.lamp); for (const s of [-2.6, 2.6]) k.lbox(b, F, bx + s, y + ch - 0.09, cz, 0.26, 0.1, 6.6, { bottom: true }); for (const s of [-1, 1]) { const px = bx + s * (cw / 2 - 0.35), pz = cz + cd / 2 - 0.4, [wx, wz] = F.p(px, pz), g = k.h(wx, wz); W('#27323a', G); b.beam(F.v(px, g - 0.1, pz), F.v(px, y + ch, pz), 0.24); W('#ffc44d'); k.lbox(b, F, px, g, pz, 0.44, 0.9, 0.44); W('#1d2428'); for (const q of [0.12, 0.5]) k.lbox(b, F, px, g + q, pz, 0.46, 0.18, 0.46); k.col.post(wx, wz, 0.24, y + ch); }
+  { const [gx, gz] = F.p(bx, cz); k.ch.at(gx, gz).pool.pool(gx, gz, k.h, 9, [0.72, 0.62, 0.44]); k.ch.at(gx, gz).pool.light(...F.p(bx, hd - 2.4), y, 5, [1.1, 0.95, 0.7], 3.6); }
+  // подъёмник: две стойки, маслостанция, лючок с кабелями
+  const lz = hd + 4.6, [cx0, cz0] = F.p(bx, lz), gy = k.h(cx0, cz0) + 0.02; for (const s of [-1, 1]) { const px = bx + s * 1.72; W('#1f6f9e', G); k.lbox(b, F, px, gy, lz, 0.32, 3.5, 0.42, { s0: 0.85 }); W('#174f72', G); k.lbox(b, F, px - s * 0.17, gy + 0.1, lz, 0.05, 3.3, 0.2); W('#2a3338'); k.lbox(b, F, px + s * 0.1, gy - 0.02, lz, 0.75, 0.05, 0.9); W('#ffc44d'); k.lbox(b, F, px, gy + 0.05, lz, 0.35, 0.5, 0.45); W('#1d2428'); for (const q of [0.12, 0.34]) k.lbox(b, F, px, gy + q, lz, 0.36, 0.1, 0.46); k.solid(F, px + s * 0.1, lz, 0.5, 0.5, gy - 1, gy + 3.5); }
+  W('#1f6f9e', G); k.lbox(b, F, bx, gy + 3.5, lz, 3.76, 0.22, 0.34, { bottom: true }); W2('#c8402a', G); k.lbox(n, F, bx - 1.98, gy + 1.05, lz, 0.2, 0.62, 0.36); W2('#1d2428'); k.lbox(n, F, bx - 2.09, gy + 1.36, lz, 0.03, 0.14, 0.2);
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { W2(i % 2 ? '#1d2428' : '#ffc44d'); n.quad(F.v(bx - 1.5 + i * 0.5, gy + 0.035, lz + s * 0.12 + 0.05), F.v(bx - 1 + i * 0.5, gy + 0.035, lz + s * 0.12 + 0.05), F.v(bx - 1 + i * 0.5, gy + 0.035, lz + s * 0.12 - 0.05), F.v(bx - 1.5 + i * 0.5, gy + 0.035, lz + s * 0.12 - 0.05)); }
+  // разметка мест и стрелка заезда
+  const line = (x0: number, z0: number, x1: number, z1: number, c: string, q = 0.12) => { W2(c); const l = Math.hypot(x1 - x0, z1 - z0) || 1, nx = (-(z1 - z0) / l) * q / 2, nz = ((x1 - x0) / l) * q / 2, m = Math.max(1, Math.round(l / 1.5)), v = (lx: number, z: number): P3 => { const [a, e] = F.p(lx, z); return [a, k.h(a, e) + 0.035, e]; }; for (let i = 0; i < m; i++) { const a = i / m, e = (i + 1) / m, ax = x0 + (x1 - x0) * a, az = z0 + (z1 - z0) * a, ex = x0 + (x1 - x0) * e, ez = z0 + (z1 - z0) * e; n.quad(v(ax - nx, az - nz), v(ax + nx, az + nz), v(ex + nx, ez + nz), v(ex - nx, ez - nz)); n.quad(v(ax + nx, az + nz), v(ax - nx, az - nz), v(ex - nx, ez - nz), v(ex + nx, ez + nz)); } };
+  for (const q of [2.6, 5.6, 8.6, 11.6]) line(q, hd + 1, q, hd + 6, '#f4f1e8'); line(2.6, hd + 1, 11.6, hd + 1, '#f4f1e8'); for (const s of [-1, 1]) line(bx + s * 1.35, hd + 9.6, bx + s * 1.35, hd + 12.8, '#ffc44d', 0.16); line(bx, hd + 12.6, bx, hd + 10.8, '#ffc44d', 0.2); line(bx - 0.5, hd + 11.3, bx, hd + 10.6, '#ffc44d', 0.2); line(bx + 0.5, hd + 11.3, bx, hd + 10.6, '#ffc44d', 0.2);
+  // стены твёрдые, а в бокс можно войти
+  k.solid(F, (-w / 2 + X0) / 2, 0, X0 + w / 2, d, lo - 2, y + H); k.solid(F, bx, (-hd + bz) / 2, bw, bz + hd, lo - 2, y + H); k.solid(F, (X1 + w / 2) / 2, 0, w / 2 - X1, d, lo - 2, y + H); k.solid(F, bx, (hd + bz) / 2, bw, bd, y + bh, y + H); k.solid(F, bx, cz, cw, cd, y + ch, y + ch + 0.5); k.footprint(F, w, d); k.keepClear(F, 0, hd + 11, w + 2, 22);
+  rack(k, new Frame(...F.p(X0 + 0.44, hd - 2.9), F.yaw + Math.PI / 2), 0, 0, y); garage(k, F, { bx, X0, X1, bz, hd, y }); return { door: F.p(0, hd + 5), car: F.p(bx, lz), shelf: F.p(X0 + 1.65, hd - 2.9), boss: F.p(3.6, hd + 1.7) };
+}
+/** Что стоит в боксе и у ворот: верстак, щит с инструментом, красный шкаф, двигатель на стенде, автомат с лимонадом. */
+function garage(k: Kit, F: Frame, o: { bx: number; X0: number; X1: number; bz: number; hd: number; y: number }) {
+  const { bx, X1, bz, hd, y } = o; k.solid(F, X1 - 0.42, hd - 3.1, 0.8, 2.9, y - 1, y + 1); k.solid(F, bx - 0.9, bz + 0.36, 1.7, 0.7, y - 1, y + 1.3); k.solid(F, bx + 1.2, bz + 0.7, 1, 0.9, y - 1, y + 1.4);
+  dress(k, F, 14, 75, (D) => {
+    // верстак с тисками у правой стены, над ним щит
+    const B = D.at(X1 - 0.42, hd - 3.1, -Math.PI / 2); B.box(0, y + 0.86, 0, 2.9, 0.09, 0.78, '#c98f55', { layer: 'wood', bottom: true }); for (const s of [-1.3, 1.3]) B.box(s, y, 0, 0.12, 0.86, 0.66, '#2f3a40'); B.box(0.4, y + 0.2, -0.05, 1.5, 0.5, 0.6, '#c8402a', { kind: G }); for (const s of [0.05, 0.75]) B.box(s, y + 0.42, 0.26, 0.3, 0.04, 0.03, '#e9efec'); B.box(-0.95, y + 0.95, 0.12, 0.2, 0.14, 0.3, '#2f6f8f', { kind: G }); B.box(-0.95, y + 1.09, 0.02, 0.24, 0.12, 0.08, '#8d9796', { kind: G }); B.box(-0.95, y + 1.09, 0.2, 0.24, 0.12, 0.08, '#8d9796', { kind: G }); B.beam([-0.95, y + 1.1, 0.28], [-0.95, y + 1.1, 0.5], 0.03, '#c9d2d4');
+    B.box(0, y + 1.5, -0.38, 2.7, 1.3, 0.05, '#e9e4d4'); const T = ['#c8402a', '#2b3338', '#9aa6a8', '#ffc44d']; for (let i = 0; i < 9; i++) { const x = -1.15 + i * 0.29, h = 0.28 + (i % 3) * 0.13; B.box(x, y + 1.78, -0.34, 0.05, h, 0.03, T[i % 4], { kind: G }); B.box(x, y + 1.78 + h, -0.34, 0.12, 0.1, 0.03, '#b9c4c6', { kind: G }); B.box(x, y + 1.7, -0.34, 0.09, 0.08, 0.03, '#b9c4c6', { kind: G }); } B.box(0, y + 2.46, -0.34, 0.9, 0.2, 0.02, '#1f6f9e');
+    // шкаф на колёсах у задней стены, на нём ящик и кружка
+    const S = D.at(bx - 0.9, bz + 0.36); S.box(0, y + 0.12, 0, 1.6, 1.02, 0.62, '#d23a24', { kind: G }); for (let i = 0; i < 4; i++) { S.box(0, y + 0.2 + i * 0.24, 0.315, 1.46, 0.2, 0.02, '#e85a40', { kind: G }); S.box(0, y + 0.33 + i * 0.24, 0.335, 1.1, 0.025, 0.02, '#e9efec', { kind: G }); } for (const s of [-0.65, 0.65]) S.cyl(s, y, 0.2, 0.07, 0.07, 0.12, '#1d2428', 8); S.box(-0.4, y + 1.14, 0, 0.6, 0.26, 0.3, '#ffc44d', { kind: G }); S.beam([-0.62, y + 1.46, 0], [-0.18, y + 1.46, 0], 0.035, '#1d2428'); S.cyl(0.35, y + 1.14, 0.1, 0.05, 0.05, 0.11, '#f6f3ea', 8); S.box(0.62, y + 1.14, -0.05, 0.22, 0.34, 0.16, '#25a79c'); S.disc(0.62, y + 1.36, 0.035, 0.07, '#1d2428', 8);
+    // двигатель на стенде
+    const E = D.at(bx + 1.2, bz + 0.72, 0.5); E.box(0, y, 0, 0.9, 0.08, 0.7, '#2b3338'); E.box(0, y + 0.06, -0.28, 0.12, 0.8, 0.12, '#2b3338'); E.box(0, y + 0.55, 0.05, 0.62, 0.42, 0.5, '#9aa6a8', { kind: G, bottom: true }); E.box(0, y + 0.97, 0.05, 0.54, 0.16, 0.44, '#c8402a', { kind: G }); for (const s of [-0.18, 0, 0.18]) { E.cyl(s, y + 1.13, 0.05, 0.05, 0.05, 0.09, '#1d2428', 8); E.cyl(s, y + 0.68, 0.36, 0.05, 0.06, 0.14, '#6d7779', 8); } E.disc(0.12, y + 0.7, 0.31, 0.13, '#dfe5e4', 10, { kind: G });
+    // плакат, часы, огнетушитель, бочки
+    D.box(bx + 1.3, y + 2.2, bz + 0.03, 1.5, 1.1, 0.03, '#143c46'); for (let i = 0; i < 5; i++) D.box(bx + 0.72 + i * 0.29, y + 2.3, bz + 0.05, 0.16, 0.18 + [0.3, 0.52, 0.38, 0.66, 0.8][i] * 0.8, 0.01, ['#ff6a45', '#ffc44d', '#25a79c', '#ffc44d', '#ff6a45'][i]); D.disc(bx - 1.6, y + 3, bz + 0.05, 0.3, '#f6f3ea', 16); D.box(bx - 1.6, y + 3, bz + 0.07, 0.02, 0.2, 0.01, '#1d2428'); D.box(bx - 1.55, y + 2.99, bz + 0.07, 0.14, 0.02, 0.01, '#1d2428');
+    D.cyl(X1 - 0.3, y + 0.05, hd - 0.9, 0.1, 0.1, 0.5, '#e02f1c', 10, { kind: G }); D.cyl(X1 - 0.3, y + 0.55, hd - 0.9, 0.05, 0.03, 0.12, '#1d2428', 8);
+    const g = (x: number, z: number) => D.ground(x, z) + 0.03; for (const [x, z, c] of [[-4.55, hd + 0.75, '#1f6f9e'], [-3.85, hd + 0.62, '#c8402a'], [-4.3, hd + 1.4, '#ffc44d']] as const) { const h = g(x, z); D.cyl(x, h, z, 0.3, 0.3, 0.88, c, 14, { kind: G, s0: 0.75 }); for (const q of [0.28, 0.58]) D.cyl(x, h + q, z, 0.315, 0.315, 0.035, c, 14, { kind: G }); D.post(x, z, 0.32, 0.9); }
+    // автомат с лимонадом: ночью светится
+    { const x = 11.9, z = hd + 0.5, h = g(x, z); D.box(x, h, z, 1, 2, 0.8, '#d23a24', { kind: G }); D.box(x - 0.14, h + 0.62, z + 0.405, 0.56, 1.1, 0.02, '#ffe9c4', { kind: KIND.lamp }); const C = ['#ff6a45', '#25a79c', '#7a2a4a', '#3f7fae']; for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) D.box(x - 0.34 + j * 0.135, h + 0.7 + i * 0.34, z + 0.43, 0.08, 0.2, 0.02, C[(i + j) % 4], { kind: G }); D.box(x + 0.33, h + 1.1, z + 0.41, 0.14, 0.3, 0.03, '#1d2428'); D.box(x, h + 1.74, z + 0.41, 0.86, 0.2, 0.02, '#fff3d8', { kind: KIND.lamp }); D.solid(x, z, 1, 0.8, h - 1, h + 2); if (D.first) k.ch.at(...D.F.p(x, z)).pool.light(...D.F.p(x, z + 0.8), h, 2.6, [0.8, 0.55, 0.3], 1.2); }
+    // паруса-флаги у въезда, кадки, покрышки-клумбы
+    for (const [x, c] of [[12.4, ['#ffc44d', '#1d2428']], [-2.6, ['#ff6a45', '#fff6e4']]] as const) { const z = hd + 12.6, h = g(x, z); D.cyl(x, h - 0.05, z, 0.28, 0.24, 0.1, '#2b3338', 8); D.beam([x, h, z], [x, h + 3.9, z], 0.045, '#dfe5e4'); for (let i = 0; i < 6; i++) D.cloth([x + 0.03, h + 3.8 - i * 0.48, z], [x + 0.75 - i * 0.05, h + 3.7 - i * 0.48, z], 0.48, c[i % 2 ? 1 : 0], 0.25); D.post(x, z, 0.15, 3); }
+    for (const x of [12.6, -2.6, 1.6]) { const z = hd + 0.6, h = g(x, z); D.tyre(x, z, '#23282b'); D.tyre(x, z, '#23282b'); D.plant('box', x, h + 0.2, z, 0.5); D.post(x, z, 0.42, 0.8); }
+  }, 17);
+  tyres(k, F, -12.4, hd + 0.7, 5); tyres(k, F, -12.45, hd + 1.5, 3); tyres(k, F, 2.2, hd + 0.62, 2);
 }
 /** Стеллаж с запчастями и покрышками. */
-function rack(k: Kit, F: Frame, lx: number, lz: number) {
-  const [x, z] = F.p(lx, lz), n = k.ch.near(x, z), y = k.h(x, z) + 0.06; n.set({ layer: 'white', kind: M, color: '#39444b' }); for (const a of [-1.3, 1.3]) for (const c of [-0.32, 0.32]) k.lbox(n, F, lx + a, y, lz + c, 0.07, 2.1, 0.07); for (let i = 0; i < 4; i++) k.lbox(n, F, lx, y + 0.12 + i * 0.62, lz, 2.66, 0.05, 0.7, { bottom: true });
-  const C = ['#c8402a', '#ffc44d', '#3f7fae', '#e9efec', '#25a79c', '#8a5a2b']; for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) { const h = 0.22 + ((i * 7 + j * 5) % 4) * 0.07; n.set({ layer: 'white', kind: M, color: C[(i * 2 + j) % 6] }); k.lbox(n, F, lx - 1.05 + j * 0.52, y + 0.17 + i * 0.62, lz, 0.3 + ((i + j) % 3) * 0.06, h, 0.42); }
-  tyres(k, F, lx + 1.95, lz, 4); k.solid(F, lx, lz, 2.8, 0.8, y - 1, y + 2.2);
+function rack(k: Kit, F: Frame, lx: number, lz: number, base?: number) {
+  const [x, z] = F.p(lx, lz), n = k.ch.near(x, z), y = base ?? k.h(x, z) + 0.06; n.set({ layer: 'white', kind: M, color: '#39444b' }); for (const a of [-1.3, 1.3]) for (const c of [-0.32, 0.32]) k.lbox(n, F, lx + a, y, lz + c, 0.07, 2.5, 0.07); for (let i = 0; i < 4; i++) k.lbox(n, F, lx, y + 0.12 + i * 0.68, lz, 2.66, 0.05, 0.7, { bottom: true });
+  const C = ['#c8402a', '#ffc44d', '#3f7fae', '#e9efec', '#25a79c', '#8a5a2b']; for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { const h = 0.22 + ((i * 7 + j * 5) % 4) * 0.07, w = 0.3 + ((i + j) % 3) * 0.06; n.set({ layer: 'white', kind: M, color: C[(i * 2 + j) % 6] }); k.lbox(n, F, lx - 1.05 + j * 0.52, y + 0.17 + i * 0.68, lz, w, h, 0.42); n.set({ layer: 'white', kind: M, color: (i + j) % 2 ? '#fff6e4' : '#1d2428' }); k.lbox(n, F, lx - 1.05 + j * 0.52, y + 0.2 + i * 0.68, lz + 0.212, w * 0.6, h * 0.5, 0.01); }
+  k.solid(F, lx, lz, 2.8, 0.8, y - 1, y + 2.6);
 }
 /** Стопка покрышек. */
 export function tyres(k: Kit, F: Frame, lx: number, lz: number, n: number) {

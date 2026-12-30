@@ -44,6 +44,8 @@ export const FINISH: [number, number, number][] = [[1, 0, 0], [1, 1, 0], [0.12, 
 
 export class CarVisual {
   mesh: THREE.Mesh; model: CarModel; u: CarUniforms; spec: CarSpec; style!: CarStyle; private q = -1; private solid: THREE.Material; private glass: THREE.Material;
+  /** Навесное оборудование: мигает вместе с сиреной и убирается с машиной. */
+  gear: { on(siren: boolean, t: number): void; free(): void } | null = null;
   constructor(spec: CarSpec, style: CarStyle) {
     this.spec = spec; this.model = carModel(spec, style.look); const v4 = (x = 0, y = 0, z = 0, w = 0) => ({ value: new THREE.Vector4(x, y, z, w) }), M = this.model.rec.map;
     this.u = { uPaint: { value: new THREE.Color() }, uPaint2: { value: new THREE.Color('#f3f3ee') }, uLights: v4(), uWheel: v4(), uCenters: { value: this.model.centers }, uFinish: v4(1, 0, 0, 0), uWrapCol: { value: new THREE.Color('#14181a') }, uNeon: { value: new THREE.Color(0, 0, 0) }, uPlate: { value: null }, uMap: carMap(spec.id), uMapA: v4(...(M?.[0] ?? [])), uMapB: v4(...(M?.[1] ?? [])), uMapC: v4(...(M?.[2] ?? [])), uBody: v4(0.35, spec.W / 2, spec.L / 2, spec.belt) };
@@ -57,5 +59,5 @@ export class CarVisual {
   /** Подробность: 0 — вплотную, 1 — рядом, 2 — вдали (стёкла непрозрачны, один вызов отрисовки). */
   lod(q: number) { if (q === this.q) return; this.q = q; this.mesh.geometry = this.model.lods[q]; this.mesh.material = q < 2 ? [this.solid, this.glass] : this.solid; }
   get level() { return this.q; }
-  dispose() { this.solid.dispose(); this.glass.dispose(); this.mesh.removeFromParent(); }
+  dispose() { this.gear?.free(); this.solid.dispose(); this.glass.dispose(); this.mesh.removeFromParent(); }
 }

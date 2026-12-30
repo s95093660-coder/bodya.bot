@@ -112,5 +112,5 @@ function iconTex(name: IconName, color: string): THREE.CanvasTexture {
 export class PoiSign {
   spr: THREE.Sprite; base: number;
   constructor(icon: IconName, kind: string, x: number, y: number, z: number) { this.spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconTex(icon, KIND_COLOR[kind] ?? '#ffffff'), transparent: true, depthWrite: false, toneMapped: false, fog: false })); this.spr.scale.setScalar(0.95); this.spr.position.set(x, y + 2.7, z); this.spr.renderOrder = 9; this.base = y + 2.7; }
-  update(t: number, d: number) { this.spr.visible = d < 70; if (!this.spr.visible) return; this.spr.position.y = this.base + Math.sin(t * 2 + this.spr.position.x) * 0.08; const s = 0.85 + Math.min(1, d / 70) * 1.1; this.spr.scale.setScalar(s); this.spr.material.opacity = d < 2 ? d / 2 : d > 55 ? (70 - d) / 15 : 1; }
+  update(t: number, d: number, hide = false) { this.spr.visible = d < 70 && !hide; if (!this.spr.visible) return; this.spr.position.y = this.base + Math.sin(t * 2 + this.spr.position.x) * 0.08; const s = 0.85 + Math.min(1, d / 70) * 1.1; this.spr.scale.setScalar(s); this.spr.material.opacity = d < 2 ? d / 2 : d > 55 ? (70 - d) / 15 : 1; }
 }

@@ -1,35 +1,17 @@
 // Места города: что можно сделать в каждой точке и кто там стоит.
 import * as THREE from 'three';
 import { BIZ, CAR_PRICE, HOMES, JOBS, SHELLS } from '../../shared/catalog';
-import { DEFAULT_LOOK, type Look } from '../../shared/wardrobe';
+import type { Look } from '../../shared/wardrobe';
 import { Human, type Mode } from '../entities/rig';
 import { KIND_COLOR, type IconName } from '../ui/icons';
 import { dampAngle, wrapPi } from '../core/math';
+import { CAST, LINES } from './cast';
 import { Marker, PoiSign } from './fx';
 import type { Game, Interact } from './game';
 import type { Vehicle } from './vehicle';
 
-export interface Npc { id: string; name: string; h: Human; x: number; z: number; y: number; yaw: number; home: number; mode: Mode; talk: () => void }
-const L = (o: Partial<Look>): Look => ({ ...DEFAULT_LOOK, ...o });
-/** Постоянные жители — у каждого своё место, внешность и имя. */
-export const CAST: Record<string, { name: string; role: string; look: Look; poi: string; dx: number; dz: number; yaw: number; mode?: Mode; color: string }> = {
-  zina: { name: 'Тётя Зина', role: 'пекарня', look: L({ sex: 1, hair: 6, hairC: 5, top: 'tee_coral', bottom: 'skirt_black', shoes: 'sneak_white', skin: 0 }), poi: 'bakery', dx: 1.8, dz: 0.2, yaw: 0, color: '#ff8fb3' },
-  matvey: { name: 'Дед Матвей', role: 'сосед по гаражу', look: L({ hair: 1, hairC: 6, face: 2, top: 'telnyashka', bottom: 'chino_sand', shoes: 'boots', hat: 'captain' }), poi: 'garage', dx: 3.4, dz: 0.6, yaw: 0, color: '#ffc44d' },
-  mihalych: { name: 'Михалыч', role: 'шаурма', look: L({ hair: 0, face: 3, top: 'tee_white', bottom: 'jeans_black', skin: 2 }), poi: 'bizShawarma', dx: 1.6, dz: 0, yaw: 0, color: '#ff9a4d' },
-  gosha: { name: 'Гоша Компрессор', role: 'СТО «Винт»', look: L({ hair: 5, hairC: 0, face: 1, top: 'vest_port', bottom: 'pants_work', shoes: 'boots', skin: 1 }), poi: 'tuning', dx: 3.2, dz: 0, yaw: 0, mode: 'work', color: '#57b0ff' },
-  rudakov: { name: 'Капитан Рудаков', role: 'маяк', look: L({ hair: 1, hairC: 6, face: 2, top: 'suit_black', bottom: 'pants_suit', shoes: 'oxford', hat: 'captain', skin: 1 }), poi: 'lighthouse', dx: 1.8, dz: 1, yaw: 0, color: '#9fb4c2' },
-  lera: { name: 'Лера Штиль', role: 'радио «Прибой FM»', look: L({ sex: 1, hair: 4, hairC: 7, top: 'hoodie_sun', bottom: 'jeans_black', shoes: 'sneak_red', acc: 'backpack' }), poi: 'raceStart', dx: 2.4, dz: 0.5, yaw: 0, mode: 'phone', color: '#a98bff' },
-  inga: { name: 'Инга Вольская', role: 'мэрия', look: L({ sex: 1, hair: 3, hairC: 3, top: 'suit_black', bottom: 'skirt_black', shoes: 'oxford', skin: 0 }), poi: 'hall', dx: 2, dz: 0.4, yaw: 0, color: '#25c2b7' },
-};
-export const LINES: Record<string, string[]> = {
-  zina: ['Булочки ещё тёплые. Бери, пока чайки не прознали!', 'Дедушка твой у меня каждое утро с корицей брал.', 'Устал? Поешь. Голодный курьер — медленный курьер.'],
-  matvey: ['Волна — она ж как море: сердитая, но своя.', 'Масло проверь. И вообще всё проверь.', 'Эх, молодёжь… А поехали на пирс?'],
-  mihalych: ['Тебе с острым или с очень острым?', 'Мэр у меня тут в очереди стоял. Сам, без охраны!', 'Соус не спрашивай. Семейная тайна.'],
-  gosha: ['Пш-ш-ш… Слышишь? Компрессор мой поёт.', 'Можем сделать быстро, можем красиво. Можем и так и так — дороже.', 'Кто тебе это крутил? А, ты сам? Ну… смело.'],
-  rudakov: ['Маяк светит всем. Даже тем, кто паркуется на зебре.', 'Шторм обещают. Но у нас его каждый вторник обещают.'],
-  lera: ['Эфир через минуту! Скажи что-нибудь городу!', 'На кольце сегодня жарко. Приедешь — расскажу всем.'],
-  inga: ['Город растёт. Вопрос — вместе с кем.', 'Приём по личным вопросам — после заката, с видом на море.'],
-};
+/** Житель с именем. Фигура создаётся, когда игрок рядом: в городе таких почти два десятка. */
+export interface Npc { id: string; name: string; h: Human | null; look: Look; x: number; z: number; y: number; yaw: number; home: number; mode: Mode; /** до какого времени говорит */ said: number; talk: () => void; on?: () => boolean }
 
 export class Places {
   list: Interact[] = []; signs: PoiSign[] = []; npcs: Npc[] = []; private g: Game; private shells!: THREE.InstancedMesh; private stands: Vehicle[] = []; private zones: Marker[] = []; private t = 0; private ride: { t: number; i: number } | null = null; private lineI = new Map<string, number>();
@@ -43,19 +25,27 @@ export class Places {
     for (const h of HOMES) add(h.poi, h.name, () => ui.openHome(h.id)); for (const b of BIZ) { const p = P[b.poi]; if (p) { this.list.push({ x: p.x, z: p.z, y: p.y, r: 2.6, label: b.name, icon: b.icon, run: () => ui.openBiz(b.id) }); this.signs.push(new PoiSign(b.icon as IconName, 'business', p.x, p.y, p.z)); } }
     for (const s of this.signs) g.gfx.scene.add(s.spr);
     for (const [id, r] of [['tuning', 4], ['gas1', 4.5], ['gas2', 4.5], ['raceStart', 4.5]] as const) { const m = new Marker(KIND_COLOR[P[id].kind], r, 0.55); m.set(P[id].x, P[id].y, P[id].z, r, 0.55); this.zones.push(m); g.gfx.scene.add(m.mesh); }
-    for (const [id, c] of Object.entries(CAST)) { const p = P[c.poi], s = Math.sin(p.yaw), k = Math.cos(p.yaw), q = { x: p.x + k * c.dx + s * c.dz, z: p.z - s * c.dx + k * c.dz }; g.city.col.resolve(q, 0.35, p.y, 1.7); const h = new Human(c.look, 1), y = g.city.ground.height(q.x, q.z), yaw = p.yaw + c.yaw; h.mode = c.mode ?? 'free'; h.root.position.set(q.x, y, q.z); h.root.rotation.y = yaw; g.gfx.scene.add(h.root); const n: Npc = { id, name: c.name, h, x: q.x, z: q.z, y, yaw, home: yaw, mode: c.mode ?? 'free', talk: () => this.chat(n) }; this.npcs.push(n); this.list.push({ x: q.x, z: q.z, y, r: 2.3, label: c.name, icon: 'chat', run: () => n.talk(), pr: 0.05 }); }
+    for (const [id, c] of Object.entries(CAST)) {
+      const p = P[c.poi], s = Math.sin(p.yaw), k = Math.cos(p.yaw), q = { x: p.x + k * c.dx + s * c.dz, z: p.z - s * c.dx + k * c.dz }; g.city.col.resolve(q, 0.35, p.y, 1.7); const y = g.city.ground.height(q.x, q.z), yaw = p.yaw + c.yaw;
+      const n: Npc = { id, name: c.name, h: null, look: c.look, x: q.x, z: q.z, y, yaw, home: yaw, mode: c.mode ?? 'free', said: 0, talk: () => (c.job ? ui.openJob(c.job) : id === 'nadya' ? ui.open('work') : this.chat(n)) };
+      this.npcs.push(n); this.list.push({ x: q.x, z: q.z, y, r: 2.3, label: c.name, icon: 'chat', run: () => n.talk(), pr: 0.05, on: () => n.on?.() ?? true });
+    }
     // ракушки
     const pos: number[] = [], nor: number[] = [], col: number[] = [], N = 9, R = 0.3; for (let i = 0; i < N; i++) for (const back of [0, 1]) { const a = (i / N) * Math.PI, b = ((i + 1) / N) * Math.PI, rr = (q: number) => R * (0.92 + 0.08 * Math.cos(q * N * 2)); const V = [[0, 0.02, 0], [Math.cos(a) * rr(a), Math.sin(a) * rr(a), 0.07], [Math.cos(b) * rr(b), Math.sin(b) * rr(b), 0.07]]; if (back) V.reverse(); for (const v of V) { pos.push(v[0], v[1], v[2] * (back ? 0.3 : 1)); nor.push(0, 0.3, back ? -1 : 1); const t = i % 2 ? 1 : 0.82; col.push(1.0 * t, 0.62 * t, 0.5 * t); } }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); this.shells = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#5a2a1c' }), SHELLS); this.shells.frustumCulled = false; g.gfx.scene.add(this.shells);
   }
   npc(id: string) { return this.npcs.find((n) => n.id === id)!; }
-  chat(n: Npc) { const A = LINES[n.id] ?? ['Привет!'], i = (this.lineI.get(n.id) ?? 0) % A.length; this.lineI.set(n.id, i + 1); this.g.ui.say(n.name, A[i], CAST[n.id].color); n.h.mode = 'talk'; setTimeout(() => { n.h.mode = n.mode; }, 3200); this.g.audio.sfx('talk'); }
+  chat(n: Npc) { const A = LINES[n.id] ?? ['Привет!'], i = (this.lineI.get(n.id) ?? 0) % A.length; this.lineI.set(n.id, i + 1); this.g.ui.say(n.name, A[i], CAST[n.id].color); n.said = this.t + 3.2; this.g.audio.sfx('talk'); }
 
   update(dt: number) {
     const g = this.g, px = g.px, pz = g.pz, cam = g.cam.cam.position; this.t += dt;
-    for (const s of this.signs) s.update(this.t, Math.hypot(s.spr.position.x - px, s.spr.position.z - pz));
+    const cine = !!g.cam.cine && !this.ride; for (const s of this.signs) s.update(this.t, Math.hypot(s.spr.position.x - px, s.spr.position.z - pz), cine);
     for (const z of this.zones) z.mesh.visible = Math.hypot(z.x - px, z.z - pz) < 90;
-    for (const n of this.npcs) { const d = Math.hypot(n.x - cam.x, n.z - cam.z); n.h.root.visible = d < 95 && g.visible(n.x, n.z, 2); if (!n.h.root.visible) continue; const near = Math.hypot(n.x - px, n.z - pz) < 5, a = near ? Math.atan2(px - n.x, pz - n.z) : n.home; n.yaw = dampAngle(n.yaw, near && Math.abs(wrapPi(a - n.home)) > 2.2 ? n.home : a, 4, dt); n.h.root.rotation.y = n.yaw; n.h.lod(d < 24 ? 1 : 0); n.h.update(dt, 0); g.fx.shadow(n.x, n.y, n.z, 0.42, 0.42); }
+    let made = false; for (const n of this.npcs) {
+      const d = Math.hypot(n.x - cam.x, n.z - cam.z), on = n.on?.() ?? true, dp = Math.hypot(n.x - px, n.z - pz); if (n.h && (!on || (d > 140 && dp > 140))) { n.h.dispose(); n.h = null; }
+      if (!n.h) { if (!on || made || d > 95) continue; made = true; n.h = new Human(n.look, 1); n.h.mode = n.mode; g.gfx.scene.add(n.h.root); n.h.root.position.set(n.x, n.y, n.z); }
+      const h = n.h; h.root.visible = d < 95 && g.visible(n.x, n.z, 2); if (!h.root.visible) continue; h.mode = n.said > this.t ? 'talk' : n.mode; const near = dp < 5, a = near ? Math.atan2(px - n.x, pz - n.z) : n.home; n.yaw = dampAngle(n.yaw, near && Math.abs(wrapPi(a - n.home)) > 2.2 ? n.home : a, 4, dt); h.root.rotation.y = n.yaw; h.lod(d < 24 ? 1 : 0); h.update(dt, 0); g.fx.shadow(n.x, n.y, n.z, 0.42, 0.42);
+    }
     // ракушки: крутятся и собираются касанием
     const m = M4, S = g.save.shells; let vis = false; for (let i = 0; i < SHELLS; i++) { const [x, y, z] = g.city.shells[i], d = Math.hypot(x - px, z - pz), got = S.includes(i); if (got || d > 120) m.makeScale(0, 0, 0); else { vis = true; m.makeRotationY(this.t * 1.4 + i).setPosition(x, y + 0.45 + Math.sin(this.t * 2 + i) * 0.07, z); if (d < 1.7 && Math.abs(y - g.py) < 3) { const r = g.act({ t: 'shell', i }, true); if (r.ok) { g.audio.sfx('shell'); g.fx.confetti(x, y, z, 18); g.ui.pop(`Ракушка ${S.length} из ${SHELLS}`, 'shell'); } } } this.shells.setMatrixAt(i, m); } this.shells.visible = vis; this.shells.instanceMatrix.needsUpdate = true;
     this.showroom(); if (this.trial) this.trialStep(dt); if (this.ride) this.rideStep(dt);

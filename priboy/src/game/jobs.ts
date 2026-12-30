@@ -1,49 +1,51 @@
-// Работы: восемь профессий, каждая со своей механикой.
+// Работы: десять профессий, каждая со своей механикой. Пожарный и механик живут в отдельных файлах.
 import * as THREE from 'three';
 import { clamp, dist, smooth, wrapPi } from '../core/math';
-import { FISH, JOB, rankOf, type FishDef, type JobId } from '../../shared/catalog';
+import { FISH, JOB, rankOf, UNIFORM_POST, type FishDef, type JobId } from '../../shared/catalog';
 import { DEFAULT_LOOK, type Look } from '../../shared/wardrobe';
 import { Human } from '../entities/rig';
 import { B } from '../entities/human';
 import { edgeAt } from '../world/roads';
 import { SURF, WATER_Y } from '../world/ground';
+import type { Livery } from '../entities/carspec';
 import { Driver } from './driver';
 import type { Game } from './game';
 import { lanePath } from './lanes';
 import type { Ped } from './peds';
+import { fire } from './shift_fire';
+import { mech } from './shift_mech';
 import type { Vehicle } from './vehicle';
 
 export interface Addr { x: number; z: number; name: string; rx: number; rz: number }
-interface Run { update(dt: number): void; stop(): void; impact?(v: number): void; use?(): void; car?: Vehicle }
+export interface Run { update(dt: number): void; stop(): void; impact?(v: number): void; use?(): void; car?: Vehicle }
 const pick = <T,>(a: T[]): T => a[(Math.random() * a.length) | 0];
 const RIDE = ['В порту опять туман — ничего не видно, зато красиво.', 'Говорят, на смотровой закат лучше, чем в кино.', 'А вы местный? Лицо знакомое.', 'Мне бы поскорее, но без лихачества, ладно?', 'Слышали? Лера Штиль опять гонку объявила.', 'Раньше тут троллейбус ходил. Хороший был троллейбус.', 'Чайка утром сосиску украла. Прямо из рук!', 'На Набережной лучший кофе у «Пенки», проверено.', 'Не едьте за тем автобусом — он никогда не доедет.', 'Я бы сам водил, да укачивает.'];
 const FOODS = ['Шаурма двойная', 'Пицца «Четыре волны»', 'Суши-сет «Причал»', 'Торт на юбилей', 'Букет и открытка', 'Борщ с пампушками', 'Кофе на шестерых', 'Лекарства из аптеки'];
 const CARGO = ['Морепродукты', 'Стройматериалы', 'Бытовая техника', 'Стекло', 'Фрукты', 'Мебель', 'Рыболовные сети'];
 
 export class Jobs {
-  g: Game; id: JobId | null = null; run: Run | null = null; addr: Addr[] = []; car: Vehicle | null = null; earned = 0; count = 0; private away = 0; rating = 4.6; private baseLook: Look | null = null;
+  g: Game; id: JobId | null = null; run: Run | null = null; addr: Addr[] = []; car: Vehicle | null = null; earned = 0; count = 0; private away = 0; rating = 4.6; /** Для проверок: какую поломку или пожар дать следующими. */ force = ''; private baseLook: Look | null = null;
   constructor(g: Game) {
     this.g = g; const num = new Map<string, number>();
     for (const e of g.city.roads.edges) { if (e.swR < 1.5 || e.type === 'port') continue; for (let s = e.ta + 16; s < e.len - e.tb - 12; s += 31) for (const k of [1, -1]) { const p = edgeAt(e, s), sw = k > 0 ? e.swR : e.swL, o = (e.w / 2 + Math.min(sw, 5) * 0.55) * k, x = p.x - p.dz * o, z = p.z + p.dx * o; if (!g.city.col.free(x, z, 0.8)) continue; const n = (num.get(e.name) ?? 0) + 1; num.set(e.name, n); const r = (e.w / 2 - 1.4) * k; this.addr.push({ x, z, name: `${e.name}, ${n}`, rx: p.x - p.dz * r, rz: p.z + p.dx * r }); } }
   }
   get active() { return !!this.run; }
   start(id: JobId) {
-    const g = this.g; this.stop(); g.races.abort(); if (g.police.stars) { g.ui.toast('С мигалками на хвосте на смену не выйдешь', 'bad', 'siren'); return; }
-    if (id !== 'fisher' && g.save.work !== id && !g.act({ t: 'hire', job: id }).ok) return;
+    const g = this.g; if (id !== 'fisher' && g.save.work !== id) { g.ui.openJob(id); return; } this.stop(); g.races.abort(); if (g.police.stars) { g.ui.toast('С мигалками на хвосте на смену не выйдешь', 'bad', 'siren'); return; }
     this.id = id; this.earned = 0; this.count = 0; this.away = 0; if (g.player.car) g.forceOut();
-    const make = ({ loader: () => this.loader(), courier: () => this.courier(), fisher: () => this.fisher(), taxi: () => this.taxi(), bus: () => this.bus(), medic: () => this.medic(), trucker: () => this.trucker(), police: () => this.cop() } as Partial<Record<JobId, () => Run>>)[id]; if (!make) { this.id = null; g.ui.toast('Эта смена ещё не готова', 'info', 'clock'); return; } this.run = make();
+    if (id !== 'fisher') this.dress(JOB[id].uni); const make: Record<JobId, () => Run> = { loader: () => this.loader(), courier: () => this.courier(), fisher: () => this.fisher(), taxi: () => this.taxi(), mech: () => mech(this), bus: () => this.bus(), medic: () => this.medic(), fire: () => fire(this), trucker: () => this.trucker(), police: () => this.cop() }; this.run = make[id]();
     g.ui.banner(JOB[id].name, 'Смена началась', JOB[id].icon as never); g.audio.sfx('start'); g.net.job(id); g.story.on('job', id);
   }
   stop(why?: string) {
     const g = this.g; if (!this.run) return; this.run.stop(); this.run = null; const id = this.id!; this.id = null; g.goal = null; g.extra = g.extra.filter((x) => x.pr !== 99); g.ui.objective(null); g.immune = false; this.dress(null); if (this.car) { const c = this.car; this.car = null; if (g.player.car === c) g.forceOut(); setTimeout(() => g.dropVehicle(c), 50); } if (why) g.ui.toast(why, 'bad', 'alert'); if (this.count) g.ui.shift(JOB[id], this.count, this.earned); g.net.job(null); g.store.save();
   }
   /** Рабочая форма на время смены. */
-  private dress(o: Partial<Look> | null) { const g = this.g; if (o) { this.baseLook ??= g.save.look; g.setLook({ ...g.save.look, ...o }); } else if (this.baseLook) { this.baseLook = null; g.setLook(g.save.look); } }
-  private vehicle(id: string, poi: string, livery: 'none' | 'taxi' | 'police' | 'ambulance' | 'courier', paint: string, board?: string, curb = false): Vehicle { const g = this.g, p = g.city.poi[poi], c = curb || g.vehiclesNear(p.x, p.z, 3.5) ? g.curb(p.x, p.z) ?? p : p; const v = g.addVehicle(id, { paint, board, look: { livery } }, 'job', c.x, c.z, c.yaw, livery); this.car = v; v.armor = livery === 'police' ? 0.3 : 0.5; g.enter(v); g.cam.yaw = v.body.yaw; return v; }
-  private far(min: number, max: number, x = this.g.px, z = this.g.pz): Addr { const L = this.addr.filter((a) => { const d = dist(a.x, a.z, x, z); return d > min && d < max; }); return pick(L.length ? L : this.addr); }
+  dress(o: Partial<Look> | null) { const g = this.g; if (o) { this.baseLook ??= g.save.look; g.setLook({ ...g.save.look, ...o }); } else if (this.baseLook) { this.baseLook = null; g.setLook(g.save.look); } }
+  vehicle(id: string, poi: string, livery: Livery, paint: string, board?: string, curb = false): Vehicle { const g = this.g, p = g.city.poi[poi], c = curb || g.vehiclesNear(p.x, p.z, 3.5) ? g.curb(p.x, p.z) ?? p : p; const v = g.addVehicle(id, { paint, board, look: { livery } }, 'job', c.x, c.z, c.yaw, livery); this.car = v; v.armor = livery === 'police' ? 0.3 : 0.5; g.enter(v); g.cam.yaw = v.body.yaw; return v; }
+  far(min: number, max: number, x = this.g.px, z = this.g.pz): Addr { const L = this.addr.filter((a) => { const d = dist(a.x, a.z, x, z); return d > min && d < max; }); return pick(L.length ? L : this.addr); }
   /** Длина дороги от игрока до точки, м. */
-  private road(x: number, z: number, dir?: [number, number]) { const g = this.g; return g.city.roads.length(g.px, g.pz, x, z, { yaw: g.player.car?.body.yaw, dir }); }
-  private pay(q: number, d: number, title: string, note = '') { const g = this.g, r = g.act({ t: 'job', job: this.id!, dist: d, q: clamp(q, 0, 1) }, true); if (!r.ok) { g.ui.toast(r.err ?? 'Не засчитано', 'bad', 'alert'); return; } this.earned += r.rub ?? 0; this.count++; if (this.car && this.car.hp < 90) { this.car.hp = Math.min(100, this.car.hp + 35); this.car.refreshPower(); } g.ui.reward(title, r, note); g.audio.sfx('cash'); g.story.on('paid', this.id!); if (r.rank) g.ui.banner(`Ранг ${r.rank}`, JOB[this.id!].name + ': оплата выше на 5%', 'medal'); }
+  road(x: number, z: number, dir?: [number, number]) { const g = this.g; return g.city.roads.length(g.px, g.pz, x, z, { yaw: g.player.car?.body.yaw, dir }); }
+  pay(q: number, d: number, title: string, note = '') { const g = this.g, r = g.act({ t: 'job', job: this.id!, dist: d, q: clamp(q, 0, 1) }, true); if (!r.ok) { g.ui.toast(r.err ?? 'Не засчитано', 'bad', 'alert'); return; } this.earned += r.rub ?? 0; this.count++; if (this.car && this.car.hp < 90) { this.car.hp = Math.min(100, this.car.hp + 35); this.car.refreshPower(); } g.ui.reward(title, r, note); g.audio.sfx('cash'); g.story.on('paid', this.id!); const j = JOB[this.id!]; if (r.post) { g.audio.sfx('level'); g.ui.banner(j.titles[r.post], `Новая должность. Премия ${g.ui.rub(r.prize ?? 0)}${r.post === UNIFORM_POST && j.id !== 'police' ? ', форма остаётся тебе' : ''}`, 'medal'); } else if (r.rank) g.ui.banner(`Разряд ${r.rank}`, j.name + ': оплата выше на 5%', 'medal'); }
   impact(v: number) { this.run?.impact?.(v); }
   /** Действие текущей работы: подсечка и заброс у рыбака. */
   use() { this.run?.use?.(); }
@@ -62,13 +64,13 @@ export class Jobs {
     const g = this.g, spot = (x: number, z: number) => { for (let i = 0; i < 60; i++) { const a = i * 2.4, q = Math.sqrt(i) * 1.1, X = x + Math.cos(a) * q, Z = z + Math.sin(a) * q; if (g.city.col.free(X, Z, 0.9)) return { x: X, z: Z }; } return { x, z }; };
     const P = g.city.poi.port, from = [[P.x + 52, P.z + 26], [P.x + 70, P.z + 34], [P.x + 88, P.z + 20], [P.x + 60, P.z + 54], [P.x + 40, P.z + 44]].map(([x, z]) => spot(x, z)), to = [[P.x + 8, P.z + 6], [P.x + 6, P.z + 20], [P.x + 10, P.z - 6]].map(([x, z]) => spot(x, z));
     const box = new THREE.Group(); { const m = new THREE.MeshLambertMaterial({ color: '#c98d4e' }), e = new THREE.MeshLambertMaterial({ color: '#8a5a2b' }), b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.38, 0.38), m); b.castShadow = true; box.add(b); for (const y of [-0.17, 0.17]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.53, 0.05, 0.41), e); s.position.y = y; box.add(s); } }
-    let st: 'take' | 'put' = 'take', A = pick(from), Z = pick(to), t = 0; const aim = () => { const p = st === 'take' ? A : Z; g.goal = { ...p, label: st === 'take' ? 'Возьми ящик' : 'Отнеси на склад', icon: 'box', r: 1.4 }; }; this.dress({ top: 'vest_port', bottom: 'pants_work', shoes: 'boots', hat: 'hardhat' }); aim();
+    let st: 'take' | 'put' = 'take', A = pick(from), Z = pick(to), t = 0; const aim = () => { const p = st === 'take' ? A : Z; g.goal = { ...p, label: st === 'take' ? 'Возьми ящик' : 'Отнеси на склад', icon: 'box', r: 1.4 }; }; aim();
     return { stop: () => g.player.hold(null), update: (dt) => { t += dt; const p = st === 'take' ? A : Z, d = dist(p.x, p.z, g.px, g.pz), T = dist(A.x, A.z, Z.x, Z.z) / 2.35 + 4; g.ui.objective({ icon: 'box', title: st === 'take' ? 'Возьми ящик у контейнеров' : 'Отнеси на склад', sub: `Перенесено: ${this.count}`, meter: st === 'put' ? { k: clamp(1 - t / (T * 2), 0, 1), label: 'Темп' } : undefined }); if (g.player.car || d > 1.5 || g.player.busy) return;
       if (st === 'take') void g.busyFor('Берёшь ящик', 0.6, 'work').then((ok) => { if (!ok || this.id !== 'loader') return; g.player.hold(box); g.audio.sfx('pick'); st = 'put'; t = 0; Z = pick(to); aim(); }); else { g.player.hold(null); g.audio.sfx('drop'); this.pay(clamp(1.35 - t / T * 0.6, 0, 1), dist(A.x, A.z, Z.x, Z.z), 'Ящик на месте'); st = 'take'; A = pick(from); aim(); } } };
   }
   // ── Курьер ────────────────────────────────────────────────────────────────
   private courier(): Run {
-    const g = this.g, P = g.city.poi, shops = ['bakery', 'restaurant', 'bizShawarma', 'market', 'mall', 'bizCoffee', 'hotel'].map((k) => P[k]).filter(Boolean); this.vehicle('strizh', 'courier', 'courier', '#ffc44d'); this.dress({ top: 'vest_stri', hat: 'helmet' });
+    const g = this.g, P = g.city.poi, shops = ['bakery', 'restaurant', 'bizShawarma', 'market', 'mall', 'bizCoffee', 'hotel'].map((k) => P[k]).filter(Boolean); this.vehicle('strizh', 'courier', 'courier', '#ffc44d');
     let st: 'get' | 'go' = 'get', S = shops[0], A = this.addr[0], what = '', t = 0, T = 1, D = 0, cargo = 1, wait = 0; const next = () => { st = 'get'; const L = shops.filter((s) => dist(s.x, s.z, g.px, g.pz) > 40).sort((a, b) => dist(a.x, a.z, g.px, g.pz) - dist(b.x, b.z, g.px, g.pz)).slice(0, 3); S = pick(L); what = pick(FOODS); g.goal = { x: S.x, z: S.z, label: S.name, icon: 'bag', r: 3.4 }; }; next();
     return { stop: () => undefined, impact: (v) => { if (st === 'go') cargo = Math.max(0, cargo - v * 0.022); }, update: (dt) => { wait = Math.max(0, wait - dt); const sp = g.player.car ? g.player.car.body.speed : g.player.speed;
       if (st === 'get') { g.ui.objective({ icon: 'bag', title: `Забери: ${what}`, sub: S.name }); if (dist(S.x, S.z, g.px, g.pz) < 6.5 && sp < 2.5 && !wait && !g.player.busy) { wait = 2; void g.busyFor('Забираешь заказ', 1.1, 'free').then((ok) => { if (!ok || this.id !== 'courier') return; A = this.far(180, 950); D = dist(A.x, A.z, S.x, S.z); T = this.road(A.rx, A.rz) / 9.6 + 26; t = 0; cargo = 1; st = 'go'; g.goal = { x: A.rx, z: A.rz, label: A.name, icon: 'bolt', r: 3.4 }; g.audio.sfx('pick'); g.ui.toast(`${what} → ${A.name}`, 'info', 'bolt'); }); } }
@@ -85,14 +87,14 @@ export class Jobs {
   }
   // ── Автобус №17 ───────────────────────────────────────────────────────────
   private bus(): Run {
-    const g = this.g, S = g.city.stops, C = this.comfort(); this.vehicle('morzh', 'busSpawn', 'none', '#25a79c', '17'); this.dress({ top: 'uni_bus' }); let i = 0, best = 1e9; S.forEach((s, k) => { const d = dist(s.x, s.z, g.px, g.pz); if (d < best) { best = d; i = k; } }); let peds: Ped[] = [], fx = g.px, fz = g.pz, t = 0, T = 60, hint = 0; const drop = () => { for (const p of peds) g.peds.remove(p); peds = []; };
+    const g = this.g, S = g.city.stops, C = this.comfort(); this.vehicle('morzh', 'busSpawn', 'none', '#25a79c', '17'); let i = 0, best = 1e9; S.forEach((s, k) => { const d = dist(s.x, s.z, g.px, g.pz); if (d < best) { best = d; i = k; } }); let peds: Ped[] = [], fx = g.px, fz = g.pz, t = 0, T = 60, hint = 0; const drop = () => { for (const p of peds) g.peds.remove(p); peds = []; };
     const aim = () => { const s = S[i]; g.goal = { x: s.bx, z: s.bz, label: s.name, icon: 'bus', r: 4.5, dir: [s.dx, s.dz] }; T = this.road(s.bx, s.bz, [s.dx, s.dz]) / 6.6 + 18; t = 0; C.reset(); }; aim(); const n0 = 3 + ((Math.random() * 5) | 0); let inside = n0;
     return { stop: drop, impact: (v) => C.hit(v * 1.2), update: (dt) => { const s = S[i], d = dist(s.bx, s.bz, g.px, g.pz), b = g.player.car?.body; t += dt; C.tick(dt); g.ui.objective({ icon: 'bus', title: `Остановка «${s.name}»`, sub: `Пассажиров: ${inside}`, timer: T - t, meter: { k: C.k, label: 'Плавность' } }); if (!peds.length && d < 95 && d > 12) for (let k = 0; k < 2 + ((Math.random() * 3) | 0); k++) { const p = g.peds.add(s.x + (k - 1) * 0.9 * Math.cos(s.yaw), s.z - (k - 1) * 0.9 * Math.sin(s.yaw), { st: 'idle', mode: k % 2 ? 'phone' : 'free', t: 1e9, yaw: s.yaw }); p.h.mode = p.mode; peds.push(p); }
       if (b && d < 7.5 && b.speed < 0.7 && !g.player.busy) { const a = Math.abs(wrapPi(b.yaw - Math.atan2(s.dx, s.dz))); if (a > 0.9) { if ((hint -= dt) < 0) { hint = 6; g.ui.toast('Подъедь к остановке по ходу движения', 'info', 'bus'); } return; } const q = C.k * 0.6 + clamp((T - t) / T * 2.2, 0, 1) * 0.4, D = dist(fx, fz, g.px, g.pz); g.audio.sfx('doors'); void g.busyFor('Посадка пассажиров', 2.6, 'free').then((ok) => { if (!ok || this.id !== 'bus') return; inside = Math.max(0, inside - ((Math.random() * inside * 0.6) | 0)) + peds.length; drop(); this.pay(q, D, `«${s.name}» — по графику`); fx = g.px; fz = g.pz; i = (i + 1) % S.length; aim(); }); } } };
   }
   // ── Скорая ────────────────────────────────────────────────────────────────
   private medic(): Run {
-    const g = this.g, H = g.city.poi.hospital, v = this.vehicle('pelikan', 'hospital', 'ambulance', '#f7faf9', undefined, true); this.dress({ top: 'uni_medic' }); v.siren = true; let st: 'go' | 'back' = 'go', A = this.addr[0], t = 0, T = 1, D = 0, hp = 1, pat: Human | null = null, why = ''; const clear = () => { pat?.dispose(); pat = null; };
+    const g = this.g, H = g.city.poi.hospital, v = this.vehicle('pelikan', 'hospital', 'ambulance', '#f7faf9', undefined, true); v.siren = true; let st: 'go' | 'back' = 'go', A = this.addr[0], t = 0, T = 1, D = 0, hp = 1, pat: Human | null = null, why = ''; const clear = () => { pat?.dispose(); pat = null; };
     const call = () => { st = 'go'; A = this.far(320, 1300); why = pick(['Солнечный удар', 'Подвернул ногу', 'Голова кружится', 'Упал с самоката', 'Аллергия на креветок', 'Перегрелся на пляже']); D = dist(A.x, A.z, g.px, g.pz); T = this.road(A.rx, A.rz) / 9.2 + 30; t = 0; hp = 1; g.goal = { x: A.rx, z: A.rz, label: 'Вызов: ' + why, icon: 'heart', r: 5, color: '#25c2b7' }; clear(); pat = new Human({ ...DEFAULT_LOOK, sex: Math.random() < 0.5 ? 1 : 0, top: 'shirt_palm' } as Look, 1); pat.mode = 'down'; const y = g.city.ground.height(A.x, A.z); pat.root.position.set(A.x, y, A.z); g.gfx.scene.add(pat.root); for (let i = 0; i < 30; i++) pat.update(0.05, 0); g.ui.toast(`Вызов: ${why}. ${A.name}`, 'info', 'heart'); }; call();
     return { stop: clear, impact: (x) => { if (st === 'back') hp = Math.max(0, hp - x * 0.02); }, update: (dt) => { t += dt; g.immune = v.siren; const b = g.player.car?.body, sp = b ? b.speed : g.player.speed;
       if (st === 'go') { pat?.update(dt, 0); if (t > T) { g.ui.toast('Пациента забрала другая бригада', 'bad', 'heart'); call(); return; } g.ui.objective({ icon: 'heart', title: why, sub: A.name, timer: T - t }); if (dist(A.rx, A.rz, g.px, g.pz) < 9 && sp < 0.9 && !g.player.busy) void g.busyFor('Оказываешь помощь', 3, 'work').then((ok) => { if (!ok || this.id !== 'medic') return; clear(); st = 'back'; D += dist(H.x, H.z, g.px, g.pz); T = this.road(H.x, H.z) / 8.6 + 30; t = 0; g.goal = { x: H.x, z: H.z, label: 'Больница', icon: 'heart', r: 6, color: '#25c2b7' }; }); }
@@ -108,7 +110,7 @@ export class Jobs {
   }
   // ── Патрульный ────────────────────────────────────────────────────────────
   private cop(): Run {
-    const g = this.g, me = this.vehicle('nord', 'police', 'police', '#f4f6f6', undefined, true); me.body.mAcc = 1.7; me.body.mTop = 1.3; me.body.mGrip = 1.2; this.dress({ top: 'uni_police', bottom: 'pants_work', shoes: 'boots', hat: 'cap_police' }); me.siren = true; let c: Vehicle | null = null, D = new Driver(), t = 0, k = 1, st: 'chase' | 'fine' = 'chase', wait = 1.5, name = '', top = 17; const drop = () => { if (c) { g.dropVehicle(c); c = null; } };
+    const g = this.g, me = this.vehicle('nord', 'police', 'police', '#f4f6f6', undefined, true); me.body.mAcc = 1.7; me.body.mTop = 1.3; me.body.mGrip = 1.2; me.siren = true; let c: Vehicle | null = null, D = new Driver(), t = 0, k = 1, st: 'chase' | 'fine' = 'chase', wait = 1.5, name = '', top = 17; const drop = () => { if (c) { g.dropVehicle(c); c = null; } };
     const spawn = () => { drop(); for (let i = 0; i < 60; i++) { const a = this.far(110, 260), n = g.city.roads.nearest(a.x, a.z); if (n.e.type === 'lane' || g.visible(a.rx, a.rz, 4) || g.vehiclesNear(a.rx, a.rz, 7)) continue; const id = pick(['nord', 'volna', 'baklan', 'katran', 'val']), far = this.far(500, 1400, a.x, a.z), path = lanePath(g.city.roads, g.city.roads.route(a.rx, a.rz, far.rx, far.rz)); if (path.length < 12) continue; const h = Math.atan2(path[3].x - path[0].x, path[3].z - path[0].z); c = g.addVehicle(id, { paint: pick(['#a62f24', '#20262b', '#ffb52e', '#2f5f8f']) }, 'job', path[0].x, path[0].z, h); c.locked = true; c.driver = -9; c.lights = true; D = new Driver(); D.skill = 0.62; top = D.max = id === 'katran' ? 20 : 17; D.setPath(path); k = 1; t = 0; st = 'chase'; name = c.spec.name; g.ui.toast(`Нарушитель: ${name}. Включай сирену и догоняй`, 'info', 'siren'); g.audio.sfx('radio'); return; } wait = 1; };
     return { stop: drop, impact: (v) => { if (c && st === 'chase' && dist(c.x, c.z, me.x, me.z) < 7) k -= v * 0.02; }, update: (dt) => { g.immune = true; if (!c) { g.goal = null; g.ui.objective({ icon: 'shield', title: 'Патруль', sub: 'Жди ориентировку' }); if ((wait -= dt) < 0) spawn(); return; }
       t += dt; const b = c.body, d = dist(c.x, c.z, g.px, g.pz); g.goal = { x: c.x, z: c.z, label: name, icon: 'siren', far: true }; if (st === 'chase') { if (D.done) { const f = this.far(500, 1500, c.x, c.z); D.setPath(lanePath(g.city.roads, g.city.roads.route(c.x, c.z, f.rx, f.rz))); } D.max = top * (d > 170 ? 0.5 : d > 95 ? 0.75 : 1); b.step(dt, D.drive(b, dt), g.W); if (me.siren) k -= dt * (d < 10 ? 0.16 : d < 19 ? 0.1 : d < 32 ? 0.035 : 0); g.ui.objective({ icon: 'siren', title: `Догони: ${name}`, sub: me.siren ? (d < 19 ? 'Держись рядом!' : 'Подберись ближе') : 'Включи сирену', timer: 170 - t, meter: { k: clamp(k, 0, 1), label: 'Упрямство' } }); if (t > 170 || d > 420) { g.ui.toast('Нарушитель скрылся', 'bad', 'siren'); drop(); wait = 4; return; } if (k <= 0 || c.hp <= 5) { st = 'fine'; g.ui.toast('Сдаётся! Подойди и выпиши штраф', 'good', 'shield'); } }

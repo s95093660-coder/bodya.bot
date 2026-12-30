@@ -10,6 +10,8 @@ export interface Hit { nx: number; nz: number; d: number }
 export class Colliders {
   boxes: Box[] = [];
   posts: Post[] = [];
+  /** Временные предметы смен: их немного, поэтому без сетки. */
+  live: Post[] = [];
   private bc: number[][] = Array.from({ length: NC * NC }, () => []);
   private pc: number[][] = Array.from({ length: NC * NC }, () => []);
   private stamp = new Uint32Array(0);
@@ -70,6 +72,7 @@ export class Colliders {
         onHit?.({ nx, nz, d: R - d });
       }
     });
+    for (const c of this.live) { const dx = p.x - c.x, dz = p.z - c.z, R = r + c.r, d = Math.hypot(dx, dz); if (y > c.y1 || d >= R || d < 1e-4) continue; p.x += (dx / d) * (R - d); p.z += (dz / d) * (R - d); any = true; onHit?.({ nx: dx / d, nz: dz / d, d: R - d }); }
     return any;
   }
 
@@ -98,12 +101,12 @@ export class Colliders {
     });
     return best;
   }
-  /** Свободно ли место под прямоугольник (для расстановки объектов). */
-  free(x: number, z: number, r: number): boolean {
-    let ok = true;
+  /** Свободен ли круг. Если дана высота пола, всё, что висит выше двух метров над ним, не мешает: навесы, перекрытия, ворота. */
+  free(x: number, z: number, r: number, y = Infinity): boolean {
+    let ok = true; for (const c of this.live) if (Math.hypot(x - c.x, z - c.z) < r + c.r) return false;
     this.cells(x - r, z - r, x + r, z + r, (k) => {
       if (!ok) return;
-      for (const id of this.bc[k]) { const b = this.boxes[id]; const dx = x - b.x, dz = z - b.z, lx = Math.abs(dx * b.c - dz * b.s) - b.hx, lz = Math.abs(dx * b.s + dz * b.c) - b.hz; if (Math.max(lx, lz) < r) { ok = false; return; } }
+      for (const id of this.bc[k]) { const b = this.boxes[id]; if (b.y0 > y + 2) continue; const dx = x - b.x, dz = z - b.z, lx = Math.abs(dx * b.c - dz * b.s) - b.hx, lz = Math.abs(dx * b.s + dz * b.c) - b.hz; if (Math.max(lx, lz) < r) { ok = false; return; } }
       for (const id of this.pc[k]) { const c = this.posts[id]; if (Math.hypot(x - c.x, z - c.z) < r + c.r) { ok = false; return; } }
     });
     return ok;

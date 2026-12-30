@@ -17,6 +17,8 @@ export class CarBody {
   x = 0; y = 0; z = 0; yaw = 0;
   vx = 0; vz = 0; vy = 0; w = 0;
   steer = 0; spin = 0; pitch = 0; roll = 0;
+  /** Сколько секунд машина буксует на месте: зажатой понемногу помогаем выбраться. */
+  jam = 0;
   /** Скорость вперёд (со знаком) и боковая, м/с. */
   vf = 0; vl = 0;
   grounded = true; airTime = 0; surf = 1; slip = 0; hand = false; braking = false;
@@ -61,7 +63,7 @@ export class CarBody {
   private sub(dt: number, inp: Drive, W: World) {
     const sp = this.spec, s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     let vf = this.vx * s + this.vz * c, vl = this.vx * c - this.vz * s;
-    const v0 = vf;
+    const v0 = vf; this.jam = Math.max(inp.thr, inp.brk) > 0.5 && this.speed < 0.8 ? this.jam + dt : Math.max(0, this.jam - dt * 0.6);
     this.surf = W.ground.surf(this.x, this.z);
     const paved = this.surf === SURF.asphalt || this.surf === SURF.walk || this.surf === SURF.concrete || this.surf === SURF.wood;
     const mu = lerp(MU[this.surf] ?? 0.8, 1, this.off * 0.75) * (paved ? 1 - 0.24 * W.wet : 1 - 0.1 * W.wet), drag = (DRAG[this.surf] ?? 0.5) * (1 - this.off * 0.8);
@@ -100,7 +102,7 @@ export class CarBody {
 
     // подвеска и рельеф
     let p = this.sample(W.ground);
-    if (this.grounded && !this.sunk && p.steep > 0.62 && p.steep > this.steep + 1e-4) { // уступ или обрыв: круче, чем было, не пускаем
+    if (this.grounded && !this.sunk && p.steep > 0.62 + 0.6 * clamp(this.jam - 0.6, 0, 1) && p.steep > this.steep + 1e-4) { // уступ или обрыв: круче, чем было, не пускаем
       this.x = px; this.z = pz; this.yaw -= this.w * dt; this.w = 0; this.hit(this.speed, 0, 0); this.vx *= -0.25; this.vz *= -0.25; p = this.sample(W.ground);
     }
     this.steep = p.steep;
@@ -128,7 +130,7 @@ export class CarBody {
 
   private pt = { x: 0, z: 0 };
   private collide(col: Colliders) {
-    const { r, o } = this.circles(), s = Math.sin(this.yaw), c = Math.cos(this.yaw);
+    const { r: r0, o } = this.circles(), r = r0 * (1 - 0.14 * clamp(this.jam - 0.6, 0, 1)), s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     for (const d of o) {
       this.pt.x = this.x + s * d; this.pt.z = this.z + c * d; const x0 = this.pt.x, z0 = this.pt.z;
       let nx = 0, nz = 0;

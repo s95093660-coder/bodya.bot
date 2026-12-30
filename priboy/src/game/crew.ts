@@ -1,10 +1,11 @@
 // Водители: несколько простых фигур пересаживаются в ближайшие к камере машины трафика и полиции.
+import { JOB } from '../../shared/catalog';
 import { DEFAULT_LOOK, type Look } from '../../shared/wardrobe';
 import { Human } from '../entities/rig';
 import { randomLook } from './peds';
 import type { Vehicle } from './vehicle';
 
-export const COP: Look = { ...DEFAULT_LOOK, top: 'uni_police', bottom: 'pants_work', shoes: 'boots', hat: 'cap_police', hair: 1 };
+export const COP: Look = { ...DEFAULT_LOOK, ...JOB.police.uni, hair: 1 };
 const NEAR = 30, KEEP = 38;
 
 export class Crew {

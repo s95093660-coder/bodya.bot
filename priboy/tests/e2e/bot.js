@@ -15,7 +15,7 @@
 
   // ── Путь пешком: A* по метровой сетке ───────────────────────────────────
   const foot = new Map(), wide = new Map(), key = (i, j) => (i + 2000) * 4096 + (j + 2000); let cells = foot, rad = 0.36;
-  const cell = (i, j) => { const k = key(i, j); let c = cells.get(k); if (c === undefined) { const y = g.city.ground.height(i, j); c = y > -0.5 && g.city.col.free(i, j, rad) ? y : null; cells.set(k, c); } return c; };
+  const cell = (i, j) => { const k = key(i, j); let c = cells.get(k); if (c === undefined) { const y = g.city.ground.height(i, j); c = y > -0.5 && g.city.col.free(i, j, rad, y) ? y : null; cells.set(k, c); } return c; };
   B.path = (ax, az, bx, bz, r = 1.5, car = false) => { cells = car ? wide : foot; rad = car ? 1.25 : 0.36; try { return find(ax, az, bx, bz, r); } finally { cells = foot; rad = 0.36; } };
   const find = (ax, az, bx, bz, r) => {
     const si = Math.round(ax), sj = Math.round(az), ti = Math.round(bx), tj = Math.round(bz), open = [], G = new Map(), from = new Map(); let n = 0;
@@ -35,7 +35,7 @@
     if (!way || way.car || D(tgt.x - x, tgt.z - z) > 1) { tgt = { x, z }; way = { p: B.path(P.x, P.z, x, z, Math.max(0.9, r * 0.6)), car: false }; wi = 0; stuck = 0; if (!way.p) { B.say(`НЕТ ПЕШЕГО ПУТИ из ${P.x | 0},${P.z | 0} в ${x | 0},${z | 0}`); way.p = [{ x, z }]; } }
     const W = way.p; while (wi < W.length - 1 && D(W[wi].x - P.x, W[wi].z - P.z) < 1.1) wi++; const q = W[wi]; let dx = q.x - P.x, dz = q.z - P.z; const l = D(dx, dz) || 1; dx /= l; dz /= l;
     // обходим машины и людей
-    for (const v of g.allCars()) { const a = P.x + dx * 1.6 - v.x, b = P.z + dz * 1.6 - v.z; if (D(a, b) < v.spec.L * 0.5 + 0.8) { const s = Math.sign(dx * (v.z - P.z) - dz * (v.x - P.x)) || 1; const nx = dz * s, nz = -dx * s; dx = dx * 0.3 + nx; dz = dz * 0.3 + nz; break; } }
+    for (const v of g.allCars()) { const a = P.x + dx * 1.6 - v.x, b = P.z + dz * 1.6 - v.z, S = Math.sin(v.body.yaw), C = Math.cos(v.body.yaw), box = (X, Z, m) => Math.abs(X * C - Z * S) < v.spec.W / 2 + m && Math.abs(X * S + Z * C) < v.spec.L / 2 + m; if (box(a, b, 0.7) && !box(x - v.x, z - v.z, 1.3)) { const s = Math.sign(dx * (v.z - P.z) - dz * (v.x - P.x)) || 1; const nx = dz * s, nz = -dx * s; dx = dx * 0.3 + nx; dz = dz * 0.3 + nz; break; } }
     const cy = g.cam.yaw, s = Math.sin(cy), c = Math.cos(cy); I.joyX = -c * dx + s * dz; I.joyY = s * dx + c * dz;
     if ((stuck += dt) > 1.5) { if (D(P.x - last.x, P.z - last.z) < 0.6) { B.repaths++; way = null; I.tap('jump'); } last = { x: P.x, z: P.z }; stuck = 0; }
   }
@@ -55,7 +55,7 @@
 
   // ── Диалоги и окна ──────────────────────────────────────────────────────
   B.pick = null;
-  const ui = () => { const d = document.querySelector('.dlg'); if (d) { d.click(); d.click(); } const m = document.querySelector('.modal .act'); if (m) { const b = B.pick?.(m) ?? m.querySelector('.go') ?? m.querySelector('.btn'); b.click(); } };
+  const ui = () => { const q = document.querySelector('.dlg .ans .btn'), d = document.querySelector('.dlg'); if (q) q.click(); else if (d) { d.click(); d.click(); } const m = document.querySelector('.modal .act'); if (m) { const b = B.pick?.(m) ?? m.querySelector('.go') ?? m.querySelector('.btn'); b.click(); } };
   /** Крутит игру, пока cond не вернёт истину; control вызывается перед каждым кадром. */
   B.until = async (cond, max, control = () => idle(), dt = 1 / 30) => {
     let n = 0; const end = B.sim + max; while (B.sim < end) { if (cond()) { idle(); return true; } if (g.fading) { await sleep(25); g.ui.frame(0.03); continue; } control(dt); g.tick(dt); await null; B.sim += dt; jams(dt); if (++n % 12 === 0) { ui(); await sleep(0); } if (B.real) { const lag = B.real + B.sim * 1000 - performance.now(); if (lag > 12) await sleep(lag); } if (g.ui.modal && n % 3 === 0) await sleep(2); } idle(); return false;
@@ -75,15 +75,19 @@
 
   // ── Работы ──────────────────────────────────────────────────────────────
   B.work = async (id, n, max = 1500) => {
-    const J = { loader: 'port', courier: 'courier', fisher: 'pier', taxi: 'taxi', bus: 'bus', medic: 'hospital', trucker: 'truck', police: 'police' }, p = g.city.poi[J[id]]; if (!g.jobs.active || g.jobs.id !== id) { await B.travel(p.x, p.z, 3); if (g.player.car) { g.leaveCar(); await B.wait(0.3); } await B.wait(1); g.ui.openJob(id); if (!(await B.click('.sheet footer .go, .sheet [data-a^=start]'))) { B.say('НЕТ КНОПКИ СМЕНЫ', id, document.querySelector('.sheet')?.textContent.slice(0, 200)); return null; } g.ui.closeAll(); }
+    const J = { loader: 'port', courier: 'courier', fisher: 'pier', taxi: 'taxi', mech: 'tuning', bus: 'bus', medic: 'hospital', fire: 'fire', trucker: 'truck', police: 'police' }, p = g.city.poi[J[id]]; g.ui.autoSkill = true; if (!g.jobs.active || g.jobs.id !== id) { await B.travel(p.x, p.z, 3); if (g.player.car) { g.leaveCar(); await B.wait(0.3); } await B.wait(1); g.ui.openJob(id); if (!(await B.click('.sheet footer .go, .sheet [data-a^=start]'))) { B.say('НЕТ КНОПКИ СМЕНЫ', id, document.querySelector('.sheet')?.textContent.slice(0, 200)); return null; } g.ui.closeAll(); await B.until(() => g.jobs.id === id, 60); }
     if (g.jobs.id !== id) { B.say('СМЕНА НЕ НАЧАЛАСЬ', id); return null; }
     const c0 = g.jobs.count, e0 = g.jobs.earned, s0 = B.sim, r0 = g.save.rub, x0 = g.save.xp; let cx = null;
     const ok = await B.until(() => g.jobs.id !== id || g.jobs.count >= c0 + n, max, (dt) => {
-      const G = g.goal, run = g.jobs.run; idle(); if (id === 'fisher') return fish(dt); if (!G) return; if (id === 'police' && G.far) return chase(dt, G); const car = g.jobs.car; if (car && g.player.car !== car && !g.player.busy) { if (D(car.x - g.px, car.z - g.pz) < 3.4) g.enterAny(car); else walk(dt, car.x, car.z, 2.6); return; } void run; void cx;
+      const G = g.goal, run = g.jobs.run; idle(); if (id === 'fisher') return fish(dt); if (id === 'mech') return use(dt); if (id === 'fire' && fight(dt)) return; if (!G) return; if (id === 'police' && G.far) return chase(dt, G); const car = g.jobs.car; if (car && g.player.car !== car && !g.player.busy) { const q = [1, -1].map((s) => car.door(s)).sort((a, b) => D(a.x - g.px, a.z - g.pz) - D(b.x - g.px, b.z - g.pz))[0]; if (g.nearCar(1.6) === car) g.enterAny(car); else walk(dt, q.x, q.z, 0.9); return; } void run; void cx;
       B.go(dt, G.x, G.z, id === 'loader' ? 1.2 : id === 'medic' && G.label === 'Больница' ? 9 : 5);
     });
     const dt = B.sim - s0, k = g.jobs.id === id ? g.jobs.count - c0 : 0, cash = g.save.rub - r0; B.say(`${ok && k >= n ? 'OK' : 'СОРВАЛОСЬ'} ${id}: ${k} шт. за ${(dt / 60).toFixed(1)} мин, ${cash} ₽ (${Math.round((cash / dt) * 3600)} ₽/ч), опыт ${g.save.xp - x0}`); return { ok: ok && k >= n, sec: dt, cash, k, earned: g.jobs.earned - e0 };
   };
+  /** Подходит к отмеченному месту работы и нажимает «E». */
+  const use = (dt) => { const e = g.extra.find((x) => x.pr === 99); if (!e || g.player.busy || g.ui.dlg) return false; if (D(e.x - g.px, e.z - g.pz) > (e.r ?? 2) * 0.75) walk(dt, e.x, e.z, (e.r ?? 2) * 0.6); else if ((B.ut = (B.ut ?? 0) + dt) > 0.5 && g.prompt) { B.ut = 0; way = null; g.prompt.run(); } return true; };
+  /** Пожар: выйти, взять рукав, встать в восьми метрах от огня и поливать. */
+  const fight = (dt) => { const T = document.querySelector('.obj .o2 b')?.textContent ?? '', F = g.audio.burn, P = g.player; g.ui.gripped = false; if (/Выходи/.test(T)) { if (!P.busy) g.leaveCar(); return true; } if (/Возьми рукав|Смотай/.test(T)) return use(dt); if (!/Сбей|тлеет/.test(T)) return false; const a = Math.atan2(P.x - F.x, P.z - F.z), d = D(P.x - F.x, P.z - F.z); if (d > 10 || g.city.col.ray(P.x, P.y + 1.3, P.z, F.x, P.y + 1.1, F.z) < 0.6) { const k = d > 10 ? a : a + 0.5; walk(dt, F.x + Math.sin(k) * 8.5, F.z + Math.cos(k) * 8.5, 1.2); return true; } way = null; g.cam.yaw = a + Math.PI + Math.sin(B.sim * 0.8) * 0.3; g.ui.gripped = true; return true; };
   let ft = 0; const fish = (dt) => { const p = g.city.poi.pier, P = g.player; ft += dt; const a = g.extra.find((x) => x.pr === 99); if (P.busy === 'fish') { const st = document.querySelector('.fbtn'); if (st?.classList.contains('now') && ft > 0.3) { ft = 0; g.jobs.use(); } const ten = parseFloat(document.querySelector('.ftu > i')?.style.bottom || '0'); g.ui.reel = ten < 62; return; } if (!a) { const G = g.goal ?? p; walk(dt, G.x, G.z, 1); return; } if (ft > 1.2) { ft = 0; a.run(); } };
   const chase = (dt, G) => { const v = g.player.car, b = v?.body; if (!v) { const c = g.jobs.car; if (D(c.x - g.px, c.z - g.pz) < 3.4) g.enterAny(c); else walk(dt, c.x, c.z, 2.6); return; } const d = D(G.x - b.x, G.z - b.z); if (d > 24) { ride(dt, G.x, G.z, 6, 1.9); if ((B.ct = (B.ct ?? 0) + dt) > 4) { B.ct = 0; way = null; } else if (tgt) tgt = { x: G.x, z: G.z }; return; } way = null; drv ??= new dbg.Driver(); const o = drv.chase(b, dt, G.x, G.z, d < 8 ? 0 : Math.min(26, 6 + d * 0.9)); I.steerSmooth = false; I.vSteer = o.steer; I.vThr = o.thr; I.vBrk = o.brk; I.vHand = d < 8 && b.speed < 1; };
 
