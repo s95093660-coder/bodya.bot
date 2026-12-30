@@ -70,6 +70,6 @@ export class Races {
     const g = this.g, R = this.def!; this.st = 'end'; this.mark.hide(); this.mark2.hide(); g.goal = null; g.ui.objective(null); const tm = R.kind === 'drift' ? Math.round(this.pts) : Math.round(this.t * 1000), b0 = this.best(R.id), r = place ? g.act({ t: 'race', id: R.id, place, time: tm }, true) : null; if (place) { g.story.on('race', R.id); if (place === 1) { g.audio.sfx('win'); g.fx.confetti(g.px, g.py, g.pz, 60); g.story.on('win', R.id); } else g.audio.sfx('ok'); }
     const rec = place > 0 && (R.kind === 'drift' ? tm > b0 : b0 === 0 || tm < b0); void g.ui.raceEnd(R, place, tm, rec, r).then((again: boolean) => { this.end(); if (again) void this.start(R.id); else void g.ad(); });
   }
-  private end() { const g = this.g; for (const r of this.rivals) r.v.dispose(); this.rivals = []; this.st = 'off'; this.def = null; g.inRace = false; g.player.busy = null; g.ui.objective(null); g.ui.mode(g.player.car ? 'car' : 'foot'); g.goal = null; this.mark.hide(); this.mark2.hide(); g.syncCar(); g.peds.fill(g.px, g.pz); }
+  private end() { const g = this.g; for (const r of this.rivals) r.v.dispose(); this.rivals = []; this.st = 'off'; this.def = null; g.inRace = false; g.player.busy = null; g.ui.objective(null); g.ui.mode(g.player.car ? 'car' : 'foot'); g.goal = null; this.mark.hide(); this.mark2.hide(); g.syncCar(); g.peds.fill(g.px, g.pz, g.cam.yaw, g.gfx.env.hour, g.gfx.env.wet); }
   abort() { if (this.active && this.st !== 'end') this.end(); }
 }

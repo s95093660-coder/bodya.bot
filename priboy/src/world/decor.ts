@@ -200,6 +200,8 @@ export class Decor {
     D.cyl(0, y, 0, 0.62, 0.62, 1.7, '#8a5a34', 8, { layer: 'wood' }); for (let h = 0; h < 3; h++) for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; D.cyl(Math.cos(a) * 0.72, y + 0.9 + h * 0.36, Math.sin(a) * 0.72, 0.04, 0.03, 0.24, pick(r, ['#3f9a5a', '#c8602a', '#e8c46a', '#3f7fae', '#d8486a', '#f4f1e8']), 5, { kind: G }); if (i % 2) D.box(Math.cos(a) * 0.68, y + 0.86 + h * 0.36, Math.sin(a) * 0.68, 0.36, 0.03, 0.36, '#c98f5c'); }
     for (const [R0, R1, h0, h1, c] of [[4.55, 1.1, 2.42, 4.35, '#d9b56a'], [4.7, 4.4, 2.2, 2.44, '#b9924c'], [1.75, 0.12, 4, 5.15, '#cda558']] as const) D.cyl(0, y + h0, 0, R0, R1, h1 - h0, c, 14, { layer: 'fencePicket', cap: false, s0: 0.82, s1: 1.05 }); D.cyl(0, y + 2.41, 0, 4.5, 0.1, 1.7, '#8f6f3c', 14, { cap: false, s0: 0.5, s1: 0.35 });
     for (const s of [0, 1]) { const q = D.at(0, 0, s * Math.PI); q.k.sign(q.b, q.F, 0, y + 2.75, 3.75, 3.2, SIGN[name]); } D.lamp(0, y + 2.3, 0, 0.16, '#ffdc9c', [1, 0.7, 0.38], 1.6, 9);
+    for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.7, [x, z] = [Math.cos(a) * 8.6, Math.sin(a) * 8.6], g = this.ground(x, z); if (!this.free(x, z, 0.3)) continue; D.cyl(x, g - 0.2, z, 0.05, 0.035, 2.1, '#8a5a34', 5, { cap: false, layer: 'bark' }); D.cyl(x, g + 1.86, z, 0.06, 0.12, 0.2, '#4a3524', 7); D.ball(x, g + 2.16, z, 0.1, '#ffb45c', { seg: 6, kind: KIND.lamp }); D.lamp(x, g + 2.2, z, 0.07, '#ffd08a', [1, 0.55, 0.2], 1.5, 8); D.post(x, z, 0.06, 2); }
+    if (this.first) for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.3, R = 6.3 + (i % 2) * 1.1, [x, z] = D.F.p(Math.cos(a) * R, Math.sin(a) * R); if (this.k.col.free(x, z, 0.4)) this.k.benches.push({ x, z, yaw: a * -1 + i * 2, mode: i % 3 === 2 ? 'cheer' : 'dance', eve: true }); }
   }
   /** Железный гараж-«ракушка». */
   shell(lx: number, lz: number, yaw: number, color: string) { const q = this.at(lx, lz, yaw), y = this.ground(lx, lz) - 0.1, n = 8, W = 1.45, L = 2.65, b = this.b, p = (i: number, z: number): P3 => { const a = (i / n) * Math.PI; return q.F.v(-Math.cos(a) * W, y + 0.5 + Math.sin(a) * 1.75, z); }; for (let i = 0; i < n; i++) { this.paint(color, { layer: 'corrugated' }); b.quad(p(i, L), p(i, -L), p(i + 1, -L), p(i + 1, L), 0, i / n, 2, (i + 1) / n); for (const s of [1, -1]) { const C = q.F.v(0, y + 0.5, L * s); this.paint(s > 0 ? color : '#8d9494', { layer: 'corrugated' }); if (s > 0) b.triangle(C, p(i + 1, L), p(i, L), [0.5, 0], [0.2, 1], [0.8, 1]); else b.triangle(C, p(i, -L), p(i + 1, -L), [0.5, 0], [0.2, 1], [0.8, 1]); } } q.box(0, y, 0, W * 2, 0.52, L * 2, color, { layer: 'corrugated', top: false, s0: 0.7 }); q.box(0, y + 0.55, L + 0.02, 0.24, 0.1, 0.05, '#3a4448'); q.solid(0, 0, W * 2, L * 2, y - 1, y + 2.2); }
@@ -214,6 +216,8 @@ export class Decor {
 /** Что за витриной под этой вывеской. */
 const INSIDE: Partial<Record<SignName, Parameters<typeof shopSeed>[0]>> = { 'ПРОДУКТЫ': 'grocery', 'АПТЕКА': 'pharmacy', 'КОФЕ': 'cafe', 'ШАУРМА': 'cafe', 'ЦВЕТЫ': 'flowers', 'ОДЕЖДА': 'clothes', 'ПЕКАРНЯ': 'bakery', 'РЕСТОРАН «ШТОРМ»': 'cafe', 'БАРБЕРШОП': 'barber', 'СВЯЗЬ': 'gadgets', 'ПИЦЦА': 'cafe', 'КАФЕ «ЧАЙКА»': 'cafe', 'СТОЛОВАЯ №5': 'cafe', 'СУВЕНИРЫ': 'clothes', 'КНИГИ': 'clothes', 'СВЕЖАЯ РЫБА': 'grocery', 'ФРУКТЫ': 'grocery' };
 export const inside = (name: SignName) => INSIDE[name] ?? 'hall';
+/** Свет витрины на тротуаре. */
+const SPILL: Partial<Record<Parameters<typeof shopSeed>[0], [number, number, number]>> = { grocery: [0.46, 0.45, 0.4], pharmacy: [0.3, 0.5, 0.42], gadgets: [0.36, 0.38, 0.52], clothes: [0.52, 0.42, 0.3], hall: [0.42, 0.44, 0.42], barber: [0.5, 0.36, 0.3], flowers: [0.44, 0.46, 0.3] };
 const FOOD = ['КОФЕ', 'РЕСТОРАН «ШТОРМ»', 'ПИЦЦА', 'КАФЕ «ЧАЙКА»', 'СТОЛОВАЯ №5', 'ПЕКАРНЯ', 'ШАУРМА'];
 
 /** Всё, что стоит у входа в лавку: столики, вазоны, ящики с фруктами, фонари и штендер. wide — перед домом широкий тротуар. */
@@ -224,6 +228,7 @@ export function storefront(D: Decor, cx: number, y: number, hd: number, BW: numb
   for (const s of [-1, 1]) { // цоколь витрины
     W.box(cx + s * BW, y - 0.02, 0.06, BW * 0.9, 0.26, 0.14, '#3b3f40', { layer: 'concrete' }); }
   D.garland([cx - BW * 1.42, y + 2.34, hd + 1.32], [cx + BW * 1.42, y + 2.34, hd + 1.32], 0.05, { step: 0.42, glow: 0.26, light: 3.2 });
+  if (D.first) for (const s of [-1, 1]) { const [x, z] = D.F.p(cx + s * BW * 0.8, hd + 1.5), c = SPILL[inside(name)] ?? [0.5, 0.4, 0.27]; D.k.ch.at(x, z).pool.light(x, z, D.k.h(x, z), 4.6, c, 2.4); }
   if (FOOD.includes(name)) {
     const wood = pick(r, ['#d9b48a', '#a8703f', '#f0ece2']), seat = pick(r, ['#c8402e', '#1f8f8a', '#e8dcc6', '#3a4448', '#e0a53c']), z = hd + (wide ? 2.5 : 1.25);
     for (const s of [-1, 1]) {

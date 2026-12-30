@@ -66,12 +66,14 @@ export class LampField {
       vertexShader: `attribute vec4 aP;attribute vec4 aC;varying vec2 vQ;varying vec4 vC;varying float vK;uniform float uTime;void main(){ vK=0.; vec2 q=position.xy; vec2 o;
         if(aP.w<0.){ float L=-aP.w,a=aP.z; vec2 f=vec2(sin(a),cos(a)),s=vec2(f.y,-f.x); vK=1.; o=f*(q.y*.5+.5)*L+s*q.x*L*.42; vQ=vec2(q.x,q.y*.5+.5); } else { o=q*aP.w; vQ=q; }
         vC=aC; vec3 w=vec3(aP.x+o.x,0.,aP.y+o.y); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
-      fragmentShader: `varying vec2 vQ;varying vec4 vC;varying float vK;uniform float uN;void main(){ float a; if(vK>.5){ float y=vQ.y, x=abs(vQ.x)/(.13+.87*y); a=smoothstep(1.,.12,x)*smoothstep(0.,.05,y)*pow(1.-y,1.6)*(1.1+.5*smoothstep(.7,.0,x)); } else { float d=dot(vQ,vQ); a=max(1.-d,0.); a=a*a/(1.+d*5.); } vec3 c=vC.rgb*a*uN; gl_FragColor=vec4(c,max(c.r,max(c.g,c.b))*vC.a); }` });
+      fragmentShader: `varying vec2 vQ;varying vec4 vC;varying float vK;uniform float uN;void main(){ float a; if(vK>.5){ float y=vQ.y, x=abs(vQ.x)/(.13+.87*y); a=smoothstep(1.,.12,x)*smoothstep(0.,.3,y+.03)*pow(1.-y,1.5)*(1.1+.5*smoothstep(.7,.0,x)); } else { float d=dot(vQ,vQ); a=max(1.-d,0.); a=a*a/(1.+d*5.); } vec3 c=vC.rgb*a*uN; gl_FragColor=vec4(c,max(c.r,max(c.g,c.b))*vC.a); }` });
     const s = base(), n = list.length, P = new Float32Array(n * 4), C = new Float32Array(n * 4); list.forEach((l, i) => { P.set([l.x, l.z, 0, l.r], i * 4); C.set([...l.c, l.h], i * 4); }); s.setAttribute('aP', new THREE.InstancedBufferAttribute(P, 4)); s.setAttribute('aC', new THREE.InstancedBufferAttribute(C, 4)); s.instanceCount = n;
     this.stat = new THREE.Mesh(s, mat(true)); this.stat.frustumCulled = false;
     this.g = base(); this.a = new THREE.InstancedBufferAttribute(new Float32Array(DYN * 4), 4).setUsage(THREE.DynamicDrawUsage); this.b = new THREE.InstancedBufferAttribute(new Float32Array(DYN * 4), 4).setUsage(THREE.DynamicDrawUsage); this.g.setAttribute('aP', this.a); this.g.setAttribute('aC', this.b); this.g.instanceCount = 0; this.dyn = new THREE.Mesh(this.g, mat(false)); this.dyn.frustumCulled = false;
     this.scene.add(this.stat, this.dyn); this.cam.left = this.cam.bottom = -R; this.cam.right = this.cam.top = R; this.cam.near = 0; this.cam.far = 50; this.cam.up.set(0, 0, 1); U.uLampT.value = this.rt.texture;
   }
+  /** Начинает кадр: прежние подвижные огни гаснут. */
+  begin() { this.n = 0; }
   /** Круглое пятно света на кадр: h — высота источника над землёй. */
   add(x: number, z: number, r: number, c: [number, number, number], k = 1, h = 2) { if (this.n >= DYN || k < 0.01) return; const i = this.n++ * 4; this.a.array.set([x, z, 0, r], i); this.b.array.set([c[0] * k, c[1] * k, c[2] * k, h], i); }
   /** Конус фар: из точки в сторону yaw на length метров. */
@@ -80,7 +82,7 @@ export class LampField {
     const st = (this.R * 2) / this.rt.width, cx = Math.round(x / st) * st, cz = Math.round(z / st) * st, C = this.cam; C.position.set(cx, 25, cz); C.lookAt(cx, 0, cz); C.updateMatrixWorld(); C.updateProjectionMatrix();
     // камера смотрит вниз: ось x карты зеркальна, поэтому берём отражённые границы
     C.projectionMatrix.elements[0] *= -1; C.projectionMatrixInverse.copy(C.projectionMatrix).invert();
-    U.uLampR.value.set(cx, cz, this.R, 0); this.g.instanceCount = this.n; this.dyn.visible = this.n > 0; this.stat.visible = U.uNight.value > 0.01; for (const q of [this.a, this.b]) { q.clearUpdateRanges(); q.addUpdateRange(0, this.n * 4); q.needsUpdate = true; } this.n = 0;
+    U.uLampR.value.set(cx, cz, this.R, 0); this.g.instanceCount = this.n; this.dyn.visible = this.n > 0; this.stat.visible = U.uNight.value > 0.01; for (const q of [this.a, this.b]) { q.clearUpdateRanges(); q.addUpdateRange(0, this.n * 4); q.needsUpdate = true; }
     const T = r.getRenderTarget(), cc = new THREE.Color(), ca = r.getClearAlpha(), sh = r.shadowMap.autoUpdate; r.getClearColor(cc); r.setClearColor(0, 0); r.shadowMap.autoUpdate = false; r.setRenderTarget(this.rt); r.clear(true, false, false); r.render(this.scene, C); r.setRenderTarget(T); r.setClearColor(cc, ca); r.shadowMap.autoUpdate = sh;
   }
 }

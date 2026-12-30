@@ -27,8 +27,8 @@ function pediment(k: Kit, b: MeshBuilder, F: Frame, w: number, z0: number, z1: n
 }
 function flag(b: MeshBuilder, F: Frame, lx: number, y: number, lz: number, h: number) {
   b.set({ layer: 'white', kind: G, color: '#dfe5e4' }); b.beam(F.v(lx, y, lz), F.v(lx, y + h, lz), 0.12);
-  // городской флаг: бирюза, волна, коралл
-  const cs = ['#ff5a3c', '#ffffff', '#1f9d98'];
+  // городской флаг: море, пена, песок
+  const cs = ['#ffc44d', '#ffffff', '#157a8c'];
   for (let i = 0; i < 3; i++) for (let q = 0; q < 4; q++) { b.set({ layer: 'white', kind: KIND.leaf, color: cs[i], sway: 0.25 + q * 0.25 }); const y0 = y + h - 2 + i * 0.62, x0 = lx + 0.06 + q * 0.75, x1 = x0 + 0.75; b.quad(F.v(x0, y0, lz), F.v(x1, y0, lz), F.v(x1, y0 + 0.62, lz), F.v(x0, y0 + 0.62, lz)); b.quad(F.v(x1, y0, lz), F.v(x0, y0, lz), F.v(x0, y0 + 0.62, lz), F.v(x1, y0 + 0.62, lz)); }
 }
 /** Стены с окнами по периметру прямоугольника. */
@@ -379,7 +379,7 @@ export function tvTower(k: Kit, x: number, z: number) {
 export function beach(k: Kit, x: number, z: number, cs: [string, string]) {
   const y = k.h(x, z), b = k.ch.near(x, z); b.set({ layer: 'white', kind: M, color: '#f4f1e8' }); b.beam([x, y - 0.2, z], [x, y + 2.3, z], 0.07);
   for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, a1 = ((i + 1) / 8) * TAU, p = (q: number): P3 => [x + Math.cos(q) * 1.55, y + 1.95, z + Math.sin(q) * 1.55]; b.set({ layer: 'white', kind: M, color: cs[i % 2] }); b.triangle([x, y + 2.45, z], p(a1), p(a), [0, 0], [1, 0], [1, 1]); b.triangle([x, y + 2.42, z], p(a), p(a1), [0, 0], [1, 0], [1, 1], 0.6); }
-  for (const s of [-1.3, 1.3]) { const yaw = rand(k.r, -0.2, 0.2), F = new Frame(x + s, z + 0.5, yaw), yy = k.h(x + s, z + 0.5); b.set({ layer: 'white', kind: M, color: '#fbf8f0' }); k.lbox(b, F, 0, yy + 0.26, 0.2, 0.66, 0.08, 1.4); b.quad(F.v(-0.33, yy + 0.34, -0.5), F.v(0.33, yy + 0.34, -0.5), F.v(0.33, yy + 0.8, -1.05), F.v(-0.33, yy + 0.8, -1.05)); b.set({ layer: 'white', kind: M, color: cs[0] }); k.lbox(b, F, 0, yy + 0.33, 0.3, 0.52, 0.03, 1.1); for (const q of [-0.4, 0.8]) k.lbox(b, F, 0, yy, q, 0.6, 0.27, 0.06); }
+  for (const s of [-1.3, 1.3]) { const yaw = rand(k.r, -0.2, 0.2), F = new Frame(x + s, z + 0.5, yaw), yy = k.h(x + s, z + 0.5); b.set({ layer: 'white', kind: M, color: '#fbf8f0' }); k.lbox(b, F, 0, yy + 0.26, 0.2, 0.66, 0.08, 1.4); b.quad(F.v(-0.33, yy + 0.34, -0.5), F.v(0.33, yy + 0.34, -0.5), F.v(0.33, yy + 0.8, -1.05), F.v(-0.33, yy + 0.8, -1.05)); b.set({ layer: 'white', kind: M, color: cs[0] }); k.lbox(b, F, 0, yy + 0.33, 0.3, 0.52, 0.03, 1.1); for (const q of [-0.4, 0.8]) k.lbox(b, F, 0, yy, q, 0.6, 0.27, 0.06); const [bx, bz] = F.p(0, -0.34); k.benches.push({ x: bx, z: bz, yaw, mode: 'lie', up: 0.36 }); }
 }
 export { CONT };
 

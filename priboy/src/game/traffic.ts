@@ -63,7 +63,7 @@ export class Traffic {
   private parallel(a: TCar, b: TCar) { const d = (c: TCar) => { const p = c.w.dir > 0 ? c.w.e.pts : [...c.w.e.pts].reverse(), q = p[p.length - 1], r = p[p.length - 2]; return Math.abs(q.z - r.z) > Math.abs(q.x - r.x); }; return d(a) === d(b); }
 
   update(dt: number, px: number, pz: number, camX: number, camZ: number, camYaw: number, blobs: Blob[], hour: number) {
-    const night = hour < 6 || hour > 22, want = Math.round(this.target * this.density * (night ? 0.5 : hour > 7.5 && hour < 9.5 ? 1.15 : 1));
+    const want = this.want(hour);
     this.spawnT -= dt;
     if (this.cars.length < want && this.spawnT <= 0) { this.spawnT = 0.12; this.trySpawn(px, pz, camX, camZ, camYaw, blobs); }
     for (let i = this.cars.length - 1; i >= 0; i--) {
@@ -72,10 +72,13 @@ export class Traffic {
       this.step(c, dt, blobs);
     }
   }
-  private trySpawn(px: number, pz: number, camX: number, camZ: number, camYaw: number, blobs: Blob[]) {
-    const a = Math.random() * Math.PI * 2, r = 70 + Math.random() * 150, near = this.city.roads.nearest(px + Math.sin(a) * r, pz + Math.cos(a) * r), e = near.e; if (near.d > 60) return;
+  private want(hour: number) { return Math.round(this.target * this.density * (hour < 6 || hour > 22 ? 0.55 : hour > 7.5 && hour < 9.5 ? 1.15 : 1)); }
+  /** Заново расставляет поток вокруг точки: после переезда улица не должна быть пустой. */
+  fill(x: number, z: number, hour: number) { this.clear(); const n = this.want(hour); for (let i = 0; i < 160 && this.cars.length < n; i++) this.trySpawn(x, z, x, z, 0, [{ x, z, r: 9, id: 0, v: 0, vx: 0, vz: 0 }], true); }
+  private trySpawn(px: number, pz: number, camX: number, camZ: number, camYaw: number, blobs: Blob[], first = false) {
+    const a = Math.random() * Math.PI * 2, r = (first ? 12 : 70) + Math.random() * 150, near = this.city.roads.nearest(px + Math.sin(a) * r, pz + Math.cos(a) * r), e = near.e; if (near.d > 60) return;
     const M = LANES[e.type].length, w: Way = { e, dir: Math.random() < 0.5 ? 1 : -1, lane: (Math.random() * M) | 0 }, s = w.dir > 0 ? near.s : e.len - near.s; if (s < trimIn(w) + 3 || s > stopAt(w) - 4) return;
-    lanePose(w, s, tmp); const dx = tmp.x - camX, dz = tmp.z - camZ, d = Math.hypot(dx, dz), f = (dx * Math.sin(camYaw) + dz * Math.cos(camYaw)) / (d || 1); if (d < 45 || (f > 0.55 && d < 150)) return; this.spawn(w, s, blobs);
+    lanePose(w, s, tmp); const dx = tmp.x - camX, dz = tmp.z - camZ, d = Math.hypot(dx, dz), f = (dx * Math.sin(camYaw) + dz * Math.cos(camYaw)) / (d || 1); if (first ? d < 14 : d < 45 || (f > 0.55 && d < 150)) return; this.spawn(w, s, blobs);
   }
 
   /** Свободный путь впереди по траектории: расстояние до помехи и её скорость. */

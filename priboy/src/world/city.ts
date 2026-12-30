@@ -6,7 +6,7 @@ import { Ground, SURF, coastZ } from './ground';
 import { edgeAt, RoadNet, type REdge } from './roads';
 import { Chunks } from './chunks';
 import { Colliders } from './colliders';
-import { Frame, Kit, type Foot , type Target } from './kit';
+import { Frame, Kit, type Foot, type Seat, type Stroll, type Target } from './kit';
 import { KIND } from './materials';
 import { garageRow, house, kiosk, panelBlock, stalinka, tower, warehouse } from './buildings';
 import * as LM from './landmarks';
@@ -27,7 +27,7 @@ export interface City {
   poi: Record<string, Poi>; parking: Spot[]; fish: [number, number][];
   ferris: ReturnType<typeof LM.ferris>; lighthouse: ReturnType<typeof LM.lighthouse>; fountains: [number, number, number, number][];
   turbines: { x: number; y: number; z: number; yaw: number }[]; blades: MeshBuilder;
-  shells: [number, number, number][]; spawn: Spot; benches: Spot[]; /** отделка, которую рисует Details */ details: Detail[]; targets: Target[]; wrecks: Spot[];
+  shells: [number, number, number][]; spawn: Spot; benches: Seat[]; strolls: Stroll[]; /** отделка, которую рисует Details */ details: Detail[]; targets: Target[]; wrecks: Spot[];
 }
 
 function makeBlock(roads: RoadNet, def: (typeof BLOCKS)[number]): Block {
@@ -328,8 +328,9 @@ export function buildCity(onStep?: (t: number) => void): City {
   function free(x: number, z: number, r: number): [number, number] { for (let i = 0; i < 90; i++) { const a = i * 2.4, q = Math.sqrt(i) * 0.9, px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q; if (col.free(px, pz, r)) return [px, pz]; } return [x, z]; }
   function parkRow(p: [number, number], n: number) { park(new Frame(p[0], p[1] + 2, 0), n); }
 
-  const [sx, sz] = st.spawn; streetLife(k, roads, stops, blocks, { ...poi, spawn: { id: 'spawn', name: '', kind: 'fun', icon: '', x: sx, z: sz, y: 0, yaw: 0 } }, [...shells, ...refs.pier.fish.map((f) => [f[0], 0, f[1]] as [number, number, number]), ...parking.map((p) => [p.x, 0, p.z] as [number, number, number])]);
-  return { ground, roads, chunks, col, blocks, foot: k.foot, stops, poi, parking, fish: refs.pier.fish, ferris: refs.ferris, lighthouse: refs.lh, fountains, turbines, blades: turbineBlades(), shells, spawn: { x: sx, z: sz, yaw: 0 }, benches: k.benches, details: k.details, targets: k.targets, wrecks };
+  const [sx, sz] = st.spawn; const life = streetLife(k, roads, stops, blocks, { ...poi, spawn: { id: 'spawn', name: '', kind: 'fun', icon: '', x: sx, z: sz, y: 0, yaw: 0 } }, [...shells, ...refs.pier.fish.map((f) => [f[0], 0, f[1]] as [number, number, number]), ...parking.map((p) => [p.x, 0, p.z] as [number, number, number])]);
+  parking.push(...life.lots);
+  return { ground, roads, chunks, col, blocks, foot: k.foot, stops, poi, parking, fish: refs.pier.fish, ferris: refs.ferris, lighthouse: refs.lh, fountains, turbines, blades: turbineBlades(), shells, spawn: { x: sx, z: sz, yaw: 0 }, benches: k.benches, strolls: life.strolls, details: k.details, targets: k.targets, wrecks };
 }
 
 /** Ротор ветряка — крутится отдельно от башни. */

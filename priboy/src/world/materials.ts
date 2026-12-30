@@ -154,7 +154,7 @@ vec3 worldAmbient(vec3 n){
   vec3 s=panoL(normalize(vec3(w.x,max(w.y,0.)*1.2+.42,w.z)),5.6); float k=smoothstep(-1.,.8,w.y);
   vec3 a=mix(uGroundCol,s,k)*(.30+.70*v)*(1.72+uNight*.55)+uSunCol*(1.-uNight)*.075*(1.-k*.5)*(.4+.6*v);
   #ifdef LAMPS
-  gLamp=lampAt(vWPos,w,gY); a+=gLamp*1.9;
+  gLamp=lampAt(vWPos,w,gY); { float m=max(gLamp.r,max(gLamp.g,gLamp.b)); if(m>.7) gLamp*=(.7+(m-.7)/(1.+(m-.7)*.95))/m; } a+=gLamp*1.9;
   #endif
   return a*PI*1.06;
 }

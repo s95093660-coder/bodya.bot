@@ -27,6 +27,8 @@ export interface CarUniforms {
 const ENV = /* glsl */ `
 
 float strip(vec2 p,vec2 c,vec2 h,float s){ vec2 q=smoothstep(h+s,h-s,abs(p-c)); return q.x*q.y; }
+/** Где стоит машина (x, z) и насколько тесно вокруг домами. */
+vec3 gStreet=vec3(0.);
 vec3 envCar(vec3 r){
   if(uStudio>.4){
     vec3 c=mix(vec3(.10,.13,.15),vec3(.20,.24,.27),smoothstep(-.05,.9,r.y));
@@ -34,9 +36,20 @@ vec3 envCar(vec3 r){
     if(r.y>.04){ vec2 p=r.xz/r.y*2.4; float s=.10+.10*(1.-r.y); c+=vec3(2.7,2.65,2.5)*(strip(p,vec2(-1.55,0.),vec2(.50,3.6),s)+strip(p,vec2(1.55,0.),vec2(.50,3.6),s)); c+=vec3(1.1,1.15,1.2)*strip(p,vec2(0.,5.4),vec2(3.4,.5),s*2.)+vec3(1.1,1.15,1.2)*strip(p,vec2(0.,-5.4),vec2(3.4,.5),s*2.); }
     return mix(vec3(.030,.038,.042),c,smoothstep(-.05,.035,r.y))*mix(.10,1.,clamp(uStudio*2.222-1.222,0.,1.));
   }
-  vec3 up=skyCol(r); up=mix(vec3(dot(up,vec3(.34,.46,.20))),up,.52); float a=atan(r.x,r.z), sil=.055+.030*sin(a*3.+1.)+.022*sin(a*7.+2.);
-  vec3 city=mix(uGroundCol*1.1,uHorizon*.50,.35)+vec3(1.,.72,.38)*uNight*(.10+.55*smoothstep(.62,.98,vnoise(vec2(a*16.,r.y*26.))))*step(0.,r.y);
-  return mix(uGroundCol*.92,mix(city,up,smoothstep(sil-.05,sil+.07,r.y)),smoothstep(-.14,.0,r.y));
+  vec3 up=skyCol(r); up=mix(vec3(dot(up,vec3(.34,.46,.20))),up,.52); float a=atan(r.x,r.z), built=gStreet.z;
+  // дома вокруг: чем теснее улица, тем выше силуэт; при движении он ползёт по кузову
+  float g=a*2.1+dot(gStreet.xy,vec2(.023,.019)), b0=h21(vec2(floor(g),3.)), b1=h21(vec2(floor(g)+1.,3.)), sil=.05+.028*sin(a*3.+1.)+built*(.13+.24*mix(b0,b1,smoothstep(.86,1.,fract(g))));
+  vec3 wall=mix(uGroundCol*1.05,uHorizon*(.40+.22*b0),.45)*mix(vec3(1.),vec3(1.06,1.,.92),b0);
+  #if GL > 0
+  if(uNight>.02&&r.y>-.02){
+    // витрины у земли, окна выше и фонари над дорогой
+    float u=a*13.+dot(gStreet.xy,vec2(.22,.18)), shop=smoothstep(.0,.02,r.y)*smoothstep(.115,.075,r.y)*smoothstep(.0,.1,fract(u))*smoothstep(1.,.8,fract(u)); float sh=h21(vec2(floor(u),7.));
+    vec2 wc=vec2(a*24.+dot(gStreet.xy,vec2(.35,.3)),r.y*30.), wf=abs(fract(wc)-.5); float win=step(.64,h21(floor(wc)))*smoothstep(.42,.24,wf.x)*smoothstep(.42,.24,wf.y)*step(.12,r.y);
+    wall+=uNight*(mix(vec3(1.25,.92,.55),vec3(.8,.95,1.05),step(.72,sh))*shop*(.35+.75*sh)*(.25+.75*built)+vec3(1.,.70,.36)*win*.75);
+    vec2 q=(gStreet.xy+r.xz/max(r.y,.10)*6.4)/vec2(13.,13.), f=(fract(q)-.5)*13.; up+=uNight*vec3(2.6,1.75,.95)*exp(-dot(f,f)*.55)*smoothstep(.16,.42,r.y)*(.3+.7*built);
+  }
+  #endif
+  return mix(uGroundCol*.92,mix(wall,up,smoothstep(sil-.03,sil+.03,r.y)),smoothstep(-.10,.0,r.y));
 }`;
 const HEAD = `uniform vec3 uPaint,uPaint2,uWrapCol,uNeon;uniform vec4 uLights,uWheel,uFinish,uMapA,uMapB,uMapC,uBody;uniform sampler2D uPlate,uMap;flat varying vec4 vCar;varying vec4 vCol;varying vec2 vTuv;varying vec3 vLocal,vLN;${ENV}
 /** Карта мелких деталей: вид сбоку, сверху, спереди и сзади на одной картинке. */
@@ -93,11 +106,13 @@ vec3 steerTurn(vec3 p,float a,float k){ vec3 u=normalize(vec3(0.,1.,-k)); float 
       col=mix(col,vec3(.30,.24,.17),dirt*(gK<2.5||gK>12.5?.8:.3)); if(gC>.01) col=mix(col,vec3(.62),gC);
       diffuseColor.rgb*=col*vCol.a;`,
     fragOut: glass ? `
+      gStreet=vec3(vWPos.xz,clamp(1.15-gVis*1.2,0.,1.));
       vec3 R=reflect(V,N); float nv=abs(dot(V,N)), day=1.-uNight, sp=max(dot(R,uSunDir),0.), fr=.07+.85*pow(1.-nv,4.); vec3 ec=envCar(R);
       if(gK<2.5){ float tint=mix(.30,.93,uBody.x); outgoingLight=mix(vec3(.010,.016,.018)*(.4+.6*day),ec,fr)+uSunCol*pow(sp,260.)*3.5*day; diffuseColor.a=clamp(max(tint,fr*1.05)+pow(sp,260.)*day,0.,1.); }
       else { outgoingLight=ec*fr+uSunCol*pow(sp,200.)*3.*day+vec3(1.,.96,.88)*uLights.x*1.6; diffuseColor.a=clamp(.10+fr+uLights.x*.55+pow(sp,200.)*day,0.,1.); }` : `
-      vec3 R=reflect(V,N); float nv=max(dot(-V,N),0.), day=1.-uNight, sp=max(dot(R,uSunDir),0.), rx=smoothstep(.45,.95,gS)*vCol.a*(1.-dirt*.8);
+      gStreet=vec3(vWPos.xz,clamp(1.15-gVis*1.2,0.,1.)); vec3 R=reflect(V,N); float nv=max(dot(-V,N),0.), day=1.-uNight, sp=max(dot(R,uSunDir),0.), rx=smoothstep(.45,.95,gS)*vCol.a*(1.-dirt*.8);
       if(gK<1.5){
+        outgoingLight*=mix(1.,.50+.62*smoothstep(-.55,.95,N.y),uNight*step(uStudio,.0));
         float gl=uFinish.x, fr=(.045+.80*pow(1.-nv,4.4))*mix(.22,1.,gl)*rx; vec3 ec=envCar(mix(N,R,mix(.35,1.,gl)));
         float fl=uFinish.y; outgoingLight*=mix(1.,.62+.62*nv*nv,fl); outgoingLight+=diffuseColor.rgb*ec*fl*.55*rx*gl;
         if(uFinish.z>.001){ vec3 h=.5+.5*cos(6.283*(vec3(.0,.33,.67)+nv*1.1+vLocal.y*.12)); outgoingLight=mix(outgoingLight,outgoingLight*(.35+1.3*h)+h*.05,uFinish.z*(1.-gC)); }

@@ -1,10 +1,11 @@
 // Машина в мире: физика + внешний вид + состояние (топливо, износ, свет).
 import * as THREE from 'three';
-import { clamp, damp } from '../core/math';
+import { TAU, clamp, damp, smooth } from '../core/math';
 import { SPEC, type CarSpec, type Livery } from '../entities/carspec';
 import type { CarModel } from '../entities/carmesh';
 import { CarVisual, randomPlate, type CarStyle } from '../entities/carvisual';
-import { makeGlowMaterial } from '../world/materials';
+import type { LampField } from '../world/fields';
+import { GFX, makeGlowMaterial } from '../world/materials';
 import { CarBody, perf } from './carbody';
 
 export type Role = 'player' | 'traffic' | 'police' | 'parked' | 'remote' | 'race' | 'job';
@@ -62,8 +63,15 @@ export class Vehicle {
     u.uLights.value.set(on ? 1 : 0, brake ? 1 : 0, this.blink, this.siren ? 1 : 0);
     u.uWheel.value.set(b.steer, b.spin, clamp(b.land * 0.02, 0, 0.08), this.dirt);
     b.land = damp(b.land, 0, 9, dt);
-    this.beam.visible = on && night > 0.2 && camD < 90; this.halo.visible = on && night > 0.12 && camD < 260;
+    this.beam.visible = !GFX.level && on && night > 0.2 && camD < 90; this.lit = on; this.halo.visible = on && night > 0.12 && camD < 260;
     this.vis.mesh.castShadow = camD < 90;
+  }
+  private lit = false;
+  /** Настоящий свет машины на дороге и стенах: фары, стоп-сигналы, мигалка. */
+  shine(L: LampField, night: number, brake: boolean, t: number) {
+    const b = this.body, s = Math.sin(b.yaw), c = Math.cos(b.yaw), h = this.spec.L / 2, big = this.spec.H > 2 ? 1.2 : 1;
+    if (this.lit) { L.cone(b.x + s * (h - 0.2), b.z + c * (h - 0.2), b.yaw, 30 * big, [1, 0.91, 0.74], 2.3 * smooth(0.12, 0.5, night), 1.25 * big); if (night > 0.15) L.add(b.x - s * (h + 0.7), b.z - c * (h + 0.7), brake ? 4.4 : 3, [1, 0.07, 0.03], (brake ? 1 : 0.34) * night, 0.8); }
+    if (this.siren) { const k = 0.35 + 0.9 * night, f = (t * 2.1) % 1; for (const [o, col] of [[0, [0.12, 0.3, 1]], [0.5, [1, 0.1, 0.08]]] as [number, [number, number, number]][]) { const q = Math.max(0, Math.sin(((f + o) % 1) * TAU)); if (q > 0.05) { const a = b.yaw + (o ? -1.57 : 1.57); L.add(b.x + Math.sin(a) * 2.4, b.z + Math.cos(a) * 2.4, 13, col, k * q, 2.6); } } }
   }
   /** Урон от удара; возвращает потерянную прочность. */
   damage(v: number): number { if (v < 4.5) return 0; const d = Math.min(38, (v - 4) * (this.spec.mass > 5 ? 0.9 : 1.7) * this.armor); this.hp = Math.max(0, this.hp - d); this.refreshPower(); return d; }

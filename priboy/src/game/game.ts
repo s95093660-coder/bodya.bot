@@ -48,7 +48,7 @@ export class Game {
   extra: Interact[] = []; goal: Goal | null = null; way: Goal | null = null; marker = new Marker('#ff5a3c', 2); studio!: Studio; private lastT = 0; private raf = 0; private skip = false;
   prompt: Interact | null = null; private blobs: Blob[] = []; private carBlobs: Blob[] = []; private saveT = 0; private kmAcc = 0; private weatherT = 200; private parkT = 0; private parkUsed = new Map<number, Vehicle>(); private stealT = 0;
   doingK = 0; private doing: { t: number; T: number; label: string; ok: (v: boolean) => void; move: boolean; x: number; z: number } | null = null;
-  private fadeP: Promise<void> | null = null; hitCool = 0; private crashSnd = 0; private lastDrive: Drive = { ...IDLE }; private camT: CamTarget = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, car: null, moving: false }; private spot: THREE.SpotLight | null = null; private stallT = 0; hour0 = 0;
+  private fadeP: Promise<void> | null = null; hitCool = 0; private crashSnd = 0; private lastDrive: Drive = { ...IDLE }; private camT: CamTarget = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, car: null, moving: false }; private stallT = 0; hour0 = 0;
 
   constructor(canvas: HTMLCanvasElement, root: HTMLElement, store: Store, quality: Quality) {
     this.store = store; this.gfx = new Gfx(canvas, quality); this.cam = new CamRig(innerWidth / innerHeight); this.ui = new UI(root, this); this.audio = new Audio(this);
@@ -66,7 +66,7 @@ export class Game {
     this.applySettings(); this.input.attach(this.gfx.r.domElement); this.input.onGesture = () => this.audio.unlock();
     this.player.place(c.spawn.x, c.spawn.z, c.spawn.yaw, this.W); this.cam.yaw = c.spawn.yaw; this.cam.snap();
     // прогрев: шейдеры и первая расстановка — под экраном загрузки
-    this.peds.target = this.gfx.q.peds; this.traffic.target = this.gfx.q.cars; this.peds.fill(this.px, this.pz); for (let i = 0; i < 40; i++) this.traffic.update(0.2, this.px, this.pz, this.px, this.pz, Math.PI, [], 12);
+    this.peds.target = this.gfx.q.peds; this.traffic.target = this.gfx.q.cars; this.settle(this.player.yaw);
     this.gfx.env.hour = this.save.made ? this.clockHour() : 17.6; this.tick(1 / 60); this.render(1 / 60);
     addEventListener('resize', () => this.gfx.resize()); document.addEventListener('visibilitychange', () => { if (document.hidden) { this.audio.suspend(true); this.store.save(true); } else { this.lastT = 0; this.audio.suspend(this.ui.adOpen); } });
     addEventListener('pagehide', () => this.syncCar(true)); this.gfx.onSlow = () => { if (this.store.set.auto && this.gfx.quality !== 'low') { const n = this.gfx.quality === 'ultra' ? 'high' : this.gfx.quality === 'high' ? 'medium' : 'low'; this.setQuality(n); } };
@@ -91,7 +91,7 @@ export class Game {
     if (P.car) this.drive(dt); else this.walk(dt);
     this.others(dt); const cy = this.cam.yaw, cx = this.cam.cam.position.x, cz = this.cam.cam.position.z, H = this.gfx.env.hour;
     { const S = this.traffic.sirens; S.length = 0; for (const v of this.vehicles) if (v.siren) S.push({ x: v.x, z: v.z, yaw: v.body.yaw, v: v.body.speed }); for (const u of this.police.units) if (u.v.siren) S.push({ x: u.v.x, z: u.v.z, yaw: u.v.body.yaw, v: u.v.body.speed }); }
-    if (!this.races.closed) this.traffic.update(dt, this.px, this.pz, cx, cz, cy, this.blobs, H); this.peds.stay = this.races.closed; this.peds.update(dt, this.px, this.pz, cx, cz, cy, this.carBlobs, H, this.gfx.env.wet); this.police.update(dt); this.contacts();
+    if (!this.races.closed) this.traffic.update(dt, this.px, this.pz, cx, cz, cy, this.blobs, H); this.peds.stay = this.races.closed; this.peds.update(dt, cx, cz, cy, this.carBlobs, H, this.gfx.env.wet); this.police.update(dt); this.contacts();
     this.jobs.update(dt); this.races.update(dt); this.story.update(dt); this.places.update(dt); this.net.update(dt); this.progress(dt); this.interact(); this.parked(dt); this.world(dt);
     const c = P.car, T = this.camT; T.x = this.px; T.y = this.py; T.z = this.pz; T.moving = P.speed > 0.5; if (c) { T.yaw = c.body.yaw; T.speed = c.body.speed; T.car = { L: c.spec.L, H: c.spec.H, vyaw: c.body.speed > 3 ? Math.atan2(c.body.vx, c.body.vz) : c.body.yaw, rev: c.body.vf < -1 }; } else { T.yaw = P.yaw; T.speed = P.speed; T.car = null; }
     this.cam.update(dt, T, I.enabled ? I.lookX : 0, I.enabled ? I.lookY : 0, I.enabled ? I.zoom : 0, this.city.col, this.city.ground);
@@ -132,7 +132,6 @@ export class Game {
     const v = this.player.car!, b = v.body, I = this.input, locked = !!this.player.busy || !!this.doing; const D = this.lastDrive; D.thr = locked ? 0 : I.thr; D.brk = locked ? (b.vf > 0.4 ? 0.8 : 0) : I.brk; D.steer = locked ? 0 : I.steer; D.hand = locked ? b.speed < 1 : I.hand;
     if (v.fuel <= 0) { D.thr = 0; if (b.vf < 0.5) D.brk = 0; } const f0 = b.speed; b.step(dt, D, this.W); this.moved(v, dt, b.speed); const P = this.player; P.x = v.x; P.z = v.z; P.y = v.y; P.yaw = b.yaw;
     const imp = b.takeImpact(); if (imp > 1.6) this.crash(v, imp, b.ix, b.iz, f0); if (b.sunk) { this.drown(v); return; }
-    if (this.spot) { /* свет фар игрока следует за машиной в sync */ }
   }
   private moved(v: Vehicle, dt: number, sp: number) {
     const m = sp * dt; v.fuel = Math.max(0, v.fuel - (m / 17000) * (1 + Math.max(0, this.lastDrive.thr - 0.5) * 0.7) - (v.driver === 1 ? dt * 0.000012 : 0)); if (v.fuel === 0) v.refreshPower(); v.dirt = clamp(v.dirt + m * (v.body.surf === SURF.asphalt ? (this.W.wet > 0.3 ? 0.00006 : 0.00001) : 0.0002) - (this.W.wet > 0.6 ? dt * 0.002 : 0), 0, 1);
@@ -235,9 +234,9 @@ export class Game {
   private endDoing(v: boolean) { const d = this.doing; if (!d) return; this.doing = null; this.doingK = 0; const P = this.player; if (P.busy === 'do') P.busy = null; if (!P.car && P.h.mode === 'work') P.h.mode = P.prop ? 'carry' : 'free'; this.ui.progress(0, ''); d.ok(v); }
   private progress(dt: number) { const d = this.doing; if (!d) return; d.t += dt; this.ui.progress(clamp(d.t / d.T, 0.001, 1), d.label); if (this.player.down > 0) { this.endDoing(false); return; } if (d.t >= d.T) this.endDoing(true); }
 
-  private parked(dt: number) {
-    if ((this.parkT -= dt) > 0) return; this.parkT = 0.5; const n = this.vehicles.filter((v) => v.role === 'parked').length, max = this.gfx.quality === 'low' ? 4 : 9; if (n >= max) return;
-    const L = this.city.parking; for (let k = 0; k < 8; k++) { const i = (Math.random() * L.length) | 0, s = L[i]; if (this.parkUsed.has(i)) continue; const d = Math.hypot(s.x - this.px, s.z - this.pz); if (d < 40 || d > 150 || (this.visible(s.x, s.z, 3) && d < 110) || this.vehiclesNear(s.x, s.z, 4) || (i * 7919) % 10 > 5) continue; const id = PARKED[(i * 31 + ((this.time / 60) | 0)) % PARKED.length], v = this.addVehicle(id, citizen(id), 'parked', s.x, s.z, s.yaw + ((i * 3) % 2 ? Math.PI : 0)); v.fuel = 0.3 + Math.random() * 0.6; v.dirt = Math.random() * 0.6; this.parkUsed.set(i, v); return; }
+  private parked(dt: number, first = false) {
+    if ((this.parkT -= dt) > 0 && !first) return; this.parkT = 0.35; const n = this.vehicles.filter((v) => v.role === 'parked').length, max = { low: 5, medium: 11, high: 16, ultra: 22 }[this.gfx.quality]; if (n >= max) return;
+    const L = this.city.parking; for (let k = 0; k < 8; k++) { const i = (Math.random() * L.length) | 0, s = L[i]; if (this.parkUsed.has(i)) continue; const d = Math.hypot(s.x - this.px, s.z - this.pz); if (d < (first ? 9 : 40) || d > 150 || (!first && this.visible(s.x, s.z, 3) && d < 110) || this.vehiclesNear(s.x, s.z, 4) || (i * 7919) % 10 > 5) continue; const id = PARKED[(i * 31 + ((this.time / 60) | 0)) % PARKED.length], v = this.addVehicle(id, citizen(id), 'parked', s.x, s.z, s.yaw + ((i * 3) % 2 ? Math.PI : 0)); v.fuel = 0.3 + Math.random() * 0.6; v.dirt = Math.random() * 0.6; this.parkUsed.set(i, v); return; }
   }
   private world(dt: number) {
     const E = this.gfx.env, d = wrapPi(((this.clockHour() + this.hour0 - E.hour) / 24) * Math.PI * 2); if (this.save.made && this.save.story > 3) E.hour = (E.hour + clamp((d / (Math.PI * 2)) * 24, -1, 1) * dt * 0.4 + 24) % 24;
@@ -248,27 +247,25 @@ export class Game {
     if ((this.saveT += dt) > 12) { this.saveT = 0; if (this.player.car === this.own) this.syncCar(); }
   }
   private sync(dt: number) {
-    const night = U.uNight.value, C = this.cam.cam.position, fx = this.fx, me = this.player.car, S = this.gfx.q.shadow > 0; fx.beginBlobs(); const show = (v: Vehicle, brake: boolean) => {
-      const d = Math.hypot(v.x - C.x, v.z - C.z), vis = d < this.gfx.q.far * 0.55 && (d < 14 || this.visible(v.x, v.z, 5)); v.group.visible = vis && !v.hidden; if (v.hidden) return; v.sync(dt, d, night, brake); if (vis && d < 75) fx.shadow(v.x, v.y, v.z, v.spec.W * (v.spec.cls === 'moto' ? 0.4 : 0.6), v.spec.L * 0.55, v.body.yaw, v.body.pitch, v.body.roll); if (vis && d < 90 && v.vis.style.neon && v.body.grounded) fx.under(v.x, v.y, v.z, v.spec.W, v.spec.L, v.body.yaw, v.body.pitch, v.body.roll, v.vis.style.neon, 0.16 + 0.84 * night);
+    const night = U.uNight.value, C = this.cam.cam.position, fx = this.fx, me = this.player.car, S = this.gfx.q.shadow > 0; fx.beginBlobs(); this.gfx.lamps?.begin(); const show = (v: Vehicle, brake: boolean) => {
+      const d = Math.hypot(v.x - C.x, v.z - C.z), vis = d < this.gfx.q.far * 0.55 && (d < 14 || this.visible(v.x, v.z, 5)); v.group.visible = vis && !v.hidden; if (v.hidden) return; v.sync(dt, d, night, brake); if (this.gfx.lamps && d < 105) v.shine(this.gfx.lamps, night, brake, this.time); if (vis && d < 75) fx.shadow(v.x, v.y, v.z, v.spec.W * (v.spec.cls === 'moto' ? 0.4 : 0.6), v.spec.L * 0.55, v.body.yaw, v.body.pitch, v.body.roll); if (vis && d < 90 && v.vis.style.neon && v.body.grounded) fx.under(v.x, v.y, v.z, v.spec.W, v.spec.L, v.body.yaw, v.body.pitch, v.body.roll, v.vis.style.neon, 0.16 + 0.84 * night);
       const b = v.body; if (d < 85 && b.grounded && !b.sunk) { const back = v.spec.wb / 2, s = Math.sin(b.yaw), c = Math.cos(b.yaw), loose = b.surf === SURF.sand || b.surf === SURF.dirt || b.surf === SURF.grass, pav = b.surf === SURF.asphalt || b.surf === SURF.concrete || b.surf === SURF.walk || b.surf === SURF.wood; for (const g of [1, -1]) { const x = b.x - s * back + c * v.spec.W * 0.4 * g, z = b.z - c * back - s * v.spec.W * 0.4 * g, k = v.id * 2 + (g > 0 ? 1 : 0); if (b.slip > 0.3 && pav) { fx.skid(k, x, this.city.ground.height(x, z), z, v.spec.tw * 1.05, Math.min(0.62, b.slip * 0.7)); if (Math.random() < b.slip * dt * 26) { if (this.W.wet > 0.5) fx.splash(x, b.y + 0.05, z, 1); else fx.smoke(x, b.y + 0.15, z, b.slip); } } else fx.endSkid(k); if (loose && b.speed > 5 && Math.random() < dt * b.speed * 1.1) fx.dust(x, b.y + 0.1, z, 0.8, b.surf === SURF.grass ? [0.45, 0.42, 0.28] : [0.76, 0.64, 0.45]); } } if (v.hp < 32 && d < 90 && Math.random() < dt * (v.hp < 5 ? 14 : 5)) { const s = Math.sin(b.yaw), c = Math.cos(b.yaw), f = v.spec.L * 0.36; fx.smoke(b.x + s * f, b.y + v.spec.belt, b.z + c * f, 1, v.hp < 12); }
     };
     for (const v of this.vehicles) show(v, v === me ? v.body.braking || this.lastDrive.hand : v.role === 'remote' && v.body.braking); for (const c of this.traffic.cars) { show(c.v, c.v.body.braking || c.sp < 0.3); if (c.rider) { c.rider.lean = -c.v.body.bodyRoll; c.rider.update(dt, 0); } } for (const u of this.police.units) show(u.v, u.v.body.braking); for (const r of this.races.rivals) show(r.v, r.v.body.braking);
     if (me) { const h = this.player.h; h.lean = me.spec.cls === 'moto' ? -me.body.bodyRoll * 0.3 : 0; h.headYaw = damp(h.headYaw, clamp(me.body.steer * 0.9, -0.5, 0.5), 6, dt); h.root.visible = this.cam.mode !== 2 || !!this.cam.cine; h.update(dt, 0); } else this.player.h.headYaw = 0;
     this.crewCars.length = 0; for (const c of this.traffic.cars) this.crewCars.push(c.v); for (const u of this.police.units) if (!u.off) this.crewCars.push(u.v); for (const r of this.races.rivals) this.crewCars.push(r.v); this.crew.update(dt, this.crewCars, C.x, C.z);
-    if (!me) { const P = this.player, gy = this.city.ground.height(P.x, P.z); if (!P.swim) fx.shadow(P.x, gy, P.z, 0.42, 0.42); } for (const p of this.peds.list) { const d = Math.hypot(p.x - C.x, p.z - C.z); p.h.root.visible = d < 12 || this.visible(p.x, p.z, 1.5); if (d < 45 && p.h.root.visible) fx.shadow(p.x, p.y, p.z, 0.4, 0.4); } fx.endBlobs(S ? 0.42 : 0.62);
-    this.headlight(me, night);
+    if (!me) { const P = this.player, gy = this.city.ground.height(P.x, P.z); if (!P.swim) fx.shadow(P.x, gy, P.z, 0.42, 0.42); } for (const p of this.peds.list) { const d = Math.hypot(p.x - C.x, p.z - C.z); p.h.root.visible = d < 12 || this.visible(p.x, p.z, 1.5); if (d < 45 && p.h.root.visible) fx.shadow(p.x, p.y, p.z, 0.36, 0.36); } fx.endBlobs(S ? 0.76 : 0.74);
   }
-  /** Одна настоящая фара — только у игрока и только на высоком качестве. */
-  private headlight(v: Vehicle | null, night: number) {
-    if (this.gfx.quality !== 'high' && this.gfx.quality !== 'ultra') return; if (!this.spot) { this.spot = new THREE.SpotLight('#ffe9c4', 0, 46, 0.62, 0.75, 1.1); this.gfx.scene.add(this.spot, this.spot.target); } const on = v && (v.lights || night > 0.35); this.spot.intensity = on ? 60 * smooth(0.15, 0.6, night) : 0; if (!on) return; const b = v!.body, s = Math.sin(b.yaw), c = Math.cos(b.yaw), L = v!.spec.L / 2; this.spot.position.set(b.x + s * L, b.y + 0.95, b.z + c * L); this.spot.target.position.set(b.x + s * (L + 16), b.y - 0.6, b.z + c * (L + 16)); this.spot.target.updateMatrixWorld();
-  }
-
   // ── Помощники ─────────────────────────────────────────────────────────────
   visible(x: number, z: number, r: number) { const p = this.cam.cam.position, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < r + 3) return true; const f = this.cam.cam.getWorldDirection(TV), a = Math.atan2(f.x, f.z), h = Math.atan(Math.tan((this.cam.cam.fov * Math.PI) / 360) * this.cam.cam.aspect) + r / d + 0.06; return Math.abs(wrapPi(Math.atan2(dx, dz) - a)) < h; }
   act(a: Action, silent = false): Result { const r = this.store.act(a); if (!r.ok) { if (r.err && !silent) { this.ui.toast(r.err, 'bad', 'alert'); this.audio.sfx('deny'); } return r; } this.ui.result(a, r, silent); return r; }
   fade(f: () => void): Promise<void> { const p = (async () => { await this.ui.fade(1); f(); this.cam.cine = null; this.cam.snap(); await new Promise((r) => setTimeout(r, 160)); await this.ui.fade(0); })(); this.fadeP = p.finally(() => { this.fadeP = null; }); return this.fadeP; }
   get fading() { return !!this.fadeP; }
-  teleport(x: number, z: number, yaw = 0) { const P = this.player; this.forceOut(); P.hold(null); P.place(x, z, yaw, this.W); this.cam.yaw = yaw; this.cam.pitch = 0.18; this.cam.snap(); this.peds.clear(); this.peds.fill(x, z); }
+  teleport(x: number, z: number, yaw = 0) { const P = this.player; this.forceOut(); P.hold(null); P.place(x, z, yaw, this.W); this.cam.yaw = yaw; this.cam.pitch = 0.18; this.cam.snap(); this.cam.cam.position.set(x - Math.sin(yaw) * 5, this.py + 2.4, z - Math.cos(yaw) * 5); this.settle(yaw); }
+  /** Населяет улицу вокруг игрока сразу: прохожие, поток машин и стоянки. */
+  private settle(yaw: number) {
+    const h = this.gfx.env.hour; this.peds.clear(); this.peds.fill(this.px, this.pz, yaw, h, this.gfx.env.wet); this.traffic.fill(this.px, this.pz, h); for (let i = 0; i < 24; i++) this.parked(0, true);
+  }
   setLook(l: Look) { this.player.h.setLook(l); }
   /** Попутная точка на карте. */
   waypoint(x: number, z: number, label: string, icon = 'pin') { this.way = { x, z, label, icon, r: 12 }; this.audio.sfx('click'); }

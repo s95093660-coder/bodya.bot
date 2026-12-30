@@ -20,6 +20,10 @@ export class Frame {
 export interface Foot { poly: [number, number][]; kind: 'b' | 'l' | 'g' }
 export interface Lamp { x: number; z: number }
 /** Дверь, которую можно вскрыть: 0 — дача, 1 — магазин, 2 — коттедж. */
+/** mode — поза, если это не обычная скамья; up — высота сиденья над землёй; eve — только вечером. */
+export interface Seat { x: number; z: number; yaw: number; mode?: 'sit' | 'lie' | 'dance' | 'cheer' | 'talk'; up?: number; eve?: boolean }
+/** Прогулочная дорожка: ломаная и ширина. */
+export interface Stroll { p: [number, number][]; w: number }
 export interface Target { x: number; z: number; yaw: number; k: 0 | 1 | 2; name: string }
 
 export class Kit {
@@ -137,7 +141,8 @@ export class Kit {
     else head(0, 1.7, y + H + 0.2);
     this.col.post(x, z, 0.14, y + H, true);
   }
-  benches: { x: number; z: number; yaw: number }[] = [];
+  /** Места для горожан: скамейки, стулья, шезлонги, танцпол. */
+  benches: Seat[] = [];
   bench(x: number, z: number, yaw: number) {
     this.benches.push({ x, z, yaw });
     const b = this.ch.near(x, z), F = new Frame(x, z, yaw), y = this.h(x, z);

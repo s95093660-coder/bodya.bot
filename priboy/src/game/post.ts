@@ -53,9 +53,9 @@ export class Post {
         if(uRush>.01){ vec2 d=-e*uRush*.055*smoothstep(.10,.75,length(e)); for(int i=1;i<5;i++) c+=texture2D(uC,vP+d*float(i)).rgb; c*=.2; }
         ${lv >= 2 ? `
         // отражения домов, неона и фар в мокром асфальте
-        if(uWet>.02&&t.a<.985){ float z=lin(vP); vec3 p=pos(vP,z); float rf=1.-t.a; vec3 R=reflect(normalize(p),uUp); float s=.5+.06*z, l=0.; vec3 hit=vec3(0.); float ok=0.; float jt=hash(gl_FragCoord.xy); s*=.75+.5*jt;
+        if(uWet>.02&&t.a<.985){ float z=lin(vP); vec3 p=pos(vP,z); vec2 px=1.5/vec2(textureSize(uD,0)); vec3 nx=pos(vP+vec2(px.x,0.),lin(vP+vec2(px.x,0.)))-p, ny=pos(vP+vec2(0.,px.y),lin(vP+vec2(0.,px.y)))-p; float rf=1.-t.a; vec3 R=reflect(normalize(p),uUp); float s=.5+.06*z, l=0.; vec3 hit=vec3(0.); float ok=0.; float jt=hash(gl_FragCoord.xy); s*=.75+.5*jt;
           for(int i=0;i<20;i++){ l+=s; vec3 q=p+R*l; if(q.z>-.2) break; vec2 u=q.xy/(-q.z*uTan)*.5+.5; if(u.x<0.||u.x>1.||u.y>1.||u.y<0.) break; float d=lin(u), k=-q.z-d; if(k>0.&&k<s*2.2+.4){ float a=l-s,b=l; for(int j=0;j<4;j++){ float h=(a+b)*.5; vec3 w=p+R*h; vec2 g=w.xy/(-w.z*uTan)*.5+.5; if(-w.z>lin(g)) b=h; else a=h; } vec3 w=p+R*b; u=w.xy/(-w.z*uTan)*.5+.5; vec2 bl=vec2(.0012,.0045)*min(b,14.)*.35; hit=(texture2D(uC,u).rgb*2.+texture2D(uC,u+bl).rgb+texture2D(uC,u-bl).rgb+texture2D(uC,u+vec2(-bl.x,bl.y)*1.7).rgb+texture2D(uC,u-vec2(-bl.x,bl.y)*1.7).rgb)/6.; ok=smoothstep(0.,.08,1.-u.y)*smoothstep(0.,.06,min(u.x,1.-u.x)); break; } s*=1.24; }
-          c=mix(c,min(hit,vec3(9.)),ok*clamp(rf*1.15,0.,.9)); }
+          c=mix(c,min(hit,vec3(9.)),ok*clamp(rf*1.15,0.,.9)*smoothstep(.55,.85,dot(normalize(cross(nx,ny)),uUp))); }
         float ao=mix(1.,texture2D(uA,vP).r,uAoK); float lum=dot(c,vec3(.25,.6,.15)); c*=mix(vec3(ao),vec3(1.),smoothstep(.5,2.4,lum)*.75);
         c+=texture2D(uR,vP).rgb*uRayK;` : ''}
         c+=texture2D(uB,vP).rgb*uBloom;
