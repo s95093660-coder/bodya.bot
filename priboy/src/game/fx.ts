@@ -16,6 +16,8 @@ export class Fx {
   private sk = 520; private sp = new Float32Array(520 * 12); private sa = new Float32Array(520 * 4); private si = 0; private sg = new THREE.BufferGeometry(); private last = new Map<number, [number, number, number, number, number, number]>(); private sdirty = false;
   // контактные тени
   private blob: THREE.InstancedMesh; private bn = 0; private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private v = new THREE.Vector3(); private sc = new THREE.Vector3();
+  // подсветка днища: свет ложится на дорогу вокруг машины
+  private neon: THREE.InstancedMesh; private nn = 0; private nc = new THREE.Color();
   density = 1;
 
   constructor() {
@@ -31,7 +33,11 @@ export class Fx {
     const bg = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     this.blob = new THREE.InstancedMesh(bg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, uniforms: { uK: { value: 0.5 } }, vertexShader: 'varying vec2 vQ;void main(){vQ=position.xz;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 vQ;uniform float uK;void main(){vec2 q=abs(vQ);float d=pow(pow(q.x,3.)+pow(q.y,3.),1./3.);gl_FragColor=vec4(0.,0.,0.,smoothstep(1.,.35,d)*uK);}' }), 90);
     this.blob.frustumCulled = false; this.blob.renderOrder = 1; this.blob.count = 0;
-    this.root.add(sm, this.blob, this.pm); this.root.matrixAutoUpdate = false;
+    const NM = 14; this.neon = new THREE.InstancedMesh(bg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10, blending: THREE.AdditiveBlending, uniforms: { uT: U.uTime },
+      vertexShader: 'attribute vec2 aHalf;varying vec2 vP,vH;varying vec3 vC;void main(){vH=aHalf;vP=position.xz*(aHalf+1.5);vC=instanceColor;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(vec3(vP.x,0.,vP.y),1.);}',
+      fragmentShader: 'varying vec2 vP,vH;varying vec3 vC;void main(){vec2 q=abs(vP)-vH*vec2(.86,.92);float d=length(max(q,0.))+min(max(q.x,q.y),0.);float a=d<0.?.55+.45*smoothstep(-.5,0.,d):exp(-d*d*3.2)*.62+exp(-d*3.1)*.38;a*=smoothstep(1.5,.7,d);gl_FragColor=vec4(vC*a*1.15,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }), NM);
+    this.neon.geometry = bg.clone(); this.neon.geometry.setAttribute('aHalf', new THREE.InstancedBufferAttribute(new Float32Array(NM * 2), 2)); this.neon.setColorAt(0, this.nc); this.neon.frustumCulled = false; this.neon.renderOrder = 2; this.neon.count = 0;
+    this.root.add(sm, this.blob, this.neon, this.pm); this.root.matrixAutoUpdate = false;
   }
   spawn(o: Partial<Pt> & { x: number; y: number; z: number }) {
     if (this.pts.length >= MAXP || (this.density < 1 && Math.random() > this.density)) return;
@@ -56,9 +62,11 @@ export class Fx {
   }
   endSkid(key: number) { this.last.delete(key); }
 
-  beginBlobs() { this.bn = 0; }
+  beginBlobs() { this.bn = this.nn = 0; }
+  /** Цветной свет под машиной; k — яркость: ночью полная, днём едва заметная. */
+  under(x: number, y: number, z: number, w: number, l: number, yaw: number, pitch: number, roll: number, color: string, k: number) { if (this.nn >= 14) return; this.e.set(pitch, yaw, roll); this.q.setFromEuler(this.e); this.m4.compose(this.v.set(x, y + 0.055, z), this.q, this.sc.set(1, 1, 1)); this.neon.setMatrixAt(this.nn, this.m4); this.neon.setColorAt(this.nn, this.nc.set(color).multiplyScalar(k)); (this.neon.geometry.getAttribute('aHalf') as THREE.InstancedBufferAttribute).setXY(this.nn++, w / 2, l / 2); }
   shadow(x: number, y: number, z: number, w: number, l: number, yaw = 0, pitch = 0, roll = 0) { if (this.bn >= 90) return; this.e.set(pitch, yaw, roll); this.q.setFromEuler(this.e); this.m4.compose(this.v.set(x, y + 0.045, z), this.q, this.sc.set(w, 1, l)); this.blob.setMatrixAt(this.bn++, this.m4); }
-  endBlobs(k: number) { this.blob.count = this.bn; this.blob.instanceMatrix.needsUpdate = true; (this.blob.material as THREE.ShaderMaterial).uniforms.uK.value = k; }
+  endBlobs(k: number) { this.neon.count = this.nn; if (this.nn) { this.neon.instanceMatrix.needsUpdate = true; this.neon.instanceColor!.needsUpdate = true; (this.neon.geometry.getAttribute('aHalf') as THREE.InstancedBufferAttribute).needsUpdate = true; } this.blob.count = this.bn; this.blob.instanceMatrix.needsUpdate = true; (this.blob.material as THREE.ShaderMaterial).uniforms.uK.value = k; }
 
   update(dt: number) {
     let n = 0;

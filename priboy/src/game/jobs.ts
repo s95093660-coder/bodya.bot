@@ -29,8 +29,9 @@ export class Jobs {
   get active() { return !!this.run; }
   start(id: JobId) {
     const g = this.g; this.stop(); g.races.abort(); if (g.police.stars) { g.ui.toast('С мигалками на хвосте на смену не выйдешь', 'bad', 'siren'); return; }
+    if (id !== 'fisher' && g.save.work !== id && !g.act({ t: 'hire', job: id }).ok) return;
     this.id = id; this.earned = 0; this.count = 0; this.away = 0; if (g.player.car) g.forceOut();
-    this.run = { loader: () => this.loader(), courier: () => this.courier(), fisher: () => this.fisher(), taxi: () => this.taxi(), bus: () => this.bus(), medic: () => this.medic(), trucker: () => this.trucker(), police: () => this.cop() }[id]();
+    const make = ({ loader: () => this.loader(), courier: () => this.courier(), fisher: () => this.fisher(), taxi: () => this.taxi(), bus: () => this.bus(), medic: () => this.medic(), trucker: () => this.trucker(), police: () => this.cop() } as Partial<Record<JobId, () => Run>>)[id]; if (!make) { this.id = null; g.ui.toast('Эта смена ещё не готова', 'info', 'clock'); return; } this.run = make();
     g.ui.banner(JOB[id].name, 'Смена началась', JOB[id].icon as never); g.audio.sfx('start'); g.net.job(id); g.story.on('job', id);
   }
   stop(why?: string) {

@@ -13,7 +13,7 @@ export const LAYERS = [
   'corrugated', 'garageDoor', 'container', 'roofTile', 'roofFelt', 'roofMetal', 'wood', 'fenceWave', 'fencePicket',
   'mosaicFish', 'mosaicSun', 'mosaicShip', 'muralWhale', 'muralLight',
   'bill1', 'bill2', 'bill3', 'bill4',
-  'signs0', 'signs1', 'signs2', 'signs3', 'signs4', 'signs5', 'signs6',
+  'signs0', 'signs1', 'signs2', 'signs3', 'signs4', 'signs5', 'signs6', 'signs7',
   'clock', 'hatch', 'court', 'parking', 'bark', 'leaf', 'rock',
   'leafcard', 'needle', 'tuft',
 ] as const;
@@ -29,6 +29,7 @@ export const SIGNS = [
   ['ГАРАЖ №17', '#5a4632', '#ffe1a8'], ['МОИ ДОКУМЕНТЫ', '#9a4b2d', '#fff4e6'], ['АЗС «ШТИЛЬ»', '#25c2b7', '#06303a'], ['СТО «ВИНТ»', '#c8402a', '#ffffff'],
   ['КУРЬЕРЫ «СТРИЖ»', '#ffd23f', '#20180a'], ['ТАКСОПАРК', '#141414', '#ffd23f'], ['ПОРТ ПРИБОЙСК', '#0b3240', '#ffb36b'], ['ПЕКАРНЯ', '#a65a2e', '#fff0d2'],
   ['КИНОТЕАТР «МАЯК»', '#2a1740', '#ff9ad5'], ['ТЦ «ГАВАНЬ»', '#e8f6f2', '#0f6f86'], ['СПОРТЗАЛ', '#1d1f24', '#b6ff5c'], ['РЕСТОРАН «ШТОРМ»', '#401a16', '#ffcf8f'],
+  ['ПОЖАРНАЯ ЧАСТЬ', '#b8271b', '#ffffff'], ['РАЗБОРКА', '#33302c', '#ffb13d'], ['ЦЕНТР ЗАНЯТОСТИ', '#1d6a80', '#ffffff'], ['АВТОЗАПЧАСТИ', '#22384a', '#8fd6ff'],
 ] as const;
 export const signLayer = (i: number): { layer: number; v0: number; v1: number } => {
   const layer = LAYER.signs0 + Math.floor(i / 4);
@@ -529,7 +530,7 @@ const DRAW: Record<LayerName, (p: Pen) => void> = {
   bill3: (p) => billboard(p, ['#17110d', '#7a2417'], 'КАТРАН GT', 'АКУЛА НА ДОРОГЕ', '#ffd9c2', 'shark'),
   bill4: (p) => billboard(p, ['#1a5d3a', '#8fd06a'], 'ЭКОПАРК', 'СОСНЫ. МОРЕ. ТЫ.', '#f7ffe9', 'tree'),
   signs0: (p) => signs(p, 0), signs1: (p) => signs(p, 4), signs2: (p) => signs(p, 8), signs3: (p) => signs(p, 12),
-  signs4: (p) => signs(p, 16), signs5: (p) => signs(p, 20), signs6: (p) => signs(p, 24),
+  signs4: (p) => signs(p, 16), signs5: (p) => signs(p, 20), signs6: (p) => signs(p, 24), signs7: (p) => signs(p, 28),
   clock: ({ c, m }) => {
     fill(c, '#e9dfc9');
     c.fillStyle = '#26343c'; c.beginPath(); c.arc(128, 128, 116, 0, TAU); c.fill();

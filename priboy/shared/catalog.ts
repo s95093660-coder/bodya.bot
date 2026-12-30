@@ -1,22 +1,36 @@
 // Каталог игры: цены, работы, бизнесы, жильё, сезон. Один источник правды для клиента и сервера.
-export type JobId = 'loader' | 'courier' | 'fisher' | 'taxi' | 'bus' | 'medic' | 'trucker' | 'police';
+export type JobId = 'loader' | 'courier' | 'fisher' | 'taxi' | 'mech' | 'bus' | 'medic' | 'fire' | 'trucker' | 'police';
 export interface JobDef {
   id: JobId; name: string; short: string; about: string; lvl: number; icon: string; poi: string;
   /** Оплата: база + за 100 м + премия за качество (доля), опыт за действие, минимум секунд между выплатами. */
   base: number; per100: number; bonus: number; xp: number; gap: number; maxDist: number; unit: string;
+  /** Кто принимает на работу, цвет профессии, форма на смену. */
+  boss: string; color: string; uni: Partial<Record<'top' | 'bottom' | 'shoes' | 'hat' | 'acc', string>>;
+  /** Пять должностей: новая каждые два разряда. */
+  titles: [string, string, string, string, string];
 }
 export const JOBS: JobDef[] = [
-  { id: 'loader', name: 'Грузчик в порту', short: 'Грузчик', about: 'Носи ящики от контейнеров к складу. Без машины и прав — самое то для начала.', lvl: 1, icon: 'box', poi: 'port', base: 175, per100: 95, bonus: 0.35, xp: 7, gap: 8, maxDist: 120, unit: 'ящик' },
-  { id: 'courier', name: 'Курьер «Стриж»', short: 'Курьер', about: 'Жёлтый мопед, горячие заказы и таймер. Успел раньше — чаевые твои.', lvl: 1, icon: 'bolt', poi: 'courier', base: 240, per100: 66, bonus: 0.5, xp: 14, gap: 12, maxDist: 1600, unit: 'заказ' },
-  { id: 'fisher', name: 'Рыбак', short: 'Рыбалка', about: 'Удочка, пирс и терпение. Крупную рыбу скупают на складе.', lvl: 1, icon: 'fish', poi: 'pier', base: 0, per100: 0, bonus: 0, xp: 8, gap: 5, maxDist: 0, unit: 'улов' },
-  { id: 'taxi', name: 'Таксист', short: 'Такси', about: 'Пассажиры любят плавную езду. Рейтинг растёт — заказы дороже.', lvl: 2, icon: 'taxi', poi: 'taxi', base: 390, per100: 108, bonus: 0.45, xp: 18, gap: 15, maxDist: 1900, unit: 'поездку' },
-  { id: 'bus', name: 'Водитель автобуса №17', short: 'Автобус', about: 'Двенадцать остановок по кольцу. Тормози плавно и держи график.', lvl: 4, icon: 'bus', poi: 'bus', base: 430, per100: 42, bonus: 0.4, xp: 12, gap: 14, maxDist: 900, unit: 'остановку' },
-  { id: 'medic', name: 'Водитель скорой', short: 'Скорая', about: 'Сирена, вызовы по всему городу и счёт на секунды.', lvl: 5, icon: 'heart', poi: 'hospital', base: 620, per100: 82, bonus: 0.55, xp: 30, gap: 25, maxDist: 1800, unit: 'вызов' },
-  { id: 'trucker', name: 'Дальнобойщик', short: 'Дальнобой', about: 'Восьмиметровый «Кит» и хрупкий груз. Платят за расстояние и целость.', lvl: 6, icon: 'truck', poi: 'truck', base: 500, per100: 100, bonus: 0.6, xp: 42, gap: 40, maxDist: 2600, unit: 'рейс' },
-  { id: 'police', name: 'Патрульный', short: 'Полиция', about: 'Лови лихачей: догони, прижми к обочине, выпиши штраф.', lvl: 7, icon: 'shield', poi: 'police', base: 3100, per100: 0, bonus: 0.6, xp: 40, gap: 20, maxDist: 0, unit: 'задержание' },
+  { id: 'loader', name: 'Грузчик в порту', short: 'Грузчик', about: 'Носи ящики от контейнеров к складу. Без машины и прав — самое то для начала.', lvl: 1, icon: 'box', poi: 'port', base: 175, per100: 95, bonus: 0.35, xp: 7, gap: 8, maxDist: 120, unit: 'ящик', boss: 'semyon', color: '#e07a26', uni: { top: 'vest_port', bottom: 'pants_work', shoes: 'boots', hat: 'hardhat', acc: 'none_acc' }, titles: ['Подсобник', 'Грузчик', 'Стропальщик', 'Бригадир', 'Начальник смены'] },
+  { id: 'courier', name: 'Курьер «Стриж»', short: 'Курьер', about: 'Жёлтый мопед, горячие заказы и таймер. Успел раньше — чаевые твои.', lvl: 1, icon: 'bolt', poi: 'courier', base: 240, per100: 66, bonus: 0.5, xp: 14, gap: 12, maxDist: 1600, unit: 'заказ', boss: 'vika', color: '#ffc44d', uni: { top: 'vest_stri', bottom: 'cargo_black', shoes: 'sneak_black', hat: 'helmet', acc: 'none_acc' }, titles: ['Стажёр', 'Курьер', 'Экспресс-курьер', 'Старший курьер', 'Легенда «Стрижа»'] },
+  { id: 'fisher', name: 'Рыбак', short: 'Рыбалка', about: 'Удочка, пирс и терпение. Крупную рыбу скупают на складе. Начальников тут нет: пришёл и лови.', lvl: 1, icon: 'fish', poi: 'pier', base: 0, per100: 0, bonus: 0, xp: 8, gap: 5, maxDist: 0, unit: 'улов', boss: 'som', color: '#25c2b7', uni: { hat: 'panama' }, titles: ['Любитель', 'Рыбак', 'Бывалый рыбак', 'Шкипер', 'Морской волк'] },
+  { id: 'taxi', name: 'Таксист', short: 'Такси', about: 'Пассажиры любят плавную езду. Рейтинг растёт — заказы дороже.', lvl: 2, icon: 'taxi', poi: 'taxi', base: 390, per100: 108, bonus: 0.45, xp: 18, gap: 15, maxDist: 1900, unit: 'поездку', boss: 'arkady', color: '#ffc21f', uni: { top: 'leather_tan', bottom: 'jeans_black', shoes: 'boots', hat: 'flatcap', acc: 'none_acc' }, titles: ['Новичок', 'Таксист', 'Водитель «Комфорта»', 'Водитель «Бизнеса»', 'Ас извоза'] },
+  { id: 'mech', name: 'Автомеханик', short: 'Механик', about: 'Клиент говорит «что-то стучит». Найди причину, принеси деталь и затяни болты на совесть.', lvl: 3, icon: 'wrench', poi: 'tuning', base: 760, per100: 0, bonus: 0.8, xp: 20, gap: 25, maxDist: 0, unit: 'ремонт', boss: 'gosha', color: '#57b0ff', uni: { top: 'overall_blue', bottom: 'overall_pants', shoes: 'boots', hat: 'cap_mech', acc: 'gloves' }, titles: ['Ученик', 'Слесарь', 'Механик', 'Мастер', 'Главный механик'] },
+  { id: 'bus', name: 'Водитель автобуса №17', short: 'Автобус', about: 'Двенадцать остановок по кольцу. Тормози плавно и держи график.', lvl: 4, icon: 'bus', poi: 'bus', base: 430, per100: 42, bonus: 0.4, xp: 12, gap: 14, maxDist: 900, unit: 'остановку', boss: 'galina', color: '#25a79c', uni: { top: 'uni_bus', bottom: 'pants_navy', shoes: 'oxford', hat: 'none_hat', acc: 'none_acc' }, titles: ['Стажёр', 'Водитель 3-го класса', 'Водитель 2-го класса', 'Водитель 1-го класса', 'Наставник'] },
+  { id: 'medic', name: 'Водитель скорой', short: 'Скорая', about: 'Сирена, вызовы по всему городу и счёт на секунды.', lvl: 5, icon: 'heart', poi: 'hospital', base: 620, per100: 82, bonus: 0.55, xp: 30, gap: 25, maxDist: 1800, unit: 'вызов', boss: 'pulsov', color: '#25c2b7', uni: { top: 'uni_medic', bottom: 'pants_navy', shoes: 'sneak_white', hat: 'none_hat', acc: 'none_acc' }, titles: ['Стажёр', 'Водитель скорой', 'Фельдшер', 'Старший фельдшер', 'Начальник смены'] },
+  { id: 'fire', name: 'Пожарный', short: 'Пожарный', about: 'Красная машина, тяжёлая каска и рукав с водой. Доедь быстро и сбей пламя, пока не перекинулось.', lvl: 6, icon: 'flame', poi: 'fire', base: 1050, per100: 92, bonus: 0.55, xp: 36, gap: 30, maxDist: 1800, unit: 'вызов', boss: 'ognev', color: '#ff5a3c', uni: { top: 'uni_fire', bottom: 'pants_fire', shoes: 'boots_black', hat: 'hardhat_red', acc: 'none_acc' }, titles: ['Стажёр', 'Пожарный', 'Старший пожарный', 'Командир отделения', 'Начальник караула'] },
+  { id: 'trucker', name: 'Дальнобойщик', short: 'Дальнобой', about: 'Восьмиметровый «Кит» и хрупкий груз. Платят за расстояние и целость.', lvl: 7, icon: 'truck', poi: 'truck', base: 500, per100: 100, bonus: 0.6, xp: 42, gap: 40, maxDist: 2600, unit: 'рейс', boss: 'kardan', color: '#7fa7c9', uni: { top: 'denim', bottom: 'cargo_olive', shoes: 'boots', hat: 'cap_navy', acc: 'none_acc' }, titles: ['Стажёр', 'Водитель', 'Дальнобойщик', 'Экспедитор', 'Король трассы'] },
+  { id: 'police', name: 'Патрульный', short: 'Полиция', about: 'Лови лихачей: догони, прижми к обочине, выпиши штраф. С судимостью не берут.', lvl: 8, icon: 'shield', poi: 'police', base: 3100, per100: 0, bonus: 0.6, xp: 40, gap: 20, maxDist: 0, unit: 'задержание', boss: 'stroeva', color: '#6cb8ff', uni: { top: 'uni_police', bottom: 'pants_navy', shoes: 'boots_black', hat: 'cap_police', acc: 'none_acc' }, titles: ['Сержант', 'Старшина', 'Лейтенант', 'Капитан', 'Майор'] },
 ];
 export const JOB: Record<JobId, JobDef> = Object.fromEntries(JOBS.map((j) => [j.id, j])) as Record<JobId, JobDef>;
 export const rankOf = (xp: number) => Math.min(10, 1 + Math.floor(Math.sqrt(Math.max(0, xp) / 60)));
+/** Номер должности 0…4 по разряду 1…10. */
+export const postOf = (rank: number) => Math.min(4, (rank - 1) >> 1);
+export const titleOf = (id: JobId, rank: number) => JOB[id].titles[postOf(rank)];
+/** Подъёмные при первом приёме и премия за новую должность. */
+export const hireBonus = (j: JobDef) => 600 + j.lvl * 400;
+export const promoBonus = (j: JobDef, post: number) => (2000 + j.lvl * 1000) * [0, 1, 3, 8, 20][post];
+/** С этой должности форма остаётся работнику навсегда. */
+export const UNIFORM_POST = 2;
 
 export interface FishDef { id: string; name: string; min: number; max: number; price: number; rare: number; lvl: number; fight: number }
 /** price — рублей за килограмм; rare — относительная частота. */

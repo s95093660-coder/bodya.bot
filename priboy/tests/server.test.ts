@@ -43,7 +43,7 @@ describe.concurrent('сервер', () => {
   });
   it('старая версия игры получает понятный отказ', async () => { const a = await new Bot().in({ v: 0 }); expect(a.id).toBe(0); expect((await a.wait('kick'))?.why).toMatch(/Обнови/); });
   it('честная работа оплачивается, выдуманная — нет', async () => {
-    const a = await new Bot().in({ name: 'Курьер' }), m = a.save.rub; expect((await a.act({ t: 'job', job: 'courier', dist: 200, q: 1 })).err).toMatch(/Смена/); expect(a.save.rub).toBe(m);
+    const a = await new Bot().in({ name: 'Курьер' }), hired = await a.act({ t: 'hire', job: 'courier' }), m = a.save.rub; expect(hired.ok).toBe(true); expect((await a.act({ t: 'job', job: 'courier', dist: 200, q: 1 })).err).toMatch(/Смена/); expect(a.save.rub).toBe(m);
     a.raw({ t: 'job', id: 'courier' }); a.pose(0, 0); await wait(60); expect((await a.act({ t: 'job', job: 'courier', dist: 200, q: 1 })).err).toMatch(/не подтвердил/); expect(a.save.rub).toBe(m);
     await a.ride(110); expect((await a.act({ t: 'job', job: 'courier', dist: 200, q: 1 })).ok).toBe(true); expect(a.save.rub).toBe(m + Math.round((JOB.courier.base + JOB.courier.per100 * 2) * (1 + JOB.courier.bonus)));
     expect((await a.act({ t: 'job', job: 'courier', dist: 200, q: 1 })).ok).toBe(false); a.out();

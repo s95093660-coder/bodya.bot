@@ -17,13 +17,19 @@ export class Frame {
 
 export interface Foot { poly: [number, number][]; kind: 'b' | 'l' | 'g' }
 export interface Lamp { x: number; z: number }
+/** Дверь, которую можно вскрыть: 0 — дача, 1 — магазин, 2 — коттедж. */
+export interface Target { x: number; z: number; yaw: number; k: 0 | 1 | 2; name: string }
 
 export class Kit {
   ch: Chunks; col: Colliders; g: Ground; r: Rng;
-  foot: Foot[] = [];
+  foot: Foot[] = []; targets: Target[] = []; /** входы под вывесками */ fronts: { name: string; x: number; z: number; yaw: number }[] = [];
   constructor(ch: Chunks, col: Colliders, g: Ground, r: Rng) { this.ch = ch; this.col = col; this.g = g; this.r = r; }
 
   h = (x: number, z: number) => this.g.height(x, z);
+  /** Проезды и витрины, перед которыми нельзя ставить деревья, фонари и щиты. */
+  private gates: { F: Frame; hw: number; hd: number }[] = [];
+  keepClear(F: Frame, lx: number, lz: number, w: number, d: number) { this.gates.push({ F: new Frame(...F.p(lx, lz), F.yaw), hw: w / 2, hd: d / 2 }); }
+  private shut(x: number, z: number) { return this.gates.some(({ F, hw, hd }) => { const dx = x - F.x, dz = z - F.z; return Math.abs(dx * F.c - dz * F.s) < hw && Math.abs(dx * F.s + dz * F.c) < hd; }); }
 
   /** Мин/макс высоты земли под прямоугольником. */
   span(F: Frame, w: number, d: number): { lo: number; hi: number } {
@@ -57,6 +63,7 @@ export class Kit {
 
   // ── Растительность ─────────────────────────────────────────────────────────
   tree(x: number, z: number, size = 1, tint?: string) {
+    if (this.shut(x, z)) return;
     const r = this.r, q0 = this.ch.at(x, z), b = q0.near, L = q0.far, y = this.h(x, z) - 0.1;
     const h = rand(r, 2.3, 3.2) * size, lean = rand(r, -0.25, 0.25);
     b.set({ layer: 'bark', kind: KIND.matte, color: '#8d7358' });
@@ -103,6 +110,7 @@ export class Kit {
     this.col.post(x, z, 0.3 * size, y + 5);
   }
   palm(x: number, z: number, size = 1) {
+    if (this.shut(x, z)) return;
     const r = this.r, q0 = this.ch.at(x, z), b = q0.near, L0 = q0.far, y = this.h(x, z) - 0.1, h = rand(r, 6, 8.5) * size, a0 = r() * TAU, bend = rand(r, 0.1, 0.9);
     L0.set({ layer: 'bark', kind: KIND.matte, color: '#a48a68' }); L0.cyl(x, y, z, 0.24, 0.16, h, 3, { cap: false, s0: 0.7, dx: Math.cos(a0) * bend, dz: Math.sin(a0) * bend });
     for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU, l = 2.7 * size, tx = x + Math.cos(a0) * bend, tz = z + Math.sin(a0) * bend, ca = Math.cos(a), sa = Math.sin(a), A: P3 = [tx - sa * 0.3, y + h, tz + ca * 0.3], B: P3 = [tx + sa * 0.3, y + h, tz - ca * 0.3], C: P3 = [tx + ca * l + sa * 0.25, y + h - 0.7 * size, tz + sa * l - ca * 0.25], D: P3 = [tx + ca * l - sa * 0.25, y + h - 0.7 * size, tz + sa * l + ca * 0.25]; L0.set({ layer: 'leaf', kind: KIND.leaf, color: '#5f9438', sway: 0.5 }); L0.quad(A, B, C, D, 0, 0, 1, 1, 0.95); L0.quad(B, A, D, C, 0, 0, 1, 1, 0.55); }
@@ -134,6 +142,7 @@ export class Kit {
     this.col.post(x, z, 0.3, y + h);
   }
   bush(x: number, z: number, s = 1, c?: string) {
+    if (this.shut(x, z)) return;
     const r = this.r, b = this.ch.at(x, z).leaf, y = this.h(x, z);
     b.set({ layer: 'leafcard', kind: KIND.leaf, color: c ?? pick(r, ['#6d9a3f', '#7fa94a', '#5f8c3c']), sway: 0.12 });
     b.foliage(x, y + 0.34 * s, z, 0.72 * s, 0.56 * s, 0.72 * s, 9, 0.46 * s, r, { low: -0.3, s0: 0.5 });
@@ -158,6 +167,7 @@ export class Kit {
 
   // ── Уличная мебель ─────────────────────────────────────────────────────────
   lamp(x: number, z: number, yaw: number, kind: 'street' | 'avenue' | 'park' = 'street') {
+    if (this.shut(x, z)) return;
     const b = this.ch.at(x, z), n = b.near, y = this.h(x, z), F = new Frame(x, z, yaw);
     const warm: [number, number, number] = [1.0, 0.68, 0.34];
     const metal = kind === 'park' ? '#22383d' : '#5b666b';
@@ -194,7 +204,7 @@ export class Kit {
     for (const k of [-0.75, 0.75]) this.lbox(b, F, k, y, 0, 0.08, 0.44, 0.42);
     this.col.box(x, z, 1.8, 0.5, yaw, y, y + 0.9);
   }
-  bin(x: number, z: number) { const b = this.ch.near(x, z), y = this.h(x, z); b.set({ layer: 'white', kind: KIND.matte, color: '#2f6f73' }); b.cyl(x, y, z, 0.2, 0.26, 0.72, 7, { s0: 0.7 }); this.col.post(x, z, 0.25, y + 0.8, true); }
+  bin(x: number, z: number) { if (this.shut(x, z)) return; const b = this.ch.near(x, z), y = this.h(x, z); b.set({ layer: 'white', kind: KIND.matte, color: '#2f6f73' }); b.cyl(x, y, z, 0.2, 0.26, 0.72, 7, { s0: 0.7 }); this.col.post(x, z, 0.25, y + 0.8, true); }
   bollard(x: number, z: number) { const b = this.ch.near(x, z), y = this.h(x, z); b.set({ layer: 'white', kind: KIND.matte, color: '#d9d2c3' }); b.cyl(x, y, z, 0.16, 0.12, 0.75, 7, { s0: 0.7 }); }
   fence(x0: number, z0: number, x1: number, z1: number, h: number, style: 'wave' | 'picket' | 'rail', color = '#ffffff', solid = true) {
     const L = Math.hypot(x1 - x0, z1 - z0);
@@ -247,6 +257,7 @@ export class Kit {
     b.set({ layer: 'white', kind: KIND.lamp, color: '#cfeaff' }); b.quad(F.v(-1.8, y + 2.44, -0.2), F.v(1.8, y + 2.44, -0.2), F.v(1.8, y + 2.44, 0), F.v(-1.8, y + 2.44, 0));
   }
   billboard(x: number, z: number, yaw: number, which: 0 | 1 | 2 | 3) {
+    if (this.shut(x, z)) return;
     const c = this.ch.at(x, z), b = c.base, F = new Frame(x, z, yaw), y = this.h(x, z);
     b.set({ layer: 'white', kind: KIND.matte, color: '#4a555a' });
     b.cyl(x, y - 0.3, z, 0.28, 0.22, 5.3, 7, { cap: false, s0: 0.7 });

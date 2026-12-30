@@ -15,9 +15,9 @@ describe('экономика', () => {
     expect(s.cars[0].id).toBe('volna'); expect(apply(s, { t: 'story', step: STORY.length }, T0).ok).toBe(false); expect(apply(s, { t: 'story', step: 0 }, T0).ok).toBe(false); sane(s);
   });
   it('работа платит по дальности, но не чаще положенного и не больше предела', () => {
-    const s = rich(), r = apply(s, { t: 'job', job: 'taxi', dist: 800, q: 1 }, T0); expect(r.ok).toBe(true); expect(r.rub).toBe(Math.round((JOB.taxi.base + JOB.taxi.per100 * 8) * (1 + JOB.taxi.bonus)));
+    const s = rich(); expect(apply(s, { t: 'job', job: 'taxi', dist: 800, q: 1 }, T0).ok, 'без приёма на работу не платят').toBe(false); apply(s, { t: 'hire', job: 'taxi' }, T0); const r = apply(s, { t: 'job', job: 'taxi', dist: 800, q: 1 }, T0); expect(r.ok).toBe(true); expect(r.rub).toBe(Math.round((JOB.taxi.base + JOB.taxi.per100 * 8) * (1 + JOB.taxi.bonus)));
     expect(apply(s, { t: 'job', job: 'taxi', dist: 800, q: 1 }, T0 + 3000).ok).toBe(false);
-    const far = apply(rich(), { t: 'job', job: 'taxi', dist: 1e9, q: 99 }, T0); expect(far.rub).toBe(Math.round((JOB.taxi.base + (JOB.taxi.per100 * JOB.taxi.maxDist) / 100) * (1 + JOB.taxi.bonus)));
+    const s2 = rich(); apply(s2, { t: 'hire', job: 'taxi' }, T0); const far = apply(s2, { t: 'job', job: 'taxi', dist: 1e9, q: 99 }, T0); expect(far.rub).toBe(Math.round((JOB.taxi.base + (JOB.taxi.per100 * JOB.taxi.maxDist) / 100) * (1 + JOB.taxi.bonus)));
     expect(apply(newSave('А', T0), { t: 'job', job: 'police', dist: 0, q: 1 }, T0).ok).toBe(false);
   });
   it('купить можно только то, на что хватает денег, уровня и мест', () => {
@@ -59,7 +59,7 @@ describe('экономика', () => {
   });
   it('задания дня: три разных, одинаковых для всех, выполнимых', () => { for (let d = 20000; d < 20060; d++) for (const l of [1, 5]) { const t = tasksFor(d, l); expect(new Set(t).size).toBe(3); expect(t).toEqual(tasksFor(d, l)); for (const id of t) expect(TASKS.some((x) => x.id === id)).toBe(true); } const s = rich(); s.tasks = { day: dayOf(T0), list: [{ id: 'eat1', n: 0, done: false }] }; expect(apply(s, { t: 'task', id: 'eat1' }, T0).ok).toBe(false); apply(s, { t: 'food', id: 'bun' }, T0); expect(apply(s, { t: 'task', id: 'eat1' }, T0).ok).toBe(true); expect(apply(s, { t: 'task', id: 'eat1' }, T0).ok).toBe(false); });
   it('промокод действует один раз и не зависит от регистра', () => { for (const c of Object.keys(PROMO)) { const s = rich(); expect(apply(s, { t: 'promo', code: ' ' + c.toLowerCase() + ' ' }, T0).ok).toBe(true); expect(apply(s, { t: 'promo', code: c }, T0).ok).toBe(false); } });
-  it('уровень растёт с опытом, за него платят', () => { let l = 1; for (let x = 0; x < 3e5; x += 97) { const n = levelOf(x).lvl; expect(n).toBeGreaterThanOrEqual(l); l = n; } const s = newSave('А', T0); s.xp = 65; const r = apply(s, { t: 'job', job: 'courier', dist: 500, q: 1 }, T0); expect(r.up).toBe(2); expect(s.rub).toBeGreaterThan(r.rub! + 1000); });
+  it('уровень растёт с опытом, за него платят', () => { let l = 1; for (let x = 0; x < 3e5; x += 97) { const n = levelOf(x).lvl; expect(n).toBeGreaterThanOrEqual(l); l = n; } const s = newSave('А', T0); s.xp = 55; apply(s, { t: 'hire', job: 'courier' }, T0); s.rub = 0; s.xp = 65; const r = apply(s, { t: 'job', job: 'courier', dist: 500, q: 1 }, T0); expect(r.up).toBe(2); expect(s.rub).toBeGreaterThan(r.rub! + 1000); });
   it('готовые скины: каждая вещь существует, скин покупается один раз и целиком', () => {
     expect(new Set(SKIN_SETS.map((k) => k.id)).size).toBe(SKIN_SETS.length); expect(new Set(CLOTHES.map((c) => c.id)).size).toBe(CLOTHES.length);
     for (const k of SKIN_SETS) {

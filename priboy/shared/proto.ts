@@ -36,7 +36,7 @@ export function readSnap(b: ArrayBuffer): { t: number; list: { id: number; p: Po
 export interface CarSkin { id: string; paint: string; plate: string; rim: number; spoiler: number; neon: string; livery: string; board?: string; /** отделка, плёнка, её цвет, тонировка */ fin?: number; wrap?: number; wrapC?: string; tint?: number }
 /** Отпечаток важной части состояния: по нему сервер замечает расхождение с клиентом. */
 export function stateHash(s: Save): number {
-  const v = [s.rub, s.pearl, s.xp, s.story, s.cars.length, s.homes.length, s.cloth.length, s.fish.length, s.shells.length, s.season.free.length + s.season.prem.length, Object.values(s.biz).reduce((a, b) => a + b.lvl, 0)]; let h = 2166136261;
+  const v = [s.rub, s.pearl, s.xp, s.story, s.cars.length, s.homes.length, s.cloth.length, s.fish.length, s.shells.length, s.season.free.length + s.season.prem.length, Object.values(s.biz).reduce((a, b) => a + b.lvl, 0), s.book.length * 2 + (s.work ? 1 : 0), s.thief.xp, s.thief.n, s.thief.bag.length, s.thief.tools.length * 10 + s.thief.rec]; let h = 2166136261;
   for (const x of v) { let n = Math.round(x); for (let i = 0; i < 5; i++) { h = Math.imul(h ^ (n & 255), 16777619); n = Math.floor(n / 256); } } return h >>> 0;
 }
 export interface PeerInfo { id: number; name: string; lvl: number; vip: boolean; look: import('./wardrobe.ts').Look; car: CarSkin | null }

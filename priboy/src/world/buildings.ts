@@ -102,6 +102,8 @@ export function panelBlock(k: Kit, x: number, z: number, yaw: number, bays: numb
 }
 
 const SHOPS = ['ПРОДУКТЫ', 'АПТЕКА', 'КОФЕ', 'ЦВЕТЫ', 'ПЕКАРНЯ', 'ОДЕЖДА', 'ШАУРМА', 'РЕСТОРАН «ШТОРМ»'] as const;
+/** Лавки, в которые можно попасть со двора. */
+const BACK: Partial<Record<string, string>> = { 'ПРОДУКТЫ': 'Продуктовый', 'АПТЕКА': 'Аптека', 'ОДЕЖДА': 'Магазин одежды', 'ЦВЕТЫ': 'Цветочный' };
 const AWN: [string, string][] = [['#ff5a3c', '#fff3e0'], ['#1f8f8a', '#f2fff9'], ['#e0a53c', '#fffaf0'], ['#7b2d5b', '#ffe6f1'], ['#2f5f8a', '#f0f7ff']];
 
 /** Сталинка: рустованный низ с лавками, карниз, вальмовая крыша. */
@@ -142,6 +144,13 @@ export function stalinka(k: Kit, x: number, z: number, yaw: number, bays: number
       const cx = -hw + (i + 1.5) * BW, nm = list[si++] ?? pick(r, SHOPS), [c1, c2] = pick(r, AWN);
       k.sign(n, F, cx, y + 3.15, hd + 0.05, 3.7, SIGN[nm]);
       k.awning(n, F, cx - BW * 1.45, cx + BW * 1.45, y + 3.05, hd + 0.02, 1.25, c1, c2);
+      const [ex, ez] = F.p(cx, hd + 2.7); k.fronts.push({ name: nm, x: ex, z: ez, yaw });
+      { // крыльцо: ступени от тротуара до двери
+        const [gx, gz] = F.p(cx, hd + 1.1), rise = y - k.h(gx, gz), N = Math.max(1, Math.round(rise / 0.2)); n.set({ layer: 'concrete', kind: KIND.matte, color: '#d3cab9' }); for (let q = 0; q < N; q++) k.lbox(n, F, cx, y - rise - 0.25, hd + 0.15 + 0.28 * (N - q) * 0.5, 3.1, rise * ((q + 1) / N) + 0.25 - 0.02, 0.28 * (N - q) + 0.02, { s0: 0.8 });
+      }
+      if (BACK[nm]) { // чёрный ход со двора
+        const [qx, qz] = F.p(cx, -hd - 1.3); n.set({ layer: 'white', kind: KIND.matte, color: '#3b464c' }); k.lbox(n, F, cx, y - 0.1, -hd - 0.05, 1.5, 2.5, 0.16); n.set({ layer: 'garageDoor', kind: KIND.matte, color: '#8fa0a6' }); k.lwall(n, F, cx + 0.6, -hd - 0.14, cx - 0.6, -hd - 0.14, y, y + 2.25, 0.35, 0.6, 0.85, 1); n.set({ layer: 'white', kind: KIND.lamp, color: '#ffe0a8' }); k.lbox(n, F, cx, y + 2.6, -hd - 0.22, 0.5, 0.14, 0.24); k.ch.at(qx, qz).pool.pool(qx, qz, k.h, 4.2, [0.5, 0.36, 0.2]); k.targets.push({ x: qx, z: qz, yaw: yaw + Math.PI, k: 1, name: BACK[nm]! });
+      }
     }
   }
   if (o.tower) { // угловая башенка
@@ -181,7 +190,7 @@ export function tower(k: Kit, x: number, z: number, yaw: number, bx: number, bz:
 }
 
 /** Частный дом с двором, забором и садом. */
-export function house(k: Kit, x: number, z: number, yaw: number, lotW: number, lotD: number) {
+export function house(k: Kit, x: number, z: number, yaw: number, lotW: number, lotD: number, rich = false) {
   const r = k.r, F = new Frame(x, z, yaw), w = rand(r, 8, 10.4), d = rand(r, 7.4, 9), two = r() < 0.42, H = two ? 5.7 : 3.1;
   const lz = lotD / 2 - 5.5 - d / 2, lx = rand(r, -1, 1) * Math.max(0, lotW / 2 - w / 2 - 3.6), [hx, hz] = F.p(lx, lz), G = new Frame(hx, hz, yaw), { lo, hi } = k.span(G, w, d);
   const b = k.ch.base(x, z), n = k.ch.near(x, z), y = hi + 0.4, brick = r() < 0.3, color = brick ? '#f0d8c8' : pick(r, ['#f4e6c8', '#cfe3dd', '#f1cfae', '#dfe6d0', '#f6f2e6', '#c9dbe6']), seed = randInt(r, 0, 200), hw = w / 2, hd = d / 2;
@@ -207,6 +216,7 @@ export function house(k: Kit, x: number, z: number, yaw: number, lotW: number, l
   k.pad(F, gx, fd - 3.2, 3.4, 6.6, 'gravel', SURF.dirt, { lift: 0.04 });
   for (let i = 0; i < 4; i++) { const tx = rand(r, -fw + 2, fw - 2), tz = rand(r, -fd + 2, lz - hd - 1.5); const [wx, wz] = P(tx, tz); if (k.col.free(wx, wz, 1.2)) k.tree(wx, wz, rand(r, 0.6, 0.85), pick(r, ['#8fb552', '#7fae48', '#a9c25c'])); }
   for (let i = 0; i < 5; i++) { const [wx, wz] = P(rand(r, -fw + 1, fw - 1), fd - rand(r, 0.7, 1.6)); if (k.col.free(wx, wz, 0.5)) k.bush(wx, wz, rand(r, 0.6, 1)); }
+  { const [ex, ez] = G.p(0, hd + 2.5); k.targets.push({ x: ex, z: ez, yaw, k: rich ? 2 : 0, name: rich ? 'Коттедж' : 'Дача' }); }
   return { F, G, w, d };
 }
 

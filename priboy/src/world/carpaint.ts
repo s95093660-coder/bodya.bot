@@ -14,6 +14,8 @@ export interface CarUniforms {
   /** блеск лака, металлик, перелив, номер плёнки */
   uFinish: { value: THREE.Vector4 };
   uWrapCol: { value: THREE.Color };
+  /** подсветка днища, чёрный — выключена */
+  uNeon: { value: THREE.Color };
   uPlate: { value: THREE.Texture | null };
   uMap: { value: THREE.Texture };
   uMapA: { value: THREE.Vector4 }; uMapB: { value: THREE.Vector4 }; uMapC: { value: THREE.Vector4 };
@@ -26,17 +28,17 @@ const ENV = /* glsl */ `
 uniform float uStudio;
 float strip(vec2 p,vec2 c,vec2 h,float s){ vec2 q=smoothstep(h+s,h-s,abs(p-c)); return q.x*q.y; }
 vec3 envCar(vec3 r){
-  if(uStudio>.5){
+  if(uStudio>.4){
     vec3 c=mix(vec3(.10,.13,.15),vec3(.20,.24,.27),smoothstep(-.05,.9,r.y));
     c+=vec3(.55,.60,.64)*smoothstep(-.01,.07,r.y)*(1.-smoothstep(.10,.40,r.y));
     if(r.y>.04){ vec2 p=r.xz/r.y*2.4; float s=.10+.10*(1.-r.y); c+=vec3(2.7,2.65,2.5)*(strip(p,vec2(-1.55,0.),vec2(.50,3.6),s)+strip(p,vec2(1.55,0.),vec2(.50,3.6),s)); c+=vec3(1.1,1.15,1.2)*strip(p,vec2(0.,5.4),vec2(3.4,.5),s*2.)+vec3(1.1,1.15,1.2)*strip(p,vec2(0.,-5.4),vec2(3.4,.5),s*2.); }
-    return mix(vec3(.030,.038,.042),c,smoothstep(-.05,.035,r.y));
+    return mix(vec3(.030,.038,.042),c,smoothstep(-.05,.035,r.y))*mix(.10,1.,clamp(uStudio*2.222-1.222,0.,1.));
   }
   vec3 up=skyCol(r); up=mix(vec3(dot(up,vec3(.34,.46,.20))),up,.52); float a=atan(r.x,r.z), sil=.055+.030*sin(a*3.+1.)+.022*sin(a*7.+2.);
   vec3 city=mix(uGroundCol*1.1,uHorizon*.50,.35)+vec3(1.,.72,.38)*uNight*(.10+.55*smoothstep(.62,.98,vnoise(vec2(a*16.,r.y*26.))))*step(0.,r.y);
   return mix(uGroundCol*.92,mix(city,up,smoothstep(sil-.05,sil+.07,r.y)),smoothstep(-.14,.0,r.y));
 }`;
-const HEAD = `uniform vec3 uPaint,uPaint2,uWrapCol;uniform vec4 uLights,uWheel,uFinish,uMapA,uMapB,uMapC,uBody;uniform sampler2D uPlate,uMap;flat varying vec4 vCar;varying vec4 vCol;varying vec2 vTuv;varying vec3 vLocal,vLN;${ENV}
+const HEAD = `uniform vec3 uPaint,uPaint2,uWrapCol,uNeon;uniform vec4 uLights,uWheel,uFinish,uMapA,uMapB,uMapC,uBody;uniform sampler2D uPlate,uMap;flat varying vec4 vCar;varying vec4 vCol;varying vec2 vTuv;varying vec3 vLocal,vLN;${ENV}
 /** Карта мелких деталей: вид сбоку, сверху, спереди и сзади на одной картинке. */
 float detail(){
   if(vCar.z<.5) return .8;
@@ -114,7 +116,8 @@ vec3 steerTurn(vec3 p,float a,float k){ vec3 u=normalize(vec3(0.,1.,-k)); float 
       else if(gK>9.5&&gK<10.5) outgoingLight+=vec3(.08,.25,1.)*uLights.w*5.*step(.5,fract(uTime*2.2+.5))+envCar(R)*.08;
       else if(gK>10.5&&gK<11.5) outgoingLight+=envCar(R)*(.05+.4*pow(1.-nv,3.5))+vec3(1.,.5,.05)*(abs(uLights.z)>1.5?1.:step(.5,uLights.z*sign(vLocal.x)))*2.6*step(.5,fract(uTime*1.6));
       else if(gK>12.5&&gK<13.5) outgoingLight=mix(outgoingLight,envCar(R),(.05+.7*pow(1.-nv,4.))*rx)+uSunCol*pow(sp,160.)*1.6*day*rx;
-      else if(gK>13.5&&gK<14.5){ vec3 ec=envCar(normalize(mix(R,N,.25))); outgoingLight=mix(outgoingLight*.55,ec*(vCol.rgb*.85+.10),.62*rx)+uSunCol*vCol.rgb*pow(sp,34.)*.9*day*rx; }`,
+      else if(gK>13.5&&gK<14.5){ vec3 ec=envCar(normalize(mix(R,N,.25))); outgoingLight=mix(outgoingLight*.55,ec*(vCol.rgb*.85+.10),.62*rx)+uSunCol*vCol.rgb*pow(sp,34.)*.9*day*rx; }
+      outgoingLight+=uNeon*(diffuseColor.rgb*1.1+.10)*smoothstep(uBody.w*.95,.06,vLocal.y)*(.75-.45*normalize(vLN).y)*(.06+1.5*uNight);`,
   });
   const base = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { base.call(m, s, r); s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${VERTN}`).replace('vLN=objectNormal;', 'vLN=normal;'); };
   return m;

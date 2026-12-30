@@ -5,6 +5,7 @@ import { CLOTH, CLOTHES, FACES, HAIR_COLORS, HAIRS, RARITY, SHAPES, SKIN_SET, SK
 import { STATIONS } from '../audio/radio';
 import { CARS, SPEC, type CarSpec } from '../entities/carspec';
 import { CarVisual, randomPlate, type CarStyle } from '../entities/carvisual';
+import type { View } from '../game/studio';
 import type { Mode } from '../entities/rig';
 import { perf } from '../game/carbody';
 import type { Quality } from '../game/gfx';
@@ -40,7 +41,7 @@ const toPhone = (ui: UI) => () => ui.open('phone');
 export function rewardText(r: Reward): string {
   return [r.rub ? rub(r.rub) : '', r.pearl ? pearls(r.pearl) : '', r.cloth ? CLOTH[r.cloth].name : '', r.fuel ? 'полный бак' : ''].filter(Boolean).join(' + ');
 }
-const TYPICAL: Record<JobId, number> = { loader: 80, courier: 550, fisher: 0, taxi: 780, bus: 320, medic: 1300, trucker: 1500, police: 0 };
+const TYPICAL: Record<JobId, number> = { loader: 80, courier: 550, fisher: 0, taxi: 780, mech: 0, bus: 320, medic: 1300, fire: 800, trucker: 1500, police: 0 };
 /** Средняя выплата за одно задание с учётом разряда. */
 export function avgPay(id: JobId, rank: number, vip: boolean): number { const j = JOB[id]; if (id === 'fisher') return Math.round(260 * (1 + 0.05 * (rank - 1)) * (vip ? 1.25 : 1)); return Math.round(((j.base + (j.per100 * TYPICAL[id]) / 100) * (1 + j.bonus * 0.7) * (1 + 0.05 * (rank - 1)) * (vip ? 1.25 : 1)) / 10) * 10; }
 const carStats = (id: string, p?: Record<Part, number>) => {
@@ -58,7 +59,9 @@ const APPS: [string, string, string, string][] = [
 ];
 
 /** Ракурс студии: чем больше машина, тем дальше камера. */
-const viewOf = (s: CarSpec) => ({ h: s.H * 0.44, d: Math.max(s.L, s.H * 2) * 2.05, fov: 26, p: 0.16 });
+const viewOf = (s: CarSpec): View => ({ h: s.H * 0.44, d: 1, fov: 26, p: 0.16 });
+/** Мастерская показывает то, что меняют: колесо, спойлер, стёкла, подсветку. */
+const tuneView = (s: CarSpec, tab: string): View => (tab === 'rim' ? { h: s.R + 0.1, d: 0.44, fov: 26, p: 0.07, z: s.L / 2 - s.fo, a: 1.14 } : tab === 'spoiler' ? { h: s.H * 0.62, d: 0.74, fov: 26, p: 0.24, z: -s.L * 0.2, a: 2.45 } : tab === 'tint' ? { h: s.H * 0.68, d: 0.66, fov: 26, p: 0.1, a: 1.2 } : tab === 'neon' ? { h: s.H * 0.4, d: 0.96, fov: 26, p: 0.09, a: 0.9 } : viewOf(s));
 /** Насколько два цвета непохожи. */
 const near = (a: string, b: string) => { const f = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), x = f(a), y = f(b); return x.reduce((q, v, i) => q + (v - y[i]) ** 2, 0); };
 
@@ -171,7 +174,7 @@ export const panels: Record<string, Make> = {
     type T = 'paint' | 'finish' | 'wrap' | 'rim' | 'spoiler' | 'tint' | 'neon'; interface Pick { t: T; v: string | number; cost: number; pearl?: number }
     g.syncCar(); let tab = 'parts', pick: Pick | null = null, wc = g.save.cars[v.owned].wrapC || WRAP_COLORS[1]; const i = v.owned, c = () => g.save.cars[i], P = CAR_PRICE[v.spec.id].price, moto = v.spec.cls === 'moto', ST = g.studio, V = new CarVisual(v.spec, g.styleOf(c()) as CarStyle);
     const TABS: [string, string][] = [['parts', 'Детали'], ['paint', 'Краска'], ['finish', 'Отделка'], ['wrap', 'Плёнка'], ['rim', 'Диски'], ['spoiler', 'Спойлер'], ['tint', 'Стёкла'], ['neon', 'Подсветка']], noMoto = ['spoiler', 'rim', 'tint'];
-    const show = () => { const o = { ...c() }; if (pick) { if (pick.t === 'paint') o.paint = pick.v as string; else if (pick.t === 'neon') o.neon = pick.v as string; else if (pick.t === 'finish') o.fin = pick.v as number; else if (pick.t === 'wrap') { o.wrap = pick.v as number; o.wrapC = pick.v ? wc : ''; } else o[pick.t] = pick.v as number; } V.apply({ ...g.styleOf(o), neon: o.neon } as CarStyle); ST.glow(o.neon || '#25c2b7'); };
+    const show = () => { const o = { ...c() }; if (pick) { if (pick.t === 'paint') o.paint = pick.v as string; else if (pick.t === 'neon') o.neon = pick.v as string; else if (pick.t === 'finish') o.fin = pick.v as number; else if (pick.t === 'wrap') { o.wrap = pick.v as number; o.wrapC = pick.v ? wc : ''; } else o[pick.t] = pick.v as number; } V.apply({ ...g.styleOf(o), neon: o.neon } as CarStyle); ST.under(o.neon); ST.glow(tab === 'neon' && o.neon ? o.neon : '#25c2b7'); };
     const cur = (t: T): string | number => (t === 'finish' ? c().fin : c()[t]), on = (t: T, x: string | number) => (pick?.t === t ? pick.v : cur(t)) === x, set = (t: T, x: string | number, p: { price: number; pearl?: number }) => { pick = x === cur(t) && !(t === 'wrap' && x && wc !== c().wrapC) ? null : { t, v: x, cost: p.price, pearl: p.pearl }; show(); ui.refresh(); };
     const card = (t: T, x: string | number, name: string, p: { price: number; pearl?: number }, dot = '') => `<button class="card${on(t, x) ? ' on' : ''}" data-a="pick:${t}|${x}"><span style="display:flex;gap:8px;align-items:center">${dot ? `<i style="width:24px;height:24px;flex:none;border-radius:50%;background:${dot};box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.3)"></i>` : ''}${name}</span>${cur(t) === x ? '<small>Стоит сейчас</small>' : p.price || p.pearl ? price(p.price, p.pearl) : '<small>Бесплатно</small>'}</button>`;
     const buy = () => { if (!pick) return; const p = pick, r = p.t === 'paint' || p.t === 'neon' ? g.act({ t: p.t, i, c: String(p.v) }) : p.t === 'wrap' ? g.act({ t: 'wrap', i, n: Number(p.v), c: wc }) : g.act({ t: p.t, i, n: Number(p.v) }); if (r.ok) { pick = null; g.audio.sfx(p.t === 'paint' || p.t === 'finish' || p.t === 'wrap' ? 'spray' : 'wrench'); g.refreshOwn(); show(); ui.refresh(); } };
@@ -183,11 +186,11 @@ export const panels: Record<string, Make> = {
         if (tab === 'parts') { h += `${o.hp < 99.5 ? row(tile('heart', 'var(--coral)'), 'Кузов', `Целость ${Math.round(o.hp)}%`, btn('fix', `Починить за ${rub(rc)}`, 'go s')) : ''}${PARTS.map((p) => { const l = o.parts[p.id]; return row(tile(p.icon, 'var(--sky)'), p.name, `${p.about}<br>Ступень ${l} из ${PART_MAX}`, l >= PART_MAX ? '<span class="lock">Максимум</span>' : btn('part:' + p.id, rub(partCost(P, l + 1)), 'aq s')); }).join('')}${carStats(o.id, o.parts)}`; return h; }
         const L = tab === 'paint' ? PAINTS.map((p) => card('paint', p.c, p.name, p, p.c)) : tab === 'neon' ? NEONS.map((p) => card('neon', p.c, p.name, p, p.c || 'none')) : tab === 'finish' ? FINISHES.map((p, k) => card('finish', k, p.name, p)) : tab === 'wrap' ? WRAPS.map((p, k) => card('wrap', k, p.name, p)) : tab === 'tint' ? TINTS.map((p, k) => card('tint', k, p.name, p)) : tab === 'rim' ? RIMS.map((n, k) => card('rim', k, n, costOf('rim', k))) : SPOILERS.map((n, k) => card('spoiler', k, n, costOf('spoiler', k)));
         if (tab === 'wrap') h += `<div class="sec">Цвет плёнки</div><div class="sw">${WRAP_COLORS.map((x) => `<button class="swt${x === wc ? ' on' : ''}" style="--c:${x}" data-a="wc:${x}" aria-label="Цвет плёнки"></button>`).join('')}</div>`;
-        return `${h}<div class="grid2">${L.join('')}</div>${tab === 'neon' ? '<p class="note">Подсветку лучше видно ночью.</p>' : ''}`;
+        return `${h}<div class="grid2">${L.join('')}</div>`;
       },
       foot: () => (pick ? btn('undo', 'Отменить') + btn('apply', pick.pearl ? `Поставить за ${pearls(pick.pearl)}` : pick.cost ? `Поставить за ${rub(pick.cost)}` : 'Снять', 'go wide') : `<span class="note" style="margin:0">Крути машину пальцем, выбирай и смотри сразу.</span>`),
       acts: {
-        tab: (t) => { tab = t; pick = null; show(); ST.view(t === 'rim' ? { h: 0.42, d: v.spec.L * 1.5, fov: 24, p: 0.05 } : viewOf(v.spec)); ui.refresh(); }, undo: () => { pick = null; show(); ui.refresh(); }, apply: buy, wc: (x) => { wc = x; const k = pick?.t === 'wrap' ? +pick.v : c().wrap || 1; set('wrap', k, WRAPS[k]); },
+        tab: (t) => { tab = t; pick = null; show(); ST.view(tuneView(v.spec, t)); ST.night(t === 'neon'); ui.refresh(); }, undo: () => { pick = null; show(); ui.refresh(); }, apply: buy, wc: (x) => { wc = x; const k = pick?.t === 'wrap' ? +pick.v : c().wrap || 1; set('wrap', k, WRAPS[k]); },
         fix: () => { if (g.act({ t: 'repair', i }).ok) { g.refreshOwn(); g.audio.sfx('wrench'); } }, part: (p) => { if (g.act({ t: 'part', i, p: p as Part }).ok) { g.refreshOwn(); g.audio.sfx('wrench'); } },
         pick: (a) => { const [t, x] = a.split('|') as [T, string], k = t === 'paint' || t === 'neon' ? x : +x; set(t, k, costOf(t, k)); },
       },
