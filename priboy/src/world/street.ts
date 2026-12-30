@@ -42,7 +42,7 @@ export function streetProps(k: Kit, roads: RoadNet, stops: Stop[]) {
         if (nearStop(p.x, p.z, 5.5)) continue;
         const i = Math.round(s / 10.5);
         if (i % 4 === 3) { const q = beside(e, s, sg * (hw + 4.2)); k.bench(q.x, q.z, yawTo(q.dz * sg, -q.dx * sg)); k.bin(q.x + q.dx * 1.5, q.z + q.dz * 1.5); }
-        else { grate(k, p.x, p.z); k.tree(p.x, p.z, 0.95, 'plane'); }
+        else { grate(k, p.x, p.z); k.tree(p.x, p.z, 0.95, 'plane'); k.poles.push({ x: p.x, z: p.z, y: k.h(p.x, p.z), yaw: 0, kind: 'plane' }); }
         if (i % 4 === 1) { const q = beside(e, s + 5.2, sg * (hw + 1.2)); if (!nearStop(q.x, q.z, 5)) k.lamp(q.x, q.z, 0, 'park'); }
       }
       continue;

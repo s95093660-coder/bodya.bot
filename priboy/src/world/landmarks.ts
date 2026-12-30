@@ -1,4 +1,5 @@
 // Узнаваемые места города. Каждая функция возвращает точки, нужные геймплею.
+import { shopSeed } from './surfaces';
 import { TAU, lerp, noise2, pick, rand, randInt } from '../core/math';
 import { SIGN } from './atlas';
 import { MeshBuilder, type P3 } from './builder';
@@ -169,7 +170,7 @@ export function gasStation(k: Kit, F: Frame) {
   b.set({ layer: 'white', kind: G, color: '#25c2b7' }); k.lbox(b, F, 0, y + 5.1, 3, 19, 0.95, 11, { bottom: true, s0: 0.95 }); b.set({ layer: 'white', kind: G, color: '#fbfaf4' }); k.lbox(b, F, 0, y + 5.3, 3, 19.08, 0.3, 11.08); b.set({ layer: 'white', kind: KIND.lamp, color: '#fff2d6' }); for (const q of [-6, 0, 6]) b.quad(F.v(q - 1.1, y + 5.08, 1.8), F.v(q + 1.1, y + 5.08, 1.8), F.v(q + 1.1, y + 5.08, 4.2), F.v(q - 1.1, y + 5.08, 4.2));
   for (const q of [-5, 5]) { b.set({ layer: 'white', kind: G, color: '#fbfaf4' }); b.beam(F.v(q, y, 3), F.v(q, y + 5.2, 3), 0.42); const [px, pz] = F.p(q, 3); k.col.post(px, pz, 0.3, y + 5); b.set({ layer: 'concrete', kind: M, color: '#d9d5cc' }); k.lbox(b, F, q, y - 0.05, 3, 1.3, 0.2, 5); for (const e of [-1.5, 1.5]) { n.set({ layer: 'white', kind: G, color: '#ff5a3c' }); k.lbox(n, F, q, y + 0.1, 3 + e, 0.62, 1.7, 0.95); n.set({ layer: 'curtain', kind: KIND.facade, color: '#ffffff', seed: 2 }); k.lwall(n, F, q + 0.32, 3 + e + 0.3, q + 0.32, 3 + e - 0.3, y + 1.05, y + 1.55, 0.4, 0.4); k.lwall(n, F, q - 0.32, 3 + e - 0.3, q - 0.32, 3 + e + 0.3, y + 1.05, y + 1.55, 0.4, 0.4); } k.solid(F, q, 3, 0.9, 4.2, y - 1, y + 2); }
   const g: [number, number, number] = [0.6, 0.55, 0.42]; const [gx, gz] = F.p(0, 3); k.ch.at(gx, gz).pool.pool(gx, gz, k.h, 13, g);
-  walls(k, b, F, 0, -8, 15, 6, y, y + 3.6, 'shopfront', 3, 1, '#ffffff', 6, 0.85, 1); b.set({ layer: 'white', kind: M, color: '#25c2b7' }); k.lbox(b, F, 0, y + 3.6, -8, 15.6, 0.5, 6.6, { bottom: true }); k.sign(b, F, 0, y + 3.7, -4.7, 6, SIGN['АЗС «ШТИЛЬ»']); k.solid(F, 0, -8, 15, 6, y - 1, y + 4); k.footprint(F, 15, 6, 'b', 0, -8);
+  walls(k, b, F, 0, -8, 15, 6, y, y + 3.6, 'shopfront', 3, 1, '#ffffff', shopSeed('grocery', 0, 4), 0.85, 1); b.set({ layer: 'white', kind: M, color: '#25c2b7' }); k.lbox(b, F, 0, y + 3.6, -8, 15.6, 0.5, 6.6, { bottom: true }); k.sign(b, F, 0, y + 3.7, -4.7, 6, SIGN['АЗС «ШТИЛЬ»']); k.solid(F, 0, -8, 15, 6, y - 1, y + 4); k.footprint(F, 15, 6, 'b', 0, -8);
   b.set({ layer: 'white', kind: M, color: '#0d3b4f' }); const [tx, tz] = F.p(-15.5, 11.5); b.box(tx, y, tz, 2.6, 6.6, 0.5, F.yaw); k.sign(b, F, -15.5, y + 5.4, 11.8, 2.5, SIGN['АЗС «ШТИЛЬ»'], false); k.col.box(tx, tz, 2.6, 0.5, F.yaw, y, y + 6.6);
   return { pump: F.p(0, 3), pumps: [F.p(-7.4, 3), F.p(-2.4, 3), F.p(2.4, 3), F.p(7.4, 3)] };
 }

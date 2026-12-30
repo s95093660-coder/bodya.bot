@@ -211,7 +211,7 @@ export class Flora {
       const dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz); if (d - c.r > o.far) continue; const cy = (c.y0 + c.y1) / 2, keep = Math.hypot(c.x - o.fx, c.z - o.fz) - c.r < o.shadowR; let seen = true; const mg = c.r + 2.5 + d * 0.055; for (let q = 0; q < 6 && seen; q++) { const n = pl[q].normal; if (n.x * c.x + n.y * cy + n.z * c.z + pl[q].constant < -mg) seen = false; } if (!seen && !keep) continue;
       for (let e = 0; e < c.k.length; e++) {
         const k = K[c.k[e]], i = c.i[e], M = k.M, a = i * 16, x = M[a + 12], y = M[a + 13], z = M[a + 14], ex = x - p.x, ey = y + k.def.H * 0.5 - p.y, ez = z - p.z, dd = Math.sqrt(ex * ex + ey * ey + ez * ez); if (dd > o.far) continue; const R = Math.max(k.def.R, k.def.H * 0.6) * 1.3; let vis = true; for (let q = 0; q < 6 && vis; q++) { const n = pl[q].normal; if (n.x * x + n.y * (y + k.def.H * 0.5) + n.z * z + pl[q].constant < -(R + 1 + dd * 0.055)) vis = false; }
-        if (!vis && Math.hypot(x - o.fx, z - o.fz) > o.shadowR + 6) continue; const f = k.def.far ?? 1, lod = dd < o.near * f ? 0 : dd < o.mid * f ? 1 : 2; if (lod === 2 && f < 0.7 && dd > o.far * 0.3) continue;
+        if (!vis && Math.hypot(x - o.fx, z - o.fz) > o.shadowR + 6) continue; const f = k.def.far ?? 1, lod = dd < o.near * f ? 0 : dd < o.mid * f ? 1 : 2; if (lod === 2 && f < 0.7 && dd > o.mid + 60) continue;
         const im = k.mesh[lod], t = k.cnt[lod]++, D = im.instanceMatrix.array as Float32Array, b16 = t * 16; for (let q = 0; q < 16; q++) D[b16 + q] = M[a + q]; const Cd = im.instanceColor!.array as Float32Array; Cd[t * 3] = k.C[i * 3]; Cd[t * 3 + 1] = k.C[i * 3 + 1]; Cd[t * 3 + 2] = k.C[i * 3 + 2];
       }
     }

@@ -13,7 +13,7 @@ export const LAYERS = [
   'corrugated', 'garageDoor', 'container', 'roofTile', 'roofFelt', 'roofMetal', 'wood', 'fenceWave', 'fencePicket',
   'mosaicFish', 'mosaicSun', 'mosaicShip', 'muralWhale', 'muralLight',
   'bill1', 'bill2', 'bill3', 'bill4',
-  'signs0', 'signs1', 'signs2', 'signs3', 'signs4', 'signs5', 'signs6', 'signs7',
+  'signs0', 'signs1', 'signs2', 'signs3', 'signs4', 'signs5', 'signs6', 'signs7', 'signs8', 'signs9', 'signs10',
   'clock', 'hatch', 'court', 'parking', 'bark', 'leaf', 'rock',
   'lawn',
 ] as const;
@@ -30,6 +30,9 @@ export const SIGNS = [
   ['КУРЬЕРЫ «СТРИЖ»', '#ffd23f', '#20180a'], ['ТАКСОПАРК', '#141414', '#ffd23f'], ['ПОРТ ПРИБОЙСК', '#0b3240', '#ffb36b'], ['ПЕКАРНЯ', '#a65a2e', '#fff0d2'],
   ['КИНОТЕАТР «МАЯК»', '#2a1740', '#ff9ad5'], ['ТЦ «ГАВАНЬ»', '#e8f6f2', '#0f6f86'], ['СПОРТЗАЛ', '#1d1f24', '#b6ff5c'], ['РЕСТОРАН «ШТОРМ»', '#401a16', '#ffcf8f'],
   ['ПОЖАРНАЯ ЧАСТЬ', '#b8271b', '#ffffff'], ['РАЗБОРКА', '#33302c', '#ffb13d'], ['ЦЕНТР ЗАНЯТОСТИ', '#1d6a80', '#ffffff'], ['АВТОЗАПЧАСТИ', '#22384a', '#8fd6ff'],
+  ['БАРБЕРШОП', '#1b2226', '#f2d9a6'], ['СВЯЗЬ', '#2d3f8f', '#ffffff'], ['ПИЦЦА', '#b3261e', '#fff1d8'], ['КАФЕ «ЧАЙКА»', '#f3efe4', '#17586a'],
+  ['СУВЕНИРЫ', '#17897f', '#fff6d9'], ['КВАС', '#f2b631', '#5a2a10'], ['МОРОЖЕНОЕ', '#f7dfe6', '#b3325c'], ['ФРУКТЫ', '#3f8f3a', '#fff7d6'],
+  ['ПРОКАТ', '#ff7a45', '#ffffff'], ['СТОЛОВАЯ №5', '#e9e2cf', '#a3301f'], ['КНИГИ', '#4a2c3a', '#ffe2c2'], ['РЫНОК', '#8a3a1e', '#ffe9c4'],
 ] as const;
 export const signLayer = (i: number): { layer: number; v0: number; v1: number } => {
   const layer = LAYER.signs0 + Math.floor(i / 4);
@@ -465,7 +468,7 @@ const DRAW: Record<LayerName, (p: Pen) => void> = {
   bill3: (p) => billboard(p, ['#17110d', '#7a2417'], 'КАТРАН GT', 'АКУЛА НА ДОРОГЕ', '#ffd9c2', 'shark'),
   bill4: (p) => billboard(p, ['#1a5d3a', '#8fd06a'], 'ЭКОПАРК', 'СОСНЫ. МОРЕ. ТЫ.', '#f7ffe9', 'tree'),
   signs0: (p) => signs(p, 0), signs1: (p) => signs(p, 4), signs2: (p) => signs(p, 8), signs3: (p) => signs(p, 12),
-  signs4: (p) => signs(p, 16), signs5: (p) => signs(p, 20), signs6: (p) => signs(p, 24), signs7: (p) => signs(p, 28),
+  signs4: (p) => signs(p, 16), signs5: (p) => signs(p, 20), signs6: (p) => signs(p, 24), signs7: (p) => signs(p, 28), signs8: (p) => signs(p, 32), signs9: (p) => signs(p, 36), signs10: (p) => signs(p, 40),
   clock: ({ c, m }) => {
     fill(c, '#e9dfc9');
     c.fillStyle = '#26343c'; c.beginPath(); c.arc(128, 128, 116, 0, TAU); c.fill();

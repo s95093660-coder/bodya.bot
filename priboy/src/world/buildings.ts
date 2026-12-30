@@ -5,6 +5,8 @@ import type { MeshBuilder } from './builder';
 import { KIND } from './materials';
 import { Frame, Kit } from './kit';
 import { SURF } from './ground';
+import { shopSeed } from './surfaces';
+import { type Decor, dress, inside, storefront, type SignName } from './decor';
 
 const PANEL = ['#e8d9bd', '#dfe3dc', '#e9c9a4', '#cdd9c4', '#e3bfa4', '#d5dbe0', '#ead9a8'];
 const ACCENT = ['#3f9aa0', '#d9674a', '#e0a53c', '#5e87b0', '#7a9a55', '#c25e4a', '#f2efe6'];
@@ -17,10 +19,10 @@ function runs<T>(n: number, f: (i: number) => T, cb: (v: T, a: number, b: number
   for (let i = 1; i <= n; i++) if (i === n || f(i) !== f(s)) { cb(f(s), s, i); s = i; }
 }
 interface WallSpec { x0: number; z0: number; x1: number; z1: number; bays: number }
-function facade(k: Kit, b: MeshBuilder, F: Frame, w: WallSpec, y0: number, y1: number, floors: number, color: string, seed: number, f: (i: number) => LayerName, s0 = 1, s1 = s0) {
+function facade(k: Kit, b: MeshBuilder, F: Frame, w: WallSpec, y0: number, y1: number, floors: number, color: string, seed: number, f: (i: number) => LayerName, s0 = 1, s1 = s0, sd?: (i: number, layer: LayerName) => number) {
   runs(w.bays, f, (layer, a, c) => {
     const t0 = a / w.bays, t1 = c / w.bays;
-    b.set({ layer, kind: KIND.facade, color, seed: seed + a });
+    b.set({ layer, kind: KIND.facade, color, seed: sd ? sd(a, layer) : (seed + a) % 240 });
     k.lwall(b, F, w.x0 + (w.x1 - w.x0) * t0, w.z0 + (w.z1 - w.z0) * t0, w.x0 + (w.x1 - w.x0) * t1, w.z0 + (w.z1 - w.z0) * t1, y0, y1, c - a, floors, s0, s1);
   });
 }
@@ -43,9 +45,26 @@ function rooftop(k: Kit, F: Frame, w: number, d: number, y: number) {
     b.beam(F.v(ax, y, az), F.v(ax, y + 3.4, az), 0.06); b.beam(F.v(ax - 0.8, y + 3, az), F.v(ax + 0.8, y + 3, az), 0.045); b.beam(F.v(ax - 0.5, y + 2.5, az), F.v(ax + 0.5, y + 2.5, az), 0.045);
   }
 }
-function acUnits(k: Kit, F: Frame, w: number, z: number, y: number, floors: number, fh: number, n: number) {
-  const r = k.r, b = k.ch.near(F.x, F.z);
-  for (let i = 0; i < n; i++) { b.set({ layer: 'white', kind: KIND.matte, color: '#eceae3' }); const lx = rand(r, -w / 2 + 1, w / 2 - 1); k.lbox(b, F, lx, y + fh * randInt(r, 1, floors - 1) + 0.35, z + 0.18, 0.8, 0.55, 0.36, { bottom: true }); }
+/** Панельный дом обжит: сплит-системы, тарелки, самодельное остекление, бельё, жёлтая газовая труба и покрышки-клумбы у подъездов. */
+function dressPanel(D: Decor, o: { w: number; d: number; bays: number; floors: number; BW: number; FH: number; y: number; top: number; lo: number; acc: string; pat: string[] }) {
+  const { w, d, bays, floors, BW, FH, y, top } = o, hw = w / 2, hd = d / 2, r = D.r, k = D.k, b = D.b, A = D.wall(-hw, hd, hw, hd), B = D.wall(hw, -hd, -hw, -hd), W = (t: string) => (t === 'panelA' ? 1.58 : t === 'panelB' ? 2.2 : 0);
+  A.windows({ L: w, bays, y, fh: FH, floors, w: 0, h: 1.18, sill: 0.9, wide: (i) => W(o.pat[i % 6]), trim: '#e6e8e6', style: 'plain', ac: 0.24, dish: 0.07, flowers: 0.05 });
+  B.windows({ L: w, bays, y, fh: FH, floors, w: 0, h: 1.18, sill: 0.9, wide: (i) => (i % 6 === 2 ? 0 : W(i % 3 === 1 ? 'panelA' : 'panelB')), trim: '#e6e8e6', style: 'plain', ac: 0.16, dish: 0.09, flowers: 0.05 });
+  for (let i = 0; i < bays; i++) if (o.pat[i % 6] === 'L') for (let f = 1; f < floors; f++) {
+    const cx = -hw + (i + 0.5) * BW, by = y + f * FH, ww = BW - 0.12, z = 1.15, q = r();
+    if (q < 0.42) { b.set({ layer: 'loggia', kind: KIND.facade, color: pick(r, ['#f4f2ec', '#d9d2c2', '#9fb3b8', '#c9a98a', '#e8dcc0', '#7f8f8a', '#b9c7cf']), seed: randInt(r, 0, 230) }); k.lwall(b, D.F, cx - ww / 2, hd + z + 0.04, cx + ww / 2, hd + z + 0.04, by - 0.02, by + FH - 0.06, 1, 1); }
+    if (r() < 0.2) { for (const s of [-1.25, 1.25]) A.beam([cx + s, by + 1.32, z], [cx + s, by + 1.36, z + 0.55], 0.03, '#7d8486'); A.laundry(cx - 1.25, cx + 1.25, by + 1.36, z + 0.5, 0.9); } else if (r() < 0.16) A.flowerBox(cx, by + 1.02, z + 0.16, 2.2); else if (r() < 0.12) A.at(0, z).dish(cx + 0.8, by + 1.5);
+  }
+  // газ по фасаду во дворе и водостоки по углам
+  const gy = y + 2.62, yl = '#e2b63c'; let from = -hw + 0.4; for (let i = 2; i <= bays + 6; i += 6) { const cx = i < bays ? -hw + (i + 0.5) * BW : hw + 2, to = Math.min(hw - 0.4, cx - 2); if (to > from) { B.beam([from, gy, 0.12], [to, gy, 0.12], 0.06, yl); for (let x = from + 1.6; x < to; x += BW) B.beam([x, gy, 0.12], [x, gy + 0.55, 0.12], 0.045, yl); } from = cx + 2; }
+  for (const s of [-1, 1]) { A.pipe(s * (hw - 0.22), o.lo, top + 0.1, '#aeb3b0'); B.pipe(s * (hw - 0.22), o.lo, top + 0.1, '#aeb3b0'); }
+  for (let i = 2; i < bays; i += 6) { // подъезд: фонарь, домофон, доска объявлений, клумбы
+    const cx = -hw + (i + 0.5) * BW, X = -cx; B.lamp(cx, y + 2.3, 0.35, 0.1, '#ffe1ad', [1, 0.74, 0.44], 1, 6); B.box(cx + 0.98, y + 1.2, 0.05, 0.16, 0.3, 0.06, '#3a4448'); B.box(cx - 1.25, y + 1.15, 0.05, 0.7, 0.5, 0.05, '#7a5a3c', { layer: 'wood' }); for (let q = 0; q < 5; q++) B.box(cx - 1.48 + (q % 3) * 0.2, y + 1.2 + (q > 2 ? 0.22 : 0), 0.085, 0.15, 0.19, 0.01, pick(r, ['#ffffff', '#fff2b8', '#cfe6f2']));
+    const cs = ['#e8486a', '#3f9aa0', '#ffc44d', '#f4f1e8', '#7a9a55']; for (const s of [-1, 1]) for (let q = 0; q < 3; q++) { const lx = X + s * (2.7 + q * 1.15), lz = -hd - 1.35; if (D.free(lx, lz, 0.1)) D.tyre(lx, lz, cs[(q + i + (s > 0 ? 2 : 0)) % 5]); }
+  }
+  // машинное отделение лифта и вентиляция
+  if (floors > 6) for (let i = 2; i < bays; i += 6) { const X = -(-hw + (i + 0.5) * BW); D.box(X, top, -1.5, 3.4, 2.7, 4.4, '#d9d3c4', { layer: 'panelBlank', s0: 0.85 }); D.box(X, top + 2.7, -1.5, 3.8, 0.18, 4.8, '#a9a49a', { layer: 'concrete', bottom: true }); D.box(X, top + 0.1, 0.73, 0.9, 2, 0.06, '#5f7f8a'); }
+  for (let i = 0; i < bays / 4; i++) D.cyl(rand(r, -hw + 1, hw - 1), top + 0.1, rand(r, -hd + 1.5, hd - 1.5), 0.28, 0.28, 0.9, '#c9c4b8', 8), D.cyl(rand(r, -hw + 1, hw - 1), top + 0.1, rand(r, -hd + 1.5, hd - 1.5), 0.2, 0.2, 1.2, '#b3b8b8', 8);
 }
 
 /** Панельный дом. Лицевая сторона (+z) — на улицу, подъезды во дворе. */
@@ -96,26 +115,47 @@ export function panelBlock(k: Kit, x: number, z: number, yaw: number, bays: numb
     }
   }
   flatRoof(k, F, w, d, top + 0.1, color); rooftop(k, F, w, d, top + 0.1);
-  acUnits(k, F, w, hd, y, floors, FH, Math.round(bays * 0.5));
+  dress(k, F, w / 2, 105, (D) => dressPanel(D, { w, d, bays, floors, BW, FH, y, top, lo, acc, pat }));
   k.solid(F, 0, 0, w + 0.2, d + 0.2, lo - 1, top); k.footprint(F, w, d);
   return { F, w, d, y, top };
 }
 
-const SHOPS = ['ПРОДУКТЫ', 'АПТЕКА', 'КОФЕ', 'ЦВЕТЫ', 'ПЕКАРНЯ', 'ОДЕЖДА', 'ШАУРМА', 'РЕСТОРАН «ШТОРМ»'] as const;
+const SHOPS = ['ПРОДУКТЫ', 'АПТЕКА', 'КОФЕ', 'ЦВЕТЫ', 'ПЕКАРНЯ', 'ОДЕЖДА', 'ШАУРМА', 'РЕСТОРАН «ШТОРМ»', 'БАРБЕРШОП', 'СВЯЗЬ', 'ПИЦЦА', 'КАФЕ «ЧАЙКА»', 'СУВЕНИРЫ', 'СТОЛОВАЯ №5'] as const;
 /** Лавки, в которые можно попасть со двора. */
 const BACK: Partial<Record<string, string>> = { 'ПРОДУКТЫ': 'Продуктовый', 'АПТЕКА': 'Аптека', 'ОДЕЖДА': 'Магазин одежды', 'ЦВЕТЫ': 'Цветочный' };
 const AWN: [string, string][] = [['#ff5a3c', '#fff3e0'], ['#1f8f8a', '#f2fff9'], ['#e0a53c', '#fffaf0'], ['#7b2d5b', '#ffe6f1'], ['#2f5f8a', '#f0f7ff']];
 
+/** Лепнина и балконы старого города: наличники, фронтоны, сухарики под карнизом, цветы на перилах, слуховые окна. */
+function dressStalin(D: Decor, o: { w: number; d: number; bays: number; eb: number; floors: number; BW: number; FH: number; y: number; y1: number; y2: number; ry: number; rh: number; lo: number; color: string; tower: number }) {
+  const { w, d, bays, eb, floors, BW, FH, y, y1, y2, ry, rh } = o, hw = w / 2, hd = d / 2, r = D.r, T = '#fff6e4', mid = Math.max(1, floors - 2), bal = (i: number) => i >= 1 && i < bays - 1 && (i - 1) % 3 === 0;
+  const walls = [[D.wall(-hw, hd, hw, hd), w, bays, true], [D.wall(hw, hd, hw, -hd), d, eb, true], [D.wall(-hw, -hd, -hw, hd), d, eb, true], [D.wall(hw, -hd, -hw, -hd), w, bays, false]] as [Decor, number, number, boolean][];
+  walls.forEach(([A, L, n, face], q) => {
+    A.windows({ L, bays: n, y: y1, fh: FH, floors: mid, w: 1.31, h: 1.97, sill: 0.73, trim: T, style: face ? 'classic' : 'plain', ac: face ? 0.03 : 0.12, dish: face ? 0 : 0.05, flowers: face ? 0.14 : 0.04, skip: q ? undefined : (i) => bal(i) });
+    A.windows({ L, bays: n, y: y2 - FH, fh: FH, floors: 1, w: 1.26, h: 2.2, sill: 0.65, trim: T, style: 'plain', flowers: face ? 0.12 : 0 }); if (!face) return;
+    A.box(0, y2 - FH - 0.14, 0.09, L + 0.2, 0.2, 0.2, T, { bottom: true, s0: 0.8 }); for (let x = -L / 2 + 0.3; x < L / 2; x += 0.62) A.box(x, y2 + 0.9, 0.2, 0.24, 0.26, 0.36, T, { bottom: true, top: false, s0: 0.8 });
+  });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let q = 0, yy = y1 + 0.3; yy < y2 - 0.3; q++, yy += 0.52) D.box(sx * (hw - 0.15), yy, sz * (hd - 0.15), q % 2 ? 0.98 : 0.84, 0.44, q % 2 ? 0.84 : 0.98, T, { layer: 'plaster', s0: 0.92 });
+  const A = walls[0][0], C = walls[3][0];
+  for (let i = 1; i < bays - 1; i += 3) for (let f = 0; f < floors - 2; f++) {
+    const cx = -hw + (i + 0.5) * BW, by = y1 + f * FH + 0.1; for (const s of [-0.95, 0.95]) { A.box(cx + s, by - 0.2, 0.42, 0.18, 0.2, 0.84, T, { bottom: true }); A.box(cx + s, by - 0.46, 0.2, 0.18, 0.28, 0.4, T, { bottom: true }); }
+    if (r() < 0.62) for (const s of [-1, 1]) if (r() < 0.8) A.flowerBox(cx + s * 0.68, by + 0.86, 1.2, 1.22); if (r() < 0.14) A.laundry(cx - 1.1, cx + 1.1, by + 1.75, 0.9, 0.8); if (r() < 0.4) A.pot(cx + (r() < 0.5 ? -1 : 1) * 1.05, 0.6, by + 0.24, 0.7, 'laurel');
+  }
+  for (const x of [-hw + 0.72, hw - 0.72]) { A.pipe(x, o.lo, y2 + 1.1, '#cdbfa2'); C.pipe(x, o.lo, y2 + 1.1, '#cdbfa2'); } for (let x = BW * 4; x < w - 4; x += BW * 5) C.pipe(-hw + x, o.lo, y2 + 1.1, '#cdbfa2');
+  // слуховые окна и ограждение кровли
+  const ez = hd + 0.6, m = Math.max(1, Math.round((w - 10) / 9)), roof = pick(r, ['#8d4a38', '#5f7f78', '#7a5a4a']); for (const s of [0, 1]) { const Q = s ? D.at(0, 0, Math.PI) : D; for (let i = 0; i < m; i++) { const lx = -hw + 5 + ((i + 0.5) / m) * (w - 10); if (o.tower && !s && Math.abs(lx - o.tower * (hw - 3)) < 5) continue; Q.dormer(lx, ez * 0.7, ez * 0.3, ry + rh * 0.3, o.color, roof); } }
+}
+
 /** Сталинка: рустованный низ с лавками, карниз, вальмовая крыша. */
-export function stalinka(k: Kit, x: number, z: number, yaw: number, bays: number, floors: number, o: { shops?: boolean; tower?: number; color?: string; signs?: (keyof typeof SIGN)[] } = {}) {
+export function stalinka(k: Kit, x: number, z: number, yaw: number, bays: number, floors: number, o: { shops?: boolean; tower?: number; color?: string; signs?: (keyof typeof SIGN)[]; /** широкий тротуар перед домом */ wide?: boolean } = {}) {
   const r = k.r, BW = 3.5, FH = 3.45, w = bays * BW, d = 14, F = new Frame(x, z, yaw), { lo, hi } = k.span(F, w, d);
   const b = k.ch.base(x, z), n = k.ch.near(x, z), color = o.color ?? pick(r, STALIN), seed = randInt(r, 0, 200);
   const y = hi + 0.25, gh = 4.2, y1 = y + gh, y2 = y1 + (floors - 1) * FH, hw = w / 2, hd = d / 2, eb = 4;
   b.set({ layer: 'concrete', kind: KIND.matte, color: '#9a9284' }); k.lbox(b, F, 0, lo - 0.6, 0, w + 0.3, y - lo + 0.6, d + 0.3, { s0: 0.6, s1: 0.95 });
   const sides: [WallSpec, boolean][] = [[{ x0: -hw, z0: hd, x1: hw, z1: hd, bays }, true], [{ x0: hw, z0: hd, x1: hw, z1: -hd, bays: eb }, false], [{ x0: hw, z0: -hd, x1: -hw, z1: -hd, bays }, false], [{ x0: -hw, z0: -hd, x1: -hw, z1: hd, bays: eb }, false]];
-  const shops = o.shops ?? true;
+  const shops = o.shops ?? true, names: SignName[] = []; if (shops) for (let i = 0; i + 2 < bays; i += 4) names.push(o.signs?.[names.length] ?? pick(r, SHOPS));
+  if (shops) k.pad(F, 0, hd + 1.04, w + 0.6, 2.14, 'sidewalk', SURF.walk, { lift: 0.05, uv: 3.4 });
   sides.forEach(([s, street], q) => {
-    facade(k, b, F, s, y, y1, 1, street && shops ? '#ffffff' : '#efe2cb', seed + q * 20, (i) => (street && shops ? (i % 4 === 1 ? 'shopdoor' : i % 4 === 3 ? 'stalinBase' : 'shopfront') : 'stalinBase'), 0.72, 1);
+    facade(k, b, F, s, y, y1, 1, street && shops ? '#ffffff' : '#efe2cb', seed + q * 20, (i) => (street && shops ? (i % 4 === 1 ? 'shopdoor' : i % 4 === 3 ? 'stalinBase' : 'shopfront') : 'stalinBase'), 0.72, 1, street && shops ? (i, l) => (l === 'stalinBase' ? (seed + i) % 240 : shopSeed(inside(names[Math.min(names.length - 1, i >> 2)]), i % 4, 3)) : undefined);
     facade(k, b, F, s, y1, y2 - FH, Math.max(1, floors - 2), color, seed + q * 20 + 5, () => 'stalin1');
     facade(k, b, F, s, y2 - FH, y2, 1, color, seed + q * 20 + 9, () => 'stalin2');
     b.set({ layer: 'stalinCornice', kind: KIND.matte, color }); k.lwall(b, F, s.x0, s.z0, s.x1, s.z1, y2, y2 + 1.25, s.bays / 2, 1);
@@ -138,10 +178,9 @@ export function stalinka(k: Kit, x: number, z: number, yaw: number, bays: number
     for (let q = 0; q <= 8; q++) n.beam(F.v(cx - 1.35 + q * 0.3375, by + 0.15, hd + 1.05), F.v(cx - 1.35 + q * 0.3375, by + 1.05, hd + 1.05), 0.035);
   }
   if (shops) {
-    const list = o.signs ?? [];
     let si = 0;
     for (let i = 0; i + 2 < bays; i += 4) {
-      const cx = -hw + (i + 1.5) * BW, nm = list[si++] ?? pick(r, SHOPS), [c1, c2] = pick(r, AWN);
+      const cx = -hw + (i + 1.5) * BW, nm = names[si++], [c1, c2] = pick(r, AWN);
       k.sign(n, F, cx, y + 3.15, hd + 0.05, 3.7, SIGN[nm]);
       k.awning(n, F, cx - BW * 1.45, cx + BW * 1.45, y + 3.05, hd + 0.02, 1.25, c1, c2);
       const [ex, ez] = F.p(cx, hd + 2.7); k.fronts.push({ name: nm, x: ex, z: ez, yaw });
@@ -153,6 +192,8 @@ export function stalinka(k: Kit, x: number, z: number, yaw: number, bays: number
       }
     }
   }
+  dress(k, F, w / 2, 115, (D) => dressStalin(D, { w, d, bays, eb, floors, BW, FH, y, y1, y2, ry, rh, lo, color, tower: o.tower ?? 0 }));
+  if (names.length) dress(k, F, w / 2, 62, (D) => names.forEach((nm, i) => storefront(D, -hw + (i * 4 + 1.5) * BW, y, hd, BW, nm, o.wide ?? false)), 3);
   if (o.tower) { // угловая башенка
     const tx = o.tower * (hw - 3), ty = y2 + 1.4;
     b.set({ layer: 'stalin2', kind: KIND.facade, color, seed: seed + 77 }); const [px, pz] = F.p(tx, hd - 3.2); b.box(px, ty, pz, 6.2, 4.2, 6.2, yaw, { uv: 3.1, top: false });
@@ -173,7 +214,7 @@ export function tower(k: Kit, x: number, z: number, yaw: number, bx: number, bz:
   b.set({ layer: 'concrete', kind: KIND.matte, color: '#7d7a74' }); k.lbox(b, F, 0, lo - 0.6, 0, w + 0.2, y - lo + 0.6, d + 0.2, { s0: 0.6 });
   const sides: WallSpec[] = [{ x0: -hw, z0: hd, x1: hw, z1: hd, bays: bx }, { x0: hw, z0: hd, x1: hw, z1: -hd, bays: bz }, { x0: hw, z0: -hd, x1: -hw, z1: -hd, bays: bx }, { x0: -hw, z0: -hd, x1: -hw, z1: hd, bays: bz }];
   sides.forEach((s, q) => {
-    facade(k, b, F, s, y, y1, 1, '#ffffff', seed + q, (i) => (i === (s.bays >> 1) ? 'shopdoor' : 'curtain'), 0.8, 1);
+    facade(k, b, F, s, y, y1, 1, '#ffffff', seed + q, (i) => (i === (s.bays >> 1) ? 'shopdoor' : 'curtain'), 0.8, 1, (i, l) => (l === 'curtain' ? 251 : shopSeed(o.lobby && q === 0 ? inside(o.lobby) : 'lobby', i & 3, 4)));
     facade(k, b, F, s, y1, top, floors, c1, seed + q * 30, (i) => (q % 2 === 0 ? (i === 0 || i === s.bays - 1 ? 'modern1' : i % 2 ? 'modern2' : 'modern1') : i % 3 === 1 ? 'modern2' : 'modern1'));
   });
   b.set({ layer: 'white', kind: KIND.matte, color: c2 });
@@ -185,8 +226,38 @@ export function tower(k: Kit, x: number, z: number, yaw: number, bx: number, bz:
   b.set({ layer: 'white', kind: KIND.neon, color: c2, seed: seed }); k.lbox(b, F, 0, top + 1.1, hd + 0.06, w * 0.96, 0.12, 0.08); k.lbox(b, F, 0, top + 1.1, -hd - 0.06, w * 0.96, 0.12, 0.08);
   if (o.lobby) k.sign(n, F, 0, y1 + 0.2, hd + 0.9, 6.4, SIGN[o.lobby]);
   if (o.mural) { b.set({ layer: o.mural, kind: KIND.matte, color: '#ffffff' }); const m = Math.min(d - 0.6, 12); k.lwall(b, F, hw + 0.31, m / 2, hw + 0.31, -m / 2, y1 + 0.4, y1 + 0.4 + m * 1.15); k.lwall(b, F, -hw - 0.31, -m / 2, -hw - 0.31, m / 2, y1 + 0.4, y1 + 0.4 + m * 1.15); }
+  dress(k, F, Math.max(hw, hd), 130, (D) => { // балконы со стеклянными перилами, вход с козырьком и вазонами
+    const rail = pick(D.r, ['#9fc7cc', '#b9d3cf', '#a8c0d6']), acc = c2; for (const s of [0, 1]) { const Q = s ? D.at(0, 0, Math.PI) : D; for (let i = 1; i < bx - 1; i += 2) for (let f = 0; f < floors; f++) { const cx = -hw + (i + 0.5) * BW, by = y1 + f * FH; Q.box(cx, by - 0.12, hd + 0.66, 3.1, 0.18, 1.32, '#f4f2ec', { bottom: true, layer: 'concrete' }); Q.box(cx, by + 0.12, hd + 1.29, 3.06, 0.92, 0.05, (f + i) % 5 === 0 ? acc : rail, { kind: KIND.gloss }); for (const e of [-1.5, 1.5]) Q.box(cx + e, by + 0.12, hd + 0.66, 0.05, 0.92, 1.24, rail, { kind: KIND.gloss }); Q.box(cx, by + 1.04, hd + 1.29, 3.12, 0.05, 0.09, '#5a666b', { kind: KIND.gloss }); const q = D.r(); if (q < 0.2) Q.at(0, 0).pot(cx + 1.1, hd + 0.9, by + 0.1, 0.8, 'laurel'); else if (q < 0.3) Q.flowerBox(cx, by + 0.86, hd + 1.42, 2.4, '#f0ece2'); else if (q < 0.36) Q.laundry(cx - 1.2, cx + 1.2, by + 1.7, hd + 0.8, 0.8); } }
+    const cx = ((bx >> 1) + 0.5) * BW - hw; D.box(cx, y + 3.1, hd + 1.7, 5.4, 0.24, 3, acc, { bottom: true }); for (const s of [-1, 1]) { D.cyl(cx + s * 2.3, k.h(...F.p(cx + s * 2.3, hd + 2.9)) - 0.1, hd + 2.9, 0.1, 0.1, y + 3.2 - k.h(...F.p(cx + s * 2.3, hd + 2.9)), '#d9dedd', 8, { cap: false, kind: KIND.gloss }); D.lamp(cx + s * 1.2, y + 3.06, hd + 1.8, 0.09, '#fff0d2', [1, 0.82, 0.6], 0.8, 6); for (const q of [2.9, 4.6]) D.pot(cx + s * q, hd + 1.1, D.ground(cx + s * q, hd + 1.1), 1.4, 'box', '#3a4448'); }
+    for (let i = 0; i < 3; i++) { const lx = -hw + 2 + i * (w / 3), lz = hd + 0.9; if (Math.abs(lx - cx) > 3.4 && D.free(lx, lz, 0.6)) D.bench(lx, lz); }
+  });
   k.solid(F, 0, 0, w + 0.2, d + 0.2, lo - 1, top); k.footprint(F, w, d);
   return { F, w, d, y, top };
+}
+
+/** Дачный уют: ставни, цветы под окнами, желоба, грядки, поленница, бельё во дворе. */
+function dressHouse(D: Decor, o: { w: number; d: number; y: number; H: number; two: boolean; e: number; rh: number; ry: number; lo: number; color: string; brick: boolean; P: (a: number, c: number) => [number, number]; fw: number; fd: number; gx: number; dx: number; dz: number }) {
+  const { w, d, y, H, two, e, ry, rh } = o, hw = w / 2, hd = d / 2, r = D.r, fl = two ? 2 : 1, fh = H / fl, shut = pick(r, ['#3f7f8a', '#5f8f5a', '#a8503a', '#e8e4da', '#3a5f8a', '#d8a03c']), trim = o.brick ? '#efe8da' : pick(r, ['#ffffff', '#fbf3e0', '#e8efe8']);
+  const S = [[D.wall(-hw, hd, hw, hd), w, 3, 1], [D.wall(hw, hd, hw, -hd), d, 2, -1], [D.wall(hw, -hd, -hw, -hd), w, 3, -1], [D.wall(-hw, -hd, -hw, hd), d, 2, -1]] as [Decor, number, number, number][];
+  S.forEach(([A, L, n, door], q) => { const bw = L / n; for (let i = 0; i < n; i++) for (let f = 0; f < fl; f++) { if (i === door && f === 0) continue; const cx = -L / 2 + (i + 0.5) * bw, W = bw * 0.44, y0 = y + f * fh + fh * 0.297, h = fh * 0.445; A.box(cx, y0 - 0.1, 0.12, W + 0.3, 0.09, 0.26, trim, { bottom: true }); A.box(cx, y0 + h, 0.06, W + 0.34, 0.14, 0.12, trim, { bottom: true }); if (q === 0 || q === 1) for (const s of [-1, 1]) { A.box(cx + s * (W / 2 + 0.27), y0 - 0.02, 0.05, 0.42, h + 0.08, 0.06, shut, { layer: 'wood' }); } else for (const s of [-1, 1]) A.box(cx + s * (W / 2 + 0.08), y0, 0.04, 0.14, h, 0.07, trim); if (q < 2 && r() < 0.4) A.flowerBox(cx, y0 - 0.08, 0.32, W); } });
+  // углы, желоба и водостоки
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) D.box(sx * (hw - 0.04), y, sz * (hd - 0.04), 0.2, H, 0.2, trim, { top: false }); for (const s of [-1, 1]) D.beam([-hw - e, ry - 0.3, s * (hd + e + 0.06)], [hw + e, ry - 0.3, s * (hd + e + 0.06)], 0.14, '#e4e2d8', { h: 0.1 }); D.beam([hw + 0.1, ry - 0.34, hd + e], [hw + 0.12, ry - 0.7, hd + 0.12], 0.08, '#e4e2d8'); D.beam([hw + 0.12, ry - 0.7, hd + 0.12], [hw + 0.12, o.lo + 0.1, hd + 0.12], 0.08, '#e4e2d8');
+  for (const s of [-1, 1]) { const x = s * (hw + e + 0.03); D.beam([x, ry - 0.3, hd + e], [x, ry + rh + 0.02, 0], 0.07, trim, { h: 0.24 }); D.beam([x, ry - 0.3, -hd - e], [x, ry + rh + 0.02, 0], 0.07, trim, { h: 0.24 }); } D.beam([-hw - e, ry + rh + 0.05, 0], [hw + e, ry + rh + 0.05, 0], 0.26, '#7a4334', { h: 0.12 });
+  // крыльцо
+  D.lamp(0.95, y + 2.15, hd + 0.16, 0.09, '#ffdf9f', [1, 0.72, 0.4], 0.9, 5); for (const s of [-1, 1]) if (r() < 0.7) D.pot(s * 1.95, hd + 0.55, D.ground(s * 1.95, hd + 0.55), 1, pick(r, ['laurel', 'bougain', 'box'] as const)); D.beam([-1.35, y + 0.9, hd + 1.7], [-1.35, y + 0.9, hd], 0.06, trim); D.beam([1.35, y + 0.9, hd + 1.7], [1.35, y + 0.9, hd], 0.06, trim); if (r() < 0.5) D.dish(-hw + 0.7, y + H - 0.5);
+  // двор: занимаем свободные места по очереди
+  const Y = D.at(o.dx, o.dz), k = D.k, free = (a: number, c: number, q: number) => D.ask(() => k.col.free(...o.P(a, c), q) && k.g.surf(...o.P(a, c)) === SURF.grass), put = (q: number, f: (a: number, c: number, y: number) => void) => { for (let t = 0; t < 14; t++) { const a = rand(r, -o.fw + q, o.fw - q), c = rand(r, -o.fd + q, o.fd - q); if (free(a, c, q)) { f(a, c, k.h(...o.P(a, c))); return; } } };
+  const items = [
+    () => put(2.3, (a, c, g) => { for (const s of [-1, 1]) { Y.box(a + s * 0.95, g - 0.1, c, 1.3, 0.32, 3.6, '#a8703f', { layer: 'wood', top: false }); Y.box(a + s * 0.95, g - 0.1, c, 1.2, 0.27, 3.5, '#4a3626', { layer: 'gravel' }); for (let i = 0; i < 6; i++) Y.plant(s > 0 ? 'box' : (`bed${i % 4}` as any), a + s * 0.95 + (i % 2 ? 0.28 : -0.28), g + 0.12, c - 1.35 + i * 0.54, s > 0 ? 0.34 : 0.55, [0.8, 1.25, 0.7]); } Y.solid(a, c, 3.2, 3.6, g - 1, g + 0.35); }),
+    () => put(1.8, (a, c, g) => { for (const s of [-1.7, 1.7]) { Y.beam([a + s, g - 0.1, c], [a + s, g + 1.9, c], 0.08, '#8a9296'); Y.beam([a + s, g + 1.86, c - 0.4], [a + s, g + 1.86, c + 0.4], 0.06, '#8a9296'); Y.post(a + s, c, 0.08, 1.9); } Y.laundry(a - 1.65, a + 1.65, g + 1.85, c - 0.3); Y.laundry(a - 1.65, a + 1.65, g + 1.85, c + 0.3); }),
+    () => put(1.6, (a, c, g) => { Y.table(a, c, g, 0.55, '#c9905a'); for (let i = 0; i < 3; i++) { const t = i * 2.1 + 0.4; Y.chair(a + Math.sin(t) * 0.95, c + Math.cos(t) * 0.95, g, t + Math.PI, '#f0ece2', i < 2); } if (r() < 0.5) Y.umbrella(a, c, g, 1.45, pick(r, ['#e8794a', '#3f9aa0', '#e0a53c']), '#fbf3e0'); }),
+    () => put(1.4, (a, c, g) => { for (let j = 0; j < 4; j++) for (let i = 0; i < 9 - j; i++) Y.disc(a - 1.1 + (i + j * 0.5) * 0.26, g + 0.13 + j * 0.23, c + 0.42, 0.13, i % 3 ? '#d9b07c' : '#c4955e', 7); Y.box(a - 0.05, g, c, 2.3, 0.86, 0.8, '#8a6242', { layer: 'wood' }); Y.solid(a, c, 2.4, 0.9, g - 1, g + 0.9); }),
+    () => put(1.2, (a, c, g) => { Y.cyl(a, g, c, 0.62, 0.62, 0.85, '#a59b8d', 10, { layer: 'rock' }); Y.cyl(a, g + 0.86, c, 0.5, 0.5, 0.02, '#1d2a2e', 10); for (const s of [-1, 1]) Y.beam([a + s * 0.6, g, c], [a + s * 0.6, g + 2, c], 0.1, '#8a5a3a'); Y.beam([a - 0.6, g + 1.5, c], [a + 0.6, g + 1.5, c], 0.12, '#6b4226'); Y.gable(a, g + 1.95, c, 1.7, 0.6, 1.5, '#a8543a', { layer: 'roofTile' }); Y.post(a, c, 0.65, 1); }),
+    () => put(1, (a, c, g) => { Y.box(a, g, c, 0.8, 0.6, 1, '#c98d5a', { layer: 'wood' }); Y.gable(a, g + 0.6, c, 1.1, 0.4, 1.2, '#7a4334'); Y.disc(a, g + 0.28, c + 0.505, 0.2, '#1a1411', 10); Y.solid(a, c, 0.9, 1.1, g - 1, g + 0.9); }),
+    () => { for (let i = 0; i < 7; i++) put(0.5, (a, c, g) => Y.plant(`bed${randInt(r, 0, 3)}` as any, a, g, c, rand(r, 0.8, 1.2), [1, 1, 1], 1.2)); },
+  ]; for (let i = 0, a = randInt(r, 0, 6); i < 4; i++) items[(a + i * 2) % 7]();
+  // столбы ворот и почтовый ящик
+  for (const s of [-1.95, 1.95]) { const g = Y.ground(o.gx + s, o.fd); Y.box(o.gx + s, g - 0.3, o.fd, 0.34, 2.25, 0.34, '#d8a88e', { layer: 'brick' }); Y.box(o.gx + s, g + 1.95, o.fd, 0.46, 0.1, 0.46, '#e8e0d0', { bottom: true }); } { const g = Y.ground(o.gx + 2.5, o.fd); Y.box(o.gx + 2.5, g + 1.05, o.fd + 0.12, 0.34, 0.26, 0.16, pick(r, ['#2f6f9a', '#a83a2a', '#3f7f5a']), { bottom: true }); }
 }
 
 /** Частный дом с двором, забором и садом. */
@@ -216,6 +287,7 @@ export function house(k: Kit, x: number, z: number, yaw: number, lotW: number, l
   k.pad(F, gx, fd - 3.2, 3.4, 6.6, 'gravel', SURF.dirt, { lift: 0.04 });
   for (let i = 0; i < 4; i++) { const tx = rand(r, -fw + 2, fw - 2), tz = rand(r, -fd + 2, lz - hd - 1.5); const [wx, wz] = P(tx, tz); if (k.col.free(wx, wz, 1.2)) k.tree(wx, wz, rand(r, 0.7, 0.95), pick(r, ['olive', 'linden', 'olive', 'oak'] as const)); }
   for (let i = 0; i < 5; i++) { const [wx, wz] = P(rand(r, -fw + 1, fw - 1), fd - rand(r, 0.7, 1.6)); if (k.col.free(wx, wz, 0.5)) k.bush(wx, wz, rand(r, 0.6, 1)); }
+  dress(k, G, Math.max(lotW, lotD) / 2, 60, (D) => dressHouse(D, { w, d, y, H, two, e, rh, ry, lo, color, brick, P: (a, c) => P(a, c), fw, fd, gx, dx: -lx, dz: -lz }));
   { const [ex, ez] = G.p(0, hd + 2.5); k.targets.push({ x: ex, z: ez, yaw, k: rich ? 2 : 0, name: rich ? 'Коттедж' : 'Дача' }); }
   return { F, G, w, d };
 }
@@ -224,7 +296,7 @@ export function house(k: Kit, x: number, z: number, yaw: number, lotW: number, l
 export function shop(k: Kit, x: number, z: number, yaw: number, bays: number, name: keyof typeof SIGN, color = '#f2ede2', trim = '#ff5a3c') {
   const w = bays * 3.2, d = 9, F = new Frame(x, z, yaw), { lo, hi } = k.span(F, w, d), b = k.ch.base(x, z), y = hi + 0.12, H = 4, hw = w / 2, hd = d / 2;
   b.set({ layer: 'concrete', kind: KIND.matte, color: '#8a857c' }); k.lbox(b, F, 0, lo - 0.5, 0, w + 0.3, y - lo + 0.5, d + 0.3, { s0: 0.6 });
-  facade(k, b, F, { x0: -hw, z0: hd, x1: hw, z1: hd, bays }, y, y + 3, 1, '#ffffff', 11, (i) => (i === bays >> 1 ? 'shopdoor' : 'shopfront'), 0.85, 1);
+  facade(k, b, F, { x0: -hw, z0: hd, x1: hw, z1: hd, bays }, y, y + 3, 1, '#ffffff', 11, (i) => (i === bays >> 1 ? 'shopdoor' : 'shopfront'), 0.85, 1, (i) => shopSeed(inside(name), i, bays));
   b.set({ layer: 'plaster', kind: KIND.matte, color }); k.lwall(b, F, -hw, hd, hw, hd, y + 3, y + H, bays, 0.3); k.lwall(b, F, hw, hd, hw, -hd, y, y + H, 3, 1, 0.75, 1); k.lwall(b, F, hw, -hd, -hw, -hd, y, y + H, bays, 1, 0.75, 1); k.lwall(b, F, -hw, -hd, -hw, hd, y, y + H, 3, 1, 0.75, 1);
   b.set({ layer: 'white', kind: KIND.matte, color: trim }); k.lbox(b, F, 0, y + H, 0, w + 0.5, 0.35, d + 0.5, { bottom: true });
   k.sign(b, F, 0, y + 3.02, hd + 0.06, Math.min(w * 0.62, 7.4), SIGN[name]);
@@ -236,11 +308,11 @@ export function shop(k: Kit, x: number, z: number, yaw: number, bays: number, na
 export function kiosk(k: Kit, x: number, z: number, yaw: number, name: keyof typeof SIGN, c1: string, c2: string) {
   const F = new Frame(x, z, yaw), y = k.h(x, z), b = k.ch.base(x, z);
   b.set({ layer: 'corrugated', kind: KIND.matte, color: c1 }); k.lbox(b, F, 0, y - 0.1, 0, 3.6, 2.7, 2.4, { s0: 0.8, s1: 1 });
-  b.set({ layer: 'shopfront', kind: KIND.facade, color: '#ffffff', seed: 8 }); k.lwall(b, F, -1.55, 1.22, 1.55, 1.22, y + 0.85, y + 2.2);
+  b.set({ layer: 'shopfront', kind: KIND.facade, color: '#ffffff', seed: shopSeed(inside(name), 0, 2) }); k.lwall(b, F, -1.55, 1.22, 1.55, 1.22, y + 0.85, y + 2.2);
   b.set({ layer: 'white', kind: KIND.matte, color: c2 }); k.lbox(b, F, 0, y + 2.6, 0, 4, 0.16, 2.9, { bottom: true });
   b.set({ layer: 'wood', kind: KIND.matte, color: '#d9a066' }); k.lbox(b, F, 0, y + 0.8, 1.42, 3.2, 0.08, 0.5);
   k.awning(k.ch.near(x, z), F, -1.7, 1.7, y + 2.55, 1.2, 1.1, c1, '#fff6e4'); k.sign(b, F, 0, y + 2.75, 1.1, 3.3, SIGN[name]);
-  k.solid(F, 0, 0, 3.6, 2.4, y - 1, y + 2.8); k.footprint(F, 3.6, 2.4);
+  k.solid(F, 0, 0, 3.6, 2.4, y - 1, y + 2.8); k.footprint(F, 3.6, 2.4); k.kiosks.push({ F, name });
   return F;
 }
 

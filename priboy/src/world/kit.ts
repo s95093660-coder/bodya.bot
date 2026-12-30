@@ -1,6 +1,7 @@
 // Общие инструменты застройки: локальная система координат, контекст, растительность, уличная мебель.
 import { TAU, clamp01, fbm, noise2, pick, rand, type Rng } from '../core/math';
 import type { Plant } from './flora';
+import type { Detail } from './decor';
 import { MeshBuilder, col, type P3 } from './builder';
 import { signLayer } from './atlas';
 import { KIND } from './materials';
@@ -23,7 +24,8 @@ export interface Target { x: number; z: number; yaw: number; k: 0 | 1 | 2; name:
 
 export class Kit {
   ch: Chunks; col: Colliders; g: Ground; r: Rng;
-  foot: Foot[] = []; targets: Target[] = []; /** входы под вывесками */ fronts: { name: string; x: number; z: number; yaw: number }[] = [];
+  foot: Foot[] = []; details: Detail[] = []; targets: Target[] = []; /** входы под вывесками */ fronts: { name: string; x: number; z: number; yaw: number }[] = [];
+  /** куда можно привязать гирлянду */ poles: { x: number; z: number; y: number; yaw: number; kind: 'street' | 'avenue' | 'park' | 'palm' | 'plane' }[] = []; /** киоски */ kiosks: { F: Frame; name: string }[] = [];
   constructor(ch: Chunks, col: Colliders, g: Ground, r: Rng) { this.ch = ch; this.col = col; this.g = g; this.r = r; }
 
   h = (x: number, z: number) => this.g.height(x, z);
@@ -113,7 +115,7 @@ export class Kit {
     const warm: [number, number, number] = [1.0, 0.68, 0.34];
     const metal = kind === 'park' ? '#22383d' : '#5b666b';
     n.set({ layer: 'white', kind: KIND.gloss, color: metal });
-    const H = kind === 'park' ? 3.6 : kind === 'avenue' ? 8.6 : 7.4;
+    const H = kind === 'park' ? 3.6 : kind === 'avenue' ? 8.6 : 7.4; this.poles.push({ x, z, y, yaw, kind });
     n.cyl(x, y, z, 0.12, 0.06, H, 6, { cap: false, s0: 0.8 });
     n.cyl(x, y, z, 0.2, 0.15, 0.7, 6, { cap: false, s0: 0.7 });
     const head = (lx: number, lz: number, hy: number) => {

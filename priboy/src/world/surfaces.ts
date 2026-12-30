@@ -25,9 +25,9 @@ const TABLE: Partial<Record<LayerName, Surf>> = {
   bark: ['bark', 1, 'uv', 1, 2.6, 0.03], lawn: ['lawn', 2.3, 'flat', 1, 1.5, 0.03], curtain: ['metal', 4, 'wall', 0, 0, 0.3], shopfront: ['metal', 4, 'wall', 0, 0, 0.2], shopdoor: ['metal', 4, 'wall', 0, 0, 0.2], rock: ['rock', 5, 'wall', 1, 1.5, 0.1], hatch: ['concrete', 2.8, 'wall', 0.6, 0.8, 0.1],
 };
 /** Окно на тайле фасада: прямоугольник в пикселях рисунка (256, y вниз), створки, фрамуга, ширина рамы и глубина проёма в метрах, повторы на тайл, что внутри и цвет рамы. */
-interface Win { r: [number, number, number, number]; panes: number; transom?: number; frame?: number; deep?: number; rep?: [number, number]; type?: 0 | 1 | 2; col?: 0 | 1 | 2; arch?: boolean }
+interface Win { r: [number, number, number, number]; panes: number; transom?: number; frame?: number; deep?: number; rep?: [number, number]; type?: 0 | 1 | 2 | 3; col?: 0 | 1 | 2; arch?: boolean }
 const WIN: Partial<Record<LayerName, Win>> = {
-  panelA: { r: [66, 66, 124, 108], panes: 2 }, panelB: { r: [42, 66, 172, 108], panes: 3 }, loggia: { r: [8, 16, 240, 122], panes: 4, deep: 0.1 }, stair: { r: [88, 24, 80, 80], panes: 2, rep: [1, 2] },
+  panelA: { r: [66, 66, 124, 108], panes: 2 }, panelB: { r: [42, 66, 172, 108], panes: 3 }, loggia: { r: [8, 16, 240, 122], panes: 4, deep: 0.1 }, stair: { r: [88, 24, 80, 80], panes: 2, rep: [1, 2], type: 3 },
   stalin1: { r: [80, 56, 96, 146], panes: 2, transom: 0.3, deep: 0.2 }, stalin2: { r: [82, 44, 92, 164], panes: 2, transom: 0.3, deep: 0.2, arch: true }, stalinBase: { r: [74, 62, 108, 140], panes: 2, transom: 0.28, deep: 0.22, col: 1 },
   modern1: { r: [22, 26, 142, 206], panes: 2, col: 2, frame: 0.05, deep: 0.1 }, modern2: { r: [12, 20, 232, 126], panes: 3, col: 2, frame: 0.05, deep: 0.1 }, curtain: { r: [5, 6, 118, 118], panes: 1, rep: [2, 2], type: 2, col: 2, frame: 0.03, deep: 0.05 },
   brickWin: { r: [70, 60, 116, 126], panes: 2, transom: 0.28, deep: 0.2 }, shopfront: { r: [8, 14, 240, 190], panes: 2, type: 1, col: 2, frame: 0.045, deep: 0.08 }, shopdoor: { r: [8, 14, 240, 236], panes: 4, transom: 0.16, type: 1, col: 2, frame: 0.05, deep: 0.08 }, houseWin: { r: [72, 66, 112, 114], panes: 2, transom: 0.3, deep: 0.1 },
@@ -54,3 +54,8 @@ export const SURF_FRAG_HEAD = `uniform highp sampler2DArray uPhoto,uPhotoN;const
 /** Наклон поверхности из карты рельефа: на полу x и z мира, на стене — вдоль стены и вверх. */
 vec3 bumped(vec3 n,vec2 g){ if(abs(n.y)>.985) return normalize(n+vec3(g.x,0.,g.y)); vec3 b=normalize(vec3(0.,1.,0.)-n*n.y); return normalize(n+cross(b,n)*g.x+b*g.y); }
 vec2 slope(vec4 t){ return (t.xy-.5)*2.; }`;
+
+/** Интерьеры за витринами по порядку слоёв uRoom, начиная с десятого (art/rooms/bake.py). */
+export const SHOP_ROOM = { grocery: 0, clothes: 1, cafe: 2, bakery: 3, pharmacy: 4, gadgets: 5, flowers: 6, barber: 7 } as const;
+/** Число, по которому шейдер узнаёт, что за витриной: какая комната, какой это по счёту проём и на сколько проёмов она тянется. */
+export const shopSeed = (room: keyof typeof SHOP_ROOM | 'hall' | 'lobby', bay = 0, span = 3) => (room === 'hall' || room === 'lobby' ? 192 + (room === 'lobby' ? 1 : 0) : (span <= 2 ? 0 : span === 3 ? 64 : 128) + SHOP_ROOM[room]) + (bay % 8) * 8;

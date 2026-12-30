@@ -1,4 +1,5 @@
 // Сборка Прибойска: кварталы, памятные места, окраины. Отсюда геймплей берёт точки интереса.
+import type { Detail } from './decor';
 import { lerp, lineIntersect, noise2, pick, rand, randInt, rng } from '../core/math';
 import { BLOCKS, embZ, JETTIES, LIGHTHOUSE, PIER, PROM_X, QUAY, WALL_OFF, WHEEL, type District } from './layout';
 import { Ground, SURF, coastZ } from './ground';
@@ -11,6 +12,7 @@ import { garageRow, house, kiosk, panelBlock, stalinka, tower, warehouse } from 
 import * as LM from './landmarks';
 import { beside, makeStops, seawall, streetProps, yawTo, type Stop } from './street';
 import { SIGN } from './atlas';
+import { streetLife } from './life';
 import { MeshBuilder } from './builder';
 
 export type PoiKind = 'job' | 'shop' | 'service' | 'home' | 'story' | 'fun' | 'business' | 'gov' | 'gas' | 'crime';
@@ -25,7 +27,7 @@ export interface City {
   poi: Record<string, Poi>; parking: Spot[]; fish: [number, number][];
   ferris: ReturnType<typeof LM.ferris>; lighthouse: ReturnType<typeof LM.lighthouse>; fountains: [number, number, number, number][];
   turbines: { x: number; y: number; z: number; yaw: number }[]; blades: MeshBuilder;
-  shells: [number, number, number][]; spawn: Spot; benches: Spot[]; targets: Target[]; wrecks: Spot[];
+  shells: [number, number, number][]; spawn: Spot; benches: Spot[]; /** отделка, которую рисует Details */ details: Detail[]; targets: Target[]; wrecks: Spot[];
 }
 
 function makeBlock(roads: RoadNet, def: (typeof BLOCKS)[number]): Block {
@@ -124,7 +126,7 @@ export function buildCity(onStep?: (t: number) => void): City {
         for (let q = 0; q < n; q++) {
           const p = at(sd, a0 + (L - total) / 2 + w / 2 + q * (w + gap), inset), main = i === o.av;
           const s4 = o.signs?.[i]?.slice(sg, sg + Math.ceil((bays - 2) / 4)) as any; sg += Math.ceil((bays - 2) / 4);
-          stalinka(k, p.x, p.z, p.yaw, bays, main ? 6 : long ? 5 : 4, { shops: true, signs: s4, tower: long && ((o.av === 1 && q === n - 1) || (o.av === 3 && q === 0)) ? (i === 0 ? (o.av === 1 ? -1 : 1) : o.av === 1 ? 1 : -1) : undefined });
+          stalinka(k, p.x, p.z, p.yaw, bays, main ? 6 : long ? 5 : 4, { shops: true, signs: s4, wide: main, tower: long && ((o.av === 1 && q === n - 1) || (o.av === 3 && q === 0)) ? (i === 0 ? (o.av === 1 ? -1 : 1) : o.av === 1 ? 1 : -1) : undefined });
         }
       }
       const [cx, cz] = uv(b, 0.5, 0.5), F = new Frame(cx, cz, 0); k.pad(F, 0, 0, 34, 7, 'asphalt', SURF.asphalt, { lift: 0.05 }); park(new Frame(...F.p(0, 6.2), Math.PI), 11); const [gx, gz] = uv(b, 0.5, 0.33); playground(gx, gz, 0);
@@ -326,8 +328,8 @@ export function buildCity(onStep?: (t: number) => void): City {
   function free(x: number, z: number, r: number): [number, number] { for (let i = 0; i < 90; i++) { const a = i * 2.4, q = Math.sqrt(i) * 0.9, px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q; if (col.free(px, pz, r)) return [px, pz]; } return [x, z]; }
   function parkRow(p: [number, number], n: number) { park(new Frame(p[0], p[1] + 2, 0), n); }
 
-  const [sx, sz] = st.spawn;
-  return { ground, roads, chunks, col, blocks, foot: k.foot, stops, poi, parking, fish: refs.pier.fish, ferris: refs.ferris, lighthouse: refs.lh, fountains, turbines, blades: turbineBlades(), shells, spawn: { x: sx, z: sz, yaw: 0 }, benches: k.benches, targets: k.targets, wrecks };
+  const [sx, sz] = st.spawn; streetLife(k, roads, stops, blocks, { ...poi, spawn: { id: 'spawn', name: '', kind: 'fun', icon: '', x: sx, z: sz, y: 0, yaw: 0 } }, [...shells, ...refs.pier.fish.map((f) => [f[0], 0, f[1]] as [number, number, number]), ...parking.map((p) => [p.x, 0, p.z] as [number, number, number])]);
+  return { ground, roads, chunks, col, blocks, foot: k.foot, stops, poi, parking, fish: refs.pier.fish, ferris: refs.ferris, lighthouse: refs.lh, fountains, turbines, blades: turbineBlades(), shells, spawn: { x: sx, z: sz, yaw: 0 }, benches: k.benches, details: k.details, targets: k.targets, wrecks };
 }
 
 /** Ротор ветряка — крутится отдельно от башни. */

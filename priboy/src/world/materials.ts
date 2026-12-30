@@ -29,6 +29,7 @@ export const U = {
   uAtlas: { value: null as THREE.DataArrayTexture | null },
   /** Фактуры поверхностей: цвет с высотой в альфе и наклон. */
   uPhoto: { value: null as THREE.DataArrayTexture | null },
+  uRoom: { value: null as THREE.DataArrayTexture | null },
   uPhotoN: { value: null as THREE.DataArrayTexture | null },
   /** Ветки, трава и цветы. */
   uLeaf: { value: null as THREE.Texture | null },
@@ -268,7 +269,7 @@ export function makeWorldMaterial(): THREE.MeshLambertMaterial {
   return patch(m, {
     key: 'world',
     selfShade: true,
-    uniforms: { uAtlas: U.uAtlas, uPhoto: U.uPhoto, uPhotoN: U.uPhotoN, uTab: U.uTab },
+    uniforms: { uAtlas: U.uAtlas, uPhoto: U.uPhoto, uPhotoN: U.uPhotoN, uTab: U.uTab, uRoom: U.uRoom },
     replaceColor: true,
     vertHead: `attribute vec4 aData;attribute vec2 aUv;flat varying vec4 vData;varying vec2 vTuv;${SURF_VERT_HEAD}`,
     vertBegin: `
@@ -328,7 +329,8 @@ export function makeWorldMaterial(): THREE.MeshLambertMaterial {
         float fr=.18+.80*pow(1.-max(dot(-V,Ng),0.),3.5);
         vec3 day=mix(outgoingLight*.62,envCol(R),fr);
         day+=uSunCol*pow(max(dot(R,uSunDir),0.),220.)*2.6*gSh*(1.-uNight);
-        float h=h21(floor(vTuv)+vData.z*7.31), h2=h21(floor(vTuv)*3.1+vData.z*2.17);
+        vec2 rc=abs(vData.x-${LAYER.curtain}.)<.5?floor(vTuv*vec2(.5,1.)):floor(vTuv); float h=h21(rc+vData.z*7.31), h2=h21(rc*3.1+vData.z*2.17);
+        if(abs(vData.x-${LAYER.stair}.)<.5||abs(vData.x-${LAYER.shopfront}.)<.5||abs(vData.x-${LAYER.shopdoor}.)<.5) h=0.;
         float lit=step(h,uLit)*uNight;
         vec3 tone=mix(vec3(1.,.66,.32),mix(vec3(.60,.80,1.),vec3(1.,.48,.40),step(.93,h2)),step(.80,h2));
         float lum=dot(gTx.rgb,vec3(.33));
