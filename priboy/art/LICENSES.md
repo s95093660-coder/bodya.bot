@@ -1,0 +1,19 @@
+# Откуда взяты исходники и на каких условиях
+
+Весь город, машины, интерфейс, сюжет, музыка и звуки сделаны для «Прибоя» и ничьи игры не повторяют.
+Готовые чужие исходники — только со свободной лицензией CC0 (общественное достояние): их можно
+использовать в платной игре, менять и не указывать автора. Список ведём, чтобы это всегда можно было показать.
+
+| Что | Откуда | Лицензия | Где лежит у нас |
+|---|---|---|---|
+| Фотофактуры: асфальт, плитка, бетон, штукатурка, кирпич, черепица, доски, трава, песок, камень, кора | [ambientCG](https://ambientcg.com) | CC0 1.0 | `src/assets/mat/` (собирает `art/materials/bake.py`) |
+| Базовые фигуры людей | [Blender Studio, Human Base Meshes](https://studio.blender.org) | CC0 1.0 | `src/assets/people/` (переделаны: лица, одежда, волосы) |
+| Шрифты Unbounded и Golos Text | пакеты `@fontsource/*` | SIL OFL 1.1 | подключаются из npm |
+| three.js, Vite, ws | npm | MIT | `package.json` |
+
+## Фактуры ambientCG
+
+Asphalt031, Asphalt026C, PavingStones111, PavingStones146, PavingStones070, PavingStones128, Concrete034,
+Concrete036, Plaster001, PaintedPlaster015, Bricks101, Bricks085, Bricks075A, RoofingTiles012A,
+RoofingTiles003, Planks012, WoodSiding009, Grass004, Ground037, Gravel022, Ground080, Ground103, Rock030,
+Bark014, Bark012, CorrugatedSteel005, Tiles132A, Grass001.

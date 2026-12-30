@@ -154,7 +154,7 @@ export class Ground {
     for (let cj = 0; cj < TN - 1; cj += Q) for (let ci = 0; ci < TN - 1; ci += Q) {
       const w = Math.min(Q, TN - 1 - ci), hh = Math.min(Q, TN - 1 - cj);
       const nv = (w + 1) * (hh + 1);
-      const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), colr = new Float32Array(nv * 3);
+      const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), colr = new Float32Array(nv * 3), wgt = new Uint8Array(nv * 4);
       let k = 0, maxY = -99;
       for (let j = 0; j <= hh; j++) for (let i = 0; i <= w; i++, k++) {
         const gi = ci + i, gj = cj + j, x = gi * TG - HALF, z = gj * TG - HALF, y = at(gi, gj);
@@ -162,7 +162,7 @@ export class Ground {
         pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
         nrm.set(at(gi - 1, gj) - at(gi + 1, gj), 2 * TG, at(gi, gj - 1) - at(gi, gj + 1)).normalize();
         nor[k * 3] = nrm.x; nor[k * 3 + 1] = nrm.y; nor[k * 3 + 2] = nrm.z;
-        const c = terrainColor(x, z, y, nrm.y, this.roadK[gj * TN + gi], parkMask(x, z));
+        const [c, w4] = terrainColor(x, z, y, this.roadK[gj * TN + gi], parkMask(x, z)); for (let q = 0; q < 4; q++) wgt[k * 4 + q] = clamp01(w4[q]) * 255;
         colr[k * 3] = c[0]; colr[k * 3 + 1] = c[1]; colr[k * 3 + 2] = c[2];
       }
       if (maxY < -5) continue; // дно под водой не видно
@@ -176,6 +176,7 @@ export class Ground {
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
       g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
+      g.setAttribute('aW', new THREE.BufferAttribute(wgt, 4, true));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat);
@@ -198,15 +199,17 @@ export class Ground {
   }
 }
 
-const GRASS: [number, number, number] = [0.135, 0.25, 0.062], DRY: [number, number, number] = [0.29, 0.3, 0.11], SAND: [number, number, number] = [0.8, 0.6, 0.36], WETSAND: [number, number, number] = [0.42, 0.3, 0.18], FOREST: [number, number, number] = [0.105, 0.17, 0.06], DIRT: [number, number, number] = [0.36, 0.26, 0.16];
-const mix3 = (a: number[], b: number[], t: number): [number, number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-function terrainColor(x: number, z: number, y: number, ny: number, road: number, park: number): [number, number, number] {
-  const n = noise2(x * 0.021 + 3, z * 0.021);
-  let c = mix3(GRASS, DRY, smooth(0.42, 0.8, n) * 0.85);
-  if (park > 0) c = mix3(c, [0.1, 0.25, 0.05], park);
-  c = mix3(c, FOREST, smooth(-345, -400, z) * (0.6 + 0.4 * n));
+type C3 = [number, number, number];
+const GRASS: C3 = [0.098, 0.150, 0.034], DRY: C3 = [0.215, 0.205, 0.075], LAWN: C3 = [0.078, 0.155, 0.030], SAND: C3 = [0.62, 0.47, 0.29], WETSAND: C3 = [0.30, 0.215, 0.135], FOREST: C3 = [0.080, 0.105, 0.034], DIRT: C3 = [0.25, 0.175, 0.105];
+const mix3 = (a: number[], b: number[], t: number): C3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+/** Цвет земли и веса покрытий: трава, сухая трава, песок, почва. */
+function terrainColor(x: number, z: number, y: number, road: number, park: number): [C3, [number, number, number, number]] {
+  const n = noise2(x * 0.021 + 3, z * 0.021), dry = smooth(0.42, 0.8, n) * 0.8 * (1 - park * 0.85);
+  let c = mix3(GRASS, DRY, dry); if (park > 0) c = mix3(c, LAWN, park);
+  const forest = smooth(-345, -400, z) * (0.6 + 0.4 * n); c = mix3(c, FOREST, forest);
+  let w: [number, number, number, number] = [1 - dry, dry, 0, forest * 0.55];
   const beach = z > 330 && x > -474 && x < 330 ? 1 - smooth(2.2, 3.2, y) : 1 - smooth(0.5, 2, y);
-  if (beach > 0) c = mix3(c, mix3(WETSAND, SAND, smooth(0.05, 0.75, y)), beach);
-  if (road > 0.5) c = mix3(c, DIRT, smooth(0.6, 1, road) * 0.8);
-  return c;
+  if (beach > 0) { c = mix3(c, mix3(WETSAND, SAND, smooth(0.05, 0.75, y)), beach); w = [w[0] * (1 - beach), w[1] * (1 - beach), beach, w[3] * (1 - beach)]; }
+  const d = smooth(0.6, 1, road) * 0.8; if (d > 0) { c = mix3(c, DIRT, d); w = [w[0] * (1 - d), w[1] * (1 - d), w[2] * (1 - d), Math.max(w[3], d)]; }
+  return [c, w];
 }

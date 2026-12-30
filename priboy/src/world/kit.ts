@@ -151,7 +151,7 @@ export class Kit {
     const r = this.r, [cx, cz] = F.p(lx, lz), b = this.ch.near(cx, cz), y = this.h(cx, cz);
     b.set({ layer: 'concrete', kind: KIND.matte, color: '#cfc8ba' });
     this.lbox(b, F, lx, y - 0.2, lz, w, 0.5, d, { top: false });
-    b.set({ layer: 'leaf', kind: KIND.matte, color: '#48662f' });
+    b.set({ layer: 'lawn', kind: KIND.matte, color: '#48662f' });
     const y1 = y + 0.26;
     b.quad(F.v(lx - w / 2 + 0.1, y1, lz + d / 2 - 0.1), F.v(lx + w / 2 - 0.1, y1, lz + d / 2 - 0.1), F.v(lx + w / 2 - 0.1, y1, lz - d / 2 + 0.1), F.v(lx - w / 2 + 0.1, y1, lz - d / 2 + 0.1));
     const cols = pick(r, [['#ff6a4d', '#ffd34d', '#ffffff'], ['#d65db1', '#ffffff', '#845ec2'], ['#ff5a3c', '#ff9671', '#ffc75f']]);

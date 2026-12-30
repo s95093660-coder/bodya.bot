@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { LAYER } from './atlas';
 import { CLOUD_COVER, HEMI } from './sky';
+import { SURF_FRAG_HEAD, SURF_VERT, SURF_VERT_HEAD, surfaceTable } from './surfaces';
+import { WINDOW_HEAD, WINDOW_OUT } from './windows';
 
 export const U = {
   uTime: { value: 0 },
@@ -25,6 +27,11 @@ export const U = {
   uStars: { value: 0 },
   uMoonDir: { value: new THREE.Vector3(-0.4, 0.5, -0.6) },
   uAtlas: { value: null as THREE.DataArrayTexture | null },
+  /** Фактуры поверхностей: цвет с высотой в альфе и наклон. */
+  uPhoto: { value: null as THREE.DataArrayTexture | null },
+  uPhotoN: { value: null as THREE.DataArrayTexture | null },
+  /** Таблица слоёв: какая фактура и какое окно у каждого тайла. */
+  uTab: { value: null as THREE.DataTexture | null },
   uHeight: { value: null as THREE.DataTexture | null },
   /** Карта неба: полусфера, развёрнутая в квадрат. */
   uPano: { value: null as THREE.Texture | null },
@@ -150,12 +157,12 @@ vec3 worldAmbient(vec3 n){
 }
 `;
 const LIGHTS_PARS = () => LIGHT_HEAD() + THREE.ShaderChunk.lights_pars_begin.replace(/vec3 getHemisphereLightIrradiance\([^{]*\{[\s\S]*?return irradiance;\s*\}/, 'vec3 getHemisphereLightIrradiance( const in HemisphereLight hemiLight, const in vec3 normal ){ return worldAmbient(normal); }');
-const LIGHTS_FRAG = () => THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
+const LIGHTS_FRAG = (self: boolean) => THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
 		if(uStudio<=0.){ vec4 sc=vec4(9.,9.,9.,1.);
 		#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
 		sc=vDirectionalShadowCoord[ i ];
 		#endif
-		gSh=sunShade(sc,normalize(vWN)); directLight.color*=gSh; }`).replace(/#if defined\( USE_SHADOWMAP \) && \( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS \)\s*directionalLightShadow = [\s\S]*?#endif/, '').replace(/#if defined\( USE_SHADOWMAP \) && NUM_DIR_LIGHT_SHADOWS > 0\s*DirectionalLightShadow directionalLightShadow;\s*#endif/, '');
+		gSh=sunShade(sc,normalize(vWN))*SELF; directLight.color*=gSh; }`).replace(/#if defined\( USE_SHADOWMAP \) && \( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS \)\s*directionalLightShadow = [\s\S]*?#endif/, '').replace(/#if defined\( USE_SHADOWMAP \) && NUM_DIR_LIGHT_SHADOWS > 0\s*DirectionalLightShadow directionalLightShadow;\s*#endif/, '').replace('*SELF;', self ? '*gSelf;' : ';');
 /** Общие для всех освещаемых материалов uniform-ы света. */
 const lightUniforms = () => ({ uVis: U.uVis, uCov: U.uCov, uLampT: U.uLampT, uLampR: U.uLampR, uNearSh: U.uNearSh, uNearPx: U.uNearPx, uFarSh: U.uFarSh, uFarM: U.uFarM });
 /** Включённые возможности — строками #define: зависят от уровня картинки. */
@@ -178,6 +185,8 @@ interface PatchOpts {
   /** Последнее слово: gl_FragColor уже записан (альфа — мокрый блеск для отражений). */
   fragEnd?: string;
   replaceColor?: boolean;
+  /** Блок цвета сам считает собственную тень gSelf (откосы окон). */
+  selfShade?: boolean;
   /** Не переворачивать нормаль у задних граней (листва). */
   noFlip?: boolean;
 }
@@ -202,15 +211,15 @@ export function patch<T extends THREE.Material>(mat: T, o: PatchOpts): T {
         ${o.vertEnd ?? ''}`,
       );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${defs}varying vec3 vWPos;varying vec3 vWN;\n${GLSL_COMMON}\n${o.fragHead ?? ''}`)
+      .replace('#include <common>', `#include <common>\n${defs}varying vec3 vWPos;varying vec3 vWN;vec3 gN=vec3(0.);\n${GLSL_COMMON}\n${o.fragHead ?? ''}`)
       .replace('#include <color_fragment>', `${o.replaceColor ? '' : '#include <color_fragment>'}\n${o.fragColor ?? ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.fragNormal ?? ''}`)
       .replace('#include <lights_pars_begin>', LIGHTS_PARS())
-      .replace('#include <lights_fragment_begin>', LIGHTS_FRAG())
+      .replace('#include <lights_fragment_begin>', LIGHTS_FRAG(!!o.selfShade))
       .replace('#include <shadowmap_pars_fragment>', '#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\nvarying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];\n#endif')
       .replace(
         '#include <opaque_fragment>',
-        `{ vec3 V=normalize(vWPos-cameraPosition); vec3 N=normalize(vWN);
+        `{ vec3 V=normalize(vWPos-cameraPosition); vec3 N=dot(gN,gN)>.5?gN:normalize(vWN);
           ${o.fragOut ?? ''}
           outgoingLight=fogged(outgoingLight,vWPos); }
         #include <opaque_fragment>`,
@@ -257,99 +266,171 @@ export function makeLeafDepth(): THREE.MeshDepthMaterial {
   return m;
 }
 
+/** Мелочи асфальта в метрах мира: заплаты, трещины, люки. */
+const ROAD_DETAIL = /* glsl */ `
+void roadDetail(inout vec3 c,vec2 p,float d){
+  vec2 q=p/vec2(12.,17.), id=floor(q), f=(q-id)*vec2(12.,17.); float h=h21(id+3.7);
+  if(h<.34){ vec2 s=vec2(1.1+2.6*h21(id+1.1),1.3+4.2*h21(id+2.3)), o=s+.3+(vec2(12.,17.)-2.*s-.6)*vec2(h21(id+5.),h21(id+6.)), e=abs(f-o)-s; float k=max(e.x,e.y)+(vnoise(p*2.3)-.5)*.12; c*=mix(1.,.70+.55*h,1.-smoothstep(-.02,.03,k)); c*=1.-.45*(1.-smoothstep(.02,.055,abs(k))); }
+  #if GL >= 2
+  if(d<70.){ float r=abs(vnoise(p*.42+7.)-.5), r2=abs(vnoise(p*1.1+31.)-.5), m=smoothstep(.52,.72,vnoise(p*.07+19.)); c*=1.-m*.42*(1.-smoothstep(.004,.016,r+r2*.05))*(1.-smoothstep(40.,70.,d)); }
+  #endif
+  if(d<60.){ q=p/vec2(31.,23.); id=floor(q); if(h21(id+41.)<.42){ f=(q-id-.2-.6*vec2(h21(id+8.),h21(id+9.)))*vec2(31.,23.); float r=length(f); if(r<.42){ float pat=step(.5,fract(f.x*9.))*step(.5,fract(f.y*9.)); c=mix(vec3(.055,.052,.050)*(1.+.9*pat),vec3(.13,.125,.12),smoothstep(.29,.31,r)); c=mix(c,vec3(.035),smoothstep(.36,.42,r)*.6); } } }
+}`;
+
 export function makeWorldMaterial(cut = false): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  if (!U.uTab.value) U.uTab.value = surfaceTable();
+  const isAsphalt = 'vSurf.x<.5';
   return patch(m, {
     key: cut ? 'leaf' : 'world',
     noFlip: cut,
-    uniforms: { uAtlas: U.uAtlas },
+    selfShade: !cut,
+    uniforms: { uAtlas: U.uAtlas, uPhoto: U.uPhoto, uPhotoN: U.uPhotoN, uTab: U.uTab },
     replaceColor: true,
-    vertHead: `attribute vec4 aData;attribute vec2 aUv;flat varying vec4 vData;varying vec2 vTuv;`,
+    vertHead: `attribute vec4 aData;attribute vec2 aUv;flat varying vec4 vData;varying vec2 vTuv;${cut ? '' : SURF_VERT_HEAD}`,
     vertBegin: `
-      vData=aData; vTuv=aUv;
+      vData=aData; vTuv=aUv; float rnd=step(15.5,aData.y); vData.y-=16.*rnd;
+      ${cut ? '' : SURF_VERT}
       if(aData.w>.5){ float s=aData.w/255.; vec3 q=(modelMatrix*vec4(position,1.)).xyz;
         float w=sin(uTime*1.25+q.x*.09+q.z*.07)+.5*sin(uTime*2.7+q.x*.31+q.y*.2);
         transformed.x+=w*s*.3; transformed.z+=w*s*.18; }`,
-    fragHead: `uniform highp sampler2DArray uAtlas;flat varying vec4 vData;varying vec2 vTuv;float gGlass;vec4 gTx;`,
-    fragColor: `
-      gTx=texture(uAtlas,vec3(vTuv,vData.x)); gGlass=0.;
-      ${cut ? 'if(gTx.a<.42) discard;' : ''}
-      float kind=vData.y;
-      if(kind>.5&&kind<1.5) gGlass=1.-gTx.a;
-      diffuseColor.rgb*=gTx.rgb*mix(vColor.rgb,vec3(.8),gGlass);
+    fragHead: `uniform highp sampler2DArray uAtlas;flat varying vec4 vData;varying vec2 vTuv;float gGlass=0.,gNearW=0.,gH=.5,gRefl=0.;vec4 gTx;
+      ${cut ? '' : `flat varying vec4 vSurf,vSurfB;varying vec2 vPq;${SURF_FRAG_HEAD}${WINDOW_HEAD}${ROAD_DETAIL}`}`,
+    fragColor: cut
+      ? `gTx=texture(uAtlas,vec3(vTuv,vData.x)); if(gTx.a<.42) discard; diffuseColor.rgb*=gTx.rgb*vColor.rgb;`
+      : `
+      gTx=texture(uAtlas,vec3(vTuv,vData.x)); float kind=vData.y, wallK=1., dist=distance(vWPos,cameraPosition); vec3 an=normalize(vWN), base=gTx.rgb*vColor.rgb; vec2 sl=vec2(0.);
+      if(kind>.5&&kind<1.5){
+        gGlass=1.-gTx.a; wallK=1.-gGlass; base=gTx.rgb*mix(vColor.rgb,vec3(.8),gGlass);
+        #if GL >= 1
+        if(dist+(h21(gl_FragCoord.xy)-.5)*18.<(GL>=2?95.:52.)&&abs(an.y)<.1){ gGlass=0.; wallK=1.; vec3 wc=vColor.rgb*.82; if(window(wc,an,normalize(vWPos-cameraPosition),0.)>.5){ gNearW=1.; wallK=0.; base=wc; } }
+        #endif
+      }
+      float pk=vSurf.w*wallK;
+      if(pk>.01){
+        vec4 ph=texture(uPhoto,vec3(vPq,vSurf.x)); gH=ph.a;
+        #if GL >= 1
+        sl=slope(texture(uPhotoN,vec3(vPq,vSurf.x)))*vSurfB.x*wallK; if(vSurf.z>3.5) sl=sl.yx;
+        #if GL >= 2
+        // второй узор под другим углом разбивает повторы на больших площадях
+        if(vSurf.z<1.5&&vSurf.x>.0-.5){ float mx=smoothstep(.38,.62,vnoise(vWPos.xz*.115+vSurf.x)); if(mx>.01){ vec2 q2=vec2(-vPq.y,vPq.x)*.83+.37; ph=mix(ph,texture(uPhoto,vec3(q2,vSurf.x)),mx); vec2 s2=slope(texture(uPhotoN,vec3(q2,vSurf.x)))*vSurfB.x; sl=mix(sl,vec2(s2.y,-s2.x),mx); } gH=ph.a; }
+        #endif
+        #endif
+        base*=mix(vec3(1.),ph.rgb*PH,pk);
+      }
+      if(vSurfB.z>.5){ float rb=vTuv.x*vSurfB.z, fw=fwidth(rb); sl.x+=cos(rb*6.2831853)*.95*(1.-smoothstep(.22,.55,fw)); }
       if(kind>2.5&&kind<3.5){
-        float n=texture(uAtlas,vec3(vWPos.xz*.41,${LAYER.noise}.)).r;
-        float n2=texture(uAtlas,vec3(vWPos.xz*.043,${LAYER.noise}.)).r;
-        diffuseColor.rgb*=(.5+1.02*n)*(.66+.72*n2);
-      } else if(kind<.5){
-        float n=texture(uAtlas,vec3(vWPos.xz*.31+vWPos.y*.27,${LAYER.noise}.)).r;
-        diffuseColor.rgb*=.8+.42*n;
-      }`,
+        float n2=vnoise(vWPos.xz*.083)*.6+vnoise(vWPos.xz*.31)*.4; base*=.80+.40*n2;
+        if(${isAsphalt}){ if(vData.x>${LAYER.asphalt}.5&&vData.x<${LAYER.roadhalf}.5){ vec4 t=abs(vec4(vTuv.x)-vec4(.155,.345,.655,.845)); float k=smoothstep(.055,.0,min(min(t.x,t.y),min(t.z,t.w))); base*=1.-.13*k; gH=mix(gH,.75,k*.4); } roadDetail(base,vWPos.xz,dist); }
+      } else if(kind<1.5&&wallK>.5){
+        float n2=vnoise(vWPos.xz*.21+vWPos.y*.17); base*=.90+.20*n2;
+        #if GL >= 1
+        // у земли стены темнее: брызги, пыль и мох
+        if(abs(an.y)<.4){ float gy=vWPos.y-texture2D(uVis,(vWPos.xz+an.xz*1.7)/1536.+.5).b; float k=smoothstep(1.15,.05,gy+(vnoise(vec2(dot(vWPos.xz,vec2(1.3,1.1)),vWPos.y*.6)*1.4)-.3)*.9); base*=mix(vec3(1.),vec3(.66,.65,.60),k*.75); }
+        #endif
+      }
+      #if GL >= 1
+      sl*=1.-smoothstep(60.,130.,dist);
+      if(vSurf.z>2.5&&dot(sl,sl)>1e-6){ vec3 q0=dFdx(vWPos),q1=dFdy(vWPos); vec2 s0=dFdx(vPq),s1=dFdy(vPq); if(vSurf.z>3.5){ s0=s0.yx; s1=s1.yx; } float dt=s0.x*s1.y-s1.x*s0.y; vec3 T=(q0*s1.y-q1*s0.y)*sign(dt),Bt=(q1*s0.x-q0*s1.x)*sign(dt); float k=max(dot(T,T),dot(Bt,Bt)); if(k>0.){ k=inversesqrt(k); gN=normalize(an+T*k*sl.x+Bt*k*sl.y); } }
+      else gN=bumped(an,sl);
+      #endif
+      diffuseColor.rgb*=base;`,
+    fragNormal: cut ? undefined : `if(dot(gN,gN)>.5) normal=normalize((viewMatrix*vec4(gN,0.)).xyz);`,
     fragOut: `
       float kind=vData.y;
+      ${cut ? '' : `
+      #if GL >= 1
+      ${WINDOW_OUT}
+      #endif
       if(gGlass>.01){
         vec3 Ng=normalize(N+(vec3(h21(floor(vTuv)+vData.z),h21(floor(vTuv)*1.7+vData.z),h21(floor(vTuv)*2.3))-.5)*.05);
         vec3 R=reflect(V,Ng);
-        float fr=.26+.74*pow(1.-max(dot(-V,Ng),0.),3.5);
-        vec3 day=mix(outgoingLight*.75,envCol(R),fr);
-        day+=uSunCol*pow(max(dot(R,uSunDir),0.),220.)*2.2*(1.-uNight);
+        float fr=.18+.80*pow(1.-max(dot(-V,Ng),0.),3.5);
+        vec3 day=mix(outgoingLight*.62,envCol(R),fr);
+        day+=uSunCol*pow(max(dot(R,uSunDir),0.),220.)*2.6*gSh*(1.-uNight);
         float h=h21(floor(vTuv)+vData.z*7.31), h2=h21(floor(vTuv)*3.1+vData.z*2.17);
         float lit=step(h,uLit)*uNight;
-        vec3 tone=mix(vec3(1.,.70,.36),mix(vec3(.62,.84,1.),vec3(1.,.5,.42),step(.93,h2)),step(.78,h2));
+        vec3 tone=mix(vec3(1.,.66,.32),mix(vec3(.60,.80,1.),vec3(1.,.48,.40),step(.93,h2)),step(.80,h2));
         float lum=dot(gTx.rgb,vec3(.33));
         vec3 night=tone*(.28+2.3*lum)*(.65+.5*h2);
         outgoingLight=mix(outgoingLight,mix(day,night+day*.25,lit),gGlass);
+      }`}
+      if(kind>1.5&&kind<2.5) outgoingLight+=gTx.rgb*vColor.rgb*(1.-gTx.a)*(uNight*2.1+.12);
+      ${cut ? '' : `
+      else if(kind>2.5&&kind<3.5&&uWet>.01){
+        float low=1.-gH, pud=smoothstep(.42,.62,vnoise(vWPos.xz*.16)*.62+vnoise(vWPos.xz*.7)*.26+low*.16);
+        vec3 Nw=normalize(mix(N,vec3((vnoise(vWPos.xz*3.+uTime*2.)-.5)*.05,1.,(vnoise(vWPos.zx*3.-uTime*2.)-.5)*.05),clamp(pud+.35,0.,1.)));
+        vec3 R=reflect(V,Nw); float fr=.04+.96*pow(1.-max(dot(-V,Nw),0.),4.), k=clamp(fr*uWet*(.42+.80*pud),0.,.92);
+        outgoingLight=mix(outgoingLight*mix(1.,.52,uWet),envCol(R),k); gRefl=k*(.35+.65*pud);
       }
-      if(kind>1.5&&kind<2.5) outgoingLight+=gTx.rgb*vColor.rgb*(1.-gTx.a)*(uNight*1.5+.12);
-      else if(kind>2.5&&kind<3.5){
-        if(uWet>.01){
-          float pud=smoothstep(.42,.62,vnoise(vWPos.xz*.16)*.7+vnoise(vWPos.xz*.7)*.3);
-          vec3 Nw=normalize(vec3((vnoise(vWPos.xz*3.+uTime*2.)-.5)*.08*(1.-pud),1.,(vnoise(vWPos.zx*3.-uTime*2.)-.5)*.08*(1.-pud)));
-          vec3 R=reflect(V,Nw); float fr=.04+.96*pow(1.-max(dot(-V,Nw),0.),4.);
-          outgoingLight=mix(outgoingLight*mix(1.,.5,uWet),envCol(R),clamp(fr*uWet*(.45+.75*pud),0.,.92));
-        } else {
-          float g=pow(max(dot(reflect(V,vec3(0.,1.,0.)),uSunDir),0.),14.);
-          outgoingLight+=uSunCol*g*.10*(1.-uNight);
-        }
-      }
+      else if(kind<3.5&&gNearW<.5){
+        // блеск на солнце и отсвет неба под острым углом
+        float gl=vSurfB.y*(1.-gGlass), nv=max(dot(-V,N),0.); vec3 H=normalize(uSunDir-V);
+        outgoingLight+=uSunCol*(pow(max(dot(N,H),0.),mix(14.,64.,gl))*gl*(.35+1.3*gH)*max(dot(N,uSunDir),0.)*2.4*gSh*(1.-uNight));
+        outgoingLight+=skyCol(reflect(V,N))*pow(1.-nv,5.)*gl*.75*gVis;
+      }`}
       else if(kind>3.5&&kind<4.5){
         float b=pow(max(dot(V,uSunDir),0.),4.);
-        outgoingLight+=diffuseColor.rgb*uSunCol*b*.35*(1.-uNight);
+        outgoingLight+=diffuseColor.rgb*uSunCol*b*.55*gSh*(1.-uNight);
       }
       else if(kind>4.5&&kind<5.5){
         vec3 R=reflect(V,N); float fr=.07+.6*pow(1.-max(dot(-V,N),0.),4.);
         outgoingLight=mix(outgoingLight,envCol(R),fr);
-        outgoingLight+=uSunCol*pow(max(dot(R,uSunDir),0.),60.)*.5*(1.-uNight);
+        outgoingLight+=uSunCol*pow(max(dot(R,uSunDir),0.),60.)*.8*gSh*(1.-uNight);
       }
-      else if(kind>5.5&&kind<6.5) outgoingLight+=vColor.rgb*(uNight*3.4+.05);
-      else if(kind>6.5&&kind<7.5) outgoingLight=mix(outgoingLight,vColor.rgb*2.6,clamp(uNight*1.1+.25,0.,1.)*(.86+.14*sin(uTime*9.+vData.z)));
+      else if(kind>5.5&&kind<6.5) outgoingLight+=vColor.rgb*(uNight*5.5+.05);
+      else if(kind>6.5&&kind<7.5) outgoingLight=mix(outgoingLight,vColor.rgb*vColor.rgb*3.4+vColor.rgb*.5,clamp(uNight*1.1+.25,0.,1.)*(.9+.1*sin(uTime*9.+vData.z)));
       else if(kind>7.5){
         float grp=floor(vData.z/3.), col=mod(vData.z,3.);
         float t=mod(uTime+grp*${(LIGHT_CYCLE / 2).toFixed(1)},${LIGHT_CYCLE.toFixed(1)});
         float st=t<10.5?2.:(t<13.?1.:0.);
         float on=step(abs(st-col),.1);
-        outgoingLight=vColor.rgb*mix(.07,2.4,on);
+        outgoingLight=vColor.rgb*mix(.07,3.4,on);
       }`,
+    fragEnd: cut ? undefined : 'if(gRefl>0.) gl_FragColor.a=1.-gRefl;',
   });
 }
 
+/** Земля: трава, сухая трава, песок и почва смешиваются по высоте зерна, на склонах проступает камень. */
 export function makeTerrainMaterial(): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   return patch(m, {
     key: 'terrain',
-    uniforms: { uAtlas: U.uAtlas },
+    uniforms: { uAtlas: U.uAtlas, uPhoto: U.uPhoto, uPhotoN: U.uPhotoN },
+    vertHead: 'attribute vec4 aW;varying vec4 vW;',
     // Чем дальше, тем ниже опускаем рельеф под дорогами — иначе буфер глубины «мерцает».
-    vertBegin: `{ vec3 q=(modelMatrix*vec4(position,1.)).xyz; float d=distance(q.xz,cameraPosition.xz); transformed.y-=.02+max(d-40.,0.)*.0011; }`,
-    fragHead: `uniform highp sampler2DArray uAtlas;`,
+    vertBegin: `vW=aW; { vec3 q=(modelMatrix*vec4(position,1.)).xyz; float d=distance(q.xz,cameraPosition.xz); transformed.y-=.02+max(d-40.,0.)*.0011; }`,
+    fragHead: `varying vec4 vW;float gH=.5,gGl=0.;${SURF_FRAG_HEAD}
+      const vec4 TL=vec4(${[17, 18, 20, 21].map((x) => x + '.').join()});`,
     fragColor: `
-      { float n=texture(uAtlas,vec3(vWPos.xz*.23,${LAYER.noise}.)).r;
-        float n2=texture(uAtlas,vec3(vWPos.xz*.031,${LAYER.noise}.)).r;
-        float n3=texture(uAtlas,vec3(vWPos.xz*1.3,${LAYER.noise}.)).r;
-        diffuseColor.rgb*=(.55+.5*n+.38*n3)*(.62+.78*n2);
-        float steep=1.-smoothstep(.62,.84,normalize(vWN).y);
-        vec3 rock=texture(uAtlas,vec3(vec2(vWPos.x+vWPos.z,vWPos.y*1.4)*.07,${LAYER.rock}.)).rgb*vec3(.62,.55,.47);
-        diffuseColor.rgb=mix(diffuseColor.rgb,rock,steep); }`,
-    fragOut: `if(uWet>.01) outgoingLight*=1.-.28*uWet;`,
+      { vec3 an=normalize(vWN); vec2 p=vWPos.xz; float n2=vnoise(p*.045)*.6+vnoise(p*.19)*.4, dist=distance(vWPos,cameraPosition);
+        vec4 w=vW; w.y+=smoothstep(.55,.80,n2)*.55*w.x; w+=(vec4(vnoise(p*.9),vnoise(p*.9+17.),vnoise(p*.9+31.),vnoise(p*.9+47.))-.5)*.30*step(.001,vW);
+        // берём два самых заметных покрытия
+        vec4 r=w; int a=0,b=1; float wa=-1.,wb=-1.; for(int i=0;i<4;i++){ if(r[i]>wa){ wb=wa; b=a; wa=r[i]; a=i; } else if(r[i]>wb){ wb=r[i]; b=i; } }
+        vec2 q=p*.37; vec4 A=texture(uPhoto,vec3(q,TL[a])); vec2 g=vec2(0.);
+        #if GL >= 1
+        g=slope(texture(uPhotoN,vec3(q,TL[a])));
+        if(wb>.02){ vec4 B=texture(uPhoto,vec3(q,TL[b])); float k=clamp((wb+B.a*.35)-(wa+A.a*.35)+.12,0.,.24)/.24; if(k>0.){ A=mix(A,B,k); g=mix(g,slope(texture(uPhotoN,vec3(q,TL[b]))),k); } }
+        #endif
+        #if GL >= 2
+        { float mx=smoothstep(.36,.64,vnoise(p*.13+5.)); if(mx>.01){ vec2 q2=vec2(-q.y,q.x)*.81+.41; A=mix(A,texture(uPhoto,vec3(q2,TL[a])),mx); vec2 s2=slope(texture(uPhotoN,vec3(q2,TL[a]))); g=mix(g,vec2(s2.y,-s2.x),mx); } }
+        #endif
+        vec3 c=A.rgb*PH; gH=A.a; float steep=1.-smoothstep(.62,.84,an.y); vec3 base=diffuseColor.rgb*c*(.72+.56*n2);
+        if(steep>.01){ vec3 b3=normalize(vec3(0.,1.,0.)-an*an.y),t3=cross(b3,an); vec2 rq=vec2(dot(vWPos,t3),dot(vWPos,b3))*.16; vec3 rock=texture(uPhoto,vec3(rq,22.)).rgb*PH*vec3(.27,.235,.195); base=mix(base,rock,steep);
+          #if GL >= 1
+          g=mix(g,slope(texture(uPhotoN,vec3(rq,22.)))*1.3,steep);
+          #endif
+        }
+        diffuseColor.rgb=base; gGl=vW.z*.14;
+        #if GL >= 1
+        gN=bumped(an,g*1.5*(1.-smoothstep(50.,110.,dist)));
+        #endif
+      }`,
+    fragNormal: 'if(dot(gN,gN)>.5) normal=normalize((viewMatrix*vec4(gN,0.)).xyz);',
+    fragOut: `if(uWet>.01) outgoingLight*=1.-.28*uWet;
+      { float nv=max(dot(-V,N),0.); vec3 H=normalize(uSunDir-V); outgoingLight+=uSunCol*(pow(max(dot(N,H),0.),22.)*gGl*gH*max(dot(N,uSunDir),0.)*2.*gSh*(1.-uNight));
+        // просвет травы против солнца
+        outgoingLight+=diffuseColor.rgb*uSunCol*(vW.x+vW.y)*pow(max(dot(V,uSunDir),0.),3.)*gH*.55*gSh*(1.-uNight); }`,
   });
 }
 

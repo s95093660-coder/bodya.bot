@@ -36,6 +36,8 @@ export class MeshBuilder {
   private c: RGB = [1, 1, 1];
   private seed = 0;
   private sway = 0;
+  /** 16 — округлая поверхность (ствол, колонна): фактура ложится по развёртке, а не по миру. */
+  private round = 0;
 
   constructor(cap = 4096) {
     this.pos = new Float32Array(cap * 3);
@@ -72,7 +74,7 @@ export class MeshBuilder {
     this.nor[i * 4] = nx * 127; this.nor[i * 4 + 1] = ny * 127; this.nor[i * 4 + 2] = nz * 127;
     const c = this.c;
     this.colr[i * 4] = Math.min(255, c[0] * shade * 255); this.colr[i * 4 + 1] = Math.min(255, c[1] * shade * 255); this.colr[i * 4 + 2] = Math.min(255, c[2] * shade * 255); this.colr[i * 4 + 3] = 255;
-    this.data[i * 4] = this.layer; this.data[i * 4 + 1] = this.kind; this.data[i * 4 + 2] = this.seed; this.data[i * 4 + 3] = sway * 255;
+    this.data[i * 4] = this.layer; this.data[i * 4 + 1] = this.kind + this.round; this.data[i * 4 + 2] = this.seed; this.data[i * 4 + 3] = sway * 255;
     this.uv[i * 2] = u; this.uv[i * 2 + 1] = v;
     return i;
   }
@@ -134,7 +136,7 @@ export class MeshBuilder {
     const y1 = y0 + h, dx = o.dx ?? 0, dz = o.dz ?? 0;
     const ny = (r0 - r1) / Math.max(h, 0.001), nl = Math.hypot(1, ny);
     const [uu, vv] = o.uv ?? [1, 1];
-    const base = this.nv;
+    const base = this.nv; this.round = 16;
     for (let i = 0; i <= seg; i++) {
       const a = (i / seg) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
       this.vert(cx + ca * r0, y0, cz + sa * r0, ca / nl, ny / nl, sa / nl, (i / seg) * uu, 0, o.s0 ?? 1);
@@ -145,6 +147,7 @@ export class MeshBuilder {
       this.tri(a, a + 1, a + 3);
       this.tri(a, a + 3, a + 2);
     }
+    this.round = 0;
     if (o.cap !== false && r1 > 0.001) {
       const c = this.vert(cx + dx, y1, cz + dz, 0, 1, 0, 0.5, 0.5, o.s1 ?? 1);
       const st = this.nv;
@@ -178,7 +181,7 @@ export class MeshBuilder {
 
   /** Приплюснутая гранёная сфера: кроны, валуны, купола. */
   blob(cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, seg = 7, rings = 4, o: { jitter?: (i: number, j: number) => number; s0?: number; s1?: number; from?: number; uv?: number } = {}) {
-    const base = this.nv;
+    const base = this.nv; this.round = 16;
     const from = o.from ?? -1; // нижняя граница по sin(широты)
     const uvk = o.uv ?? 1;
     const la0 = Math.asin(from);
@@ -193,7 +196,7 @@ export class MeshBuilder {
         this.vert(cx + nx * rx * k, cy + cy1 * ry * k, cz + nz * rz * k, nx / rx / nl, cy1 / ry / nl, nz / rz / nl, (i / seg) * 2 * uvk, (j / rings) * uvk, sh);
       }
     }
-    const w = seg + 1;
+    const w = seg + 1; this.round = 0;
     for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) {
       const a = base + j * w + i;
       this.tri(a, a + w, a + w + 1);

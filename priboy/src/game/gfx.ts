@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, damp, TAU } from '../core/math';
 import { buildAtlas } from '../world/atlas';
+import { loadSurfaces } from '../world/surfload';
 import { buildCity, type City } from '../world/city';
 import { Environment } from '../world/environment';
 import { HALF, SURF, WATER_Y } from '../world/ground';
@@ -15,12 +16,12 @@ import type { Fx } from './fx';
 import type { Studio } from './studio';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
-export interface QSet { lv: number; pr: number; shadow: number; shadowR: number; far2: number; far2R: number; near: number; far: number; atlas: number; sky: number; lamps: number; peds: number; cars: number; msaa: number; post: boolean; fx: number; soft: boolean }
+export interface QSet { lv: number; pr: number; shadow: number; shadowR: number; far2: number; far2R: number; near: number; far: number; atlas: number; photo: number; sky: number; lamps: number; peds: number; cars: number; msaa: number; post: boolean; fx: number; soft: boolean }
 export const QUALITY: Record<Quality, QSet> = {
-  low: { lv: 0, pr: 0.85, shadow: 0, shadowR: 30, far2: 1024, far2R: 200, near: 60, far: 460, atlas: 128, sky: 256, lamps: 0, peds: 9, cars: 8, msaa: 0, post: false, fx: 0.45, soft: false },
-  medium: { lv: 1, pr: 1.15, shadow: 1024, shadowR: 40, far2: 1536, far2R: 320, near: 95, far: 800, atlas: 256, sky: 512, lamps: 256, peds: 17, cars: 14, msaa: 2, post: true, fx: 0.8, soft: false },
-  high: { lv: 2, pr: 1.6, shadow: 2048, shadowR: 58, far2: 2048, far2R: 430, near: 140, far: 1200, atlas: 256, sky: 768, lamps: 384, peds: 26, cars: 20, msaa: 4, post: true, fx: 1, soft: true },
-  ultra: { lv: 3, pr: 2, shadow: 2048, shadowR: 72, far2: 2048, far2R: 480, near: 190, far: 1600, atlas: 512, sky: 1024, lamps: 512, peds: 36, cars: 26, msaa: 4, post: true, fx: 1, soft: true },
+  low: { lv: 0, pr: 0.85, shadow: 0, shadowR: 30, far2: 1024, far2R: 200, near: 60, far: 460, atlas: 128, photo: 256, sky: 256, lamps: 0, peds: 9, cars: 8, msaa: 0, post: false, fx: 0.45, soft: false },
+  medium: { lv: 1, pr: 1.15, shadow: 1024, shadowR: 40, far2: 1536, far2R: 320, near: 95, far: 800, atlas: 256, photo: 256, sky: 512, lamps: 256, peds: 17, cars: 14, msaa: 2, post: true, fx: 0.8, soft: false },
+  high: { lv: 2, pr: 1.6, shadow: 2048, shadowR: 58, far2: 2048, far2R: 430, near: 140, far: 1200, atlas: 384, photo: 512, sky: 768, lamps: 384, peds: 26, cars: 20, msaa: 4, post: true, fx: 1, soft: true },
+  ultra: { lv: 3, pr: 2, shadow: 2048, shadowR: 72, far2: 2048, far2R: 480, near: 190, far: 1600, atlas: 512, photo: 512, sky: 1024, lamps: 512, peds: 36, cars: 26, msaa: 4, post: true, fx: 1, soft: true },
 };
 /** Предварительный выбор по железу; дальше подстраивается по кадрам. */
 export function guessQuality(): Quality {
@@ -51,7 +52,7 @@ export class Gfx {
     this.skyMap = new SkyMap(q.sky, float); U.uPano.value = this.skyMap.pano.texture; U.uPanoL.value = Math.log2(q.sky); U.uCov.value = this.skyMap.cov;
     const folk = Promise.all([loadPeople(q.lv < 2, q.soft ? 8 : 2, q.shadow > 0), loadCars(q.lv >= 2 ? 1 : 0.5)]); folk.catch(() => 0);
     step(0.04, 'Рисуем фасады'); await wait();
-    const at = await buildAtlas(q.atlas, (k) => step(0.04 + k * 0.4, 'Рисуем фасады')); at.tex.anisotropy = q.soft ? 8 : 2; U.uAtlas.value = at.tex;
+    await loadSurfaces(q.photo, q.lv >= 2 ? 8 : q.lv ? 4 : 1, (k) => step(0.04 + k * 0.12, 'Укладываем асфальт')); const at = await buildAtlas(q.atlas, (k) => step(0.16 + k * 0.28, 'Рисуем фасады')); at.tex.anisotropy = q.soft ? 8 : 2; U.uAtlas.value = at.tex;
     step(0.46, 'Строим Прибойск'); await wait();
     const city = (this.city = buildCity()); step(0.78, 'Сажаем деревья'); await wait();
     const park = city.blocks[8], inPark = (x: number, z: number) => { const p = park.poly; let c = false; for (let i = 0, j = 3; i < 4; j = i++) if (p[i][1] > z !== p[j][1] > z && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c ? 1 : 0; };
@@ -112,7 +113,7 @@ export class Gfx {
   }
   /** Меняет качество на ходу (сглаживание и атлас — после перезапуска). */
   setQuality(q: Quality) {
-    const o = this.q; this.quality = q; this.q = { ...QUALITY[q], lv: o.lv, post: o.post, msaa: o.msaa, sky: o.sky, lamps: o.lamps, far2: o.far2, far2R: o.far2R, atlas: o.atlas, soft: o.soft };
+    const o = this.q; this.quality = q; this.q = { ...QUALITY[q], lv: o.lv, post: o.post, msaa: o.msaa, sky: o.sky, lamps: o.lamps, far2: o.far2, far2R: o.far2R, atlas: o.atlas, photo: o.photo, soft: o.soft };
     const had = o.shadow > 0, has = this.q.shadow > 0; if (o.shadow !== this.q.shadow) this.nearMap(this.q.shadow);
     this.env.sun.castShadow = has; this.r.shadowMap.enabled = has; if (had !== has) this.scene.traverse((x) => { const m = (x as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
     this.scale = 1; this.resize();

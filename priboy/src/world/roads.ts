@@ -237,7 +237,7 @@ export class RoadNet {
     mb.quad(up(L0), up(li0), up(li1), up(L1), 0, 0, 0.04, len / 6); mb.quad(up(ri0), up(R0), up(R1), up(ri1), 0, 0, 0.04, len / 6);
     // торцы
     mb.quad(L0, R0, up(R0), up(L0), 0, 0, 1, 0.02); mb.quad(R1, L1, up(L1), up(R1), 0, 0, 1, 0.02);
-    mb.set({ layer: 'leaf', kind: KIND.matte, color: '#5f8a3a' });
+    mb.set({ layer: 'lawn', kind: KIND.matte, color: '#5f8a3a' });
     mb.quad(up(li0, 0.2), up(ri0, 0.2), up(ri1, 0.2), up(li1, 0.2), 0, s0 / 4, 1, s1 / 4);
     this.ground.quad(up(L0), up(R0), up(R1), up(L1), SURF.grass);
   }

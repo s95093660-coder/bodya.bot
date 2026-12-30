@@ -15,7 +15,7 @@ export const LAYERS = [
   'bill1', 'bill2', 'bill3', 'bill4',
   'signs0', 'signs1', 'signs2', 'signs3', 'signs4', 'signs5', 'signs6', 'signs7',
   'clock', 'hatch', 'court', 'parking', 'bark', 'leaf', 'rock',
-  'leafcard', 'needle', 'tuft',
+  'leafcard', 'needle', 'tuft', 'lawn',
 ] as const;
 export type LayerName = (typeof LAYERS)[number];
 export const LAYER: Record<LayerName, number> = Object.fromEntries(LAYERS.map((n, i) => [n, i])) as any;
@@ -147,20 +147,8 @@ function drips(p: Pen, n: number, alpha = 0.1) {
     c.fillRect(x, y, w, h);
   }
 }
-function bricks(p: Pen, bw: number, bh: number, base: string, mortar: string, jitter = 0.18, x0 = 0, y0 = 0, w = T, h = T) {
-  const { c, r } = p;
-  fill(c, mortar, x0, y0, w, h);
-  let row = 0;
-  for (let y = y0; y < y0 + h; y += bh, row++) {
-    const off = row % 2 ? -bw / 2 : 0;
-    for (let x = x0 + off; x < x0 + w; x += bw) {
-      c.fillStyle = base;
-      c.fillRect(x + 1, y + 1, bw - 2, bh - 2);
-      c.fillStyle = r() < 0.5 ? `rgba(0,0,0,${r() * jitter})` : `rgba(255,255,255,${r() * jitter * 0.8})`;
-      c.fillRect(x + 1, y + 1, bw - 2, bh - 2);
-    }
-  }
-}
+/** Кирпич, плитка и доски берут рисунок из фактур: здесь только средний цвет и крупные пятна. */
+function bricks(p: Pen) { fill(p.c, '#c58a70'); blotches(p, 8, 0.08); drips(p, 3, 0.08); }
 /** Мозаика: рисуем крупные формы, затем разбиваем на смальту с вариацией тона. */
 function tesserae(p: Pen, cell: number) {
   const { c, r } = p;
@@ -244,40 +232,10 @@ const DRAW: Record<LayerName, (p: Pen) => void> = {
     wear(p, 1.6);
   },
   stopline: (p) => { asphalt(p); fill(p.c, 'rgba(244,243,236,.93)', 0, 0, T, T); wear(p); },
-  sidewalk: (p) => {
-    const { c, r } = p;
-    fill(c, '#8f8a80');
-    for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) {
-      const v = 176 + r() * 26;
-      c.fillStyle = `rgb(${v},${v - 5},${v - 15})`;
-      c.fillRect(x * 64 + (y % 2 ? -32 : 0) + 1.5, y * 32 + 1.5, 61, 29);
-      if (y % 2 && x === 0) c.fillRect(T - 32 + 1.5, y * 32 + 1.5, 61, 29);
-    }
-    speckle(p, 1600, 0.16);
-    blotches(p, 7, 0.07);
-  },
-  plaza: (p) => {
-    const { c, r } = p;
-    fill(c, '#9b9284');
-    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-      const k = (x + y) % 4 === 0;
-      const v = r() * 18;
-      c.fillStyle = k ? `rgb(${188 + v},${150 + v},${126 + v})` : `rgb(${206 + v},${198 + v},${182 + v})`;
-      c.fillRect(x * 32 + 1, y * 32 + 1, 30, 30);
-    }
-    speckle(p, 1400, 0.12);
-    blotches(p, 6, 0.06);
-  },
-  concrete: (p) => {
-    const { c } = p;
-    fill(c, '#b4b0a6');
-    blotches(p, 16, 0.09);
-    speckle(p, 2600, 0.14);
-    c.strokeStyle = 'rgba(50,48,44,.55)'; c.lineWidth = 3;
-    c.strokeRect(0, 0, T, T);
-    c.beginPath(); c.moveTo(T / 2, 0); c.lineTo(T / 2, T); c.moveTo(0, T / 2); c.lineTo(T, T / 2); c.stroke();
-  },
-  gravel: (p) => { fill(p.c, '#a89b86'); blotches(p, 20, 0.12, 10, 50); speckle(p, 6500, 0.42, 3.4); },
+  sidewalk: (p) => { fill(p.c, '#b1ab9f'); blotches(p, 9, 0.06); },
+  plaza: (p) => { fill(p.c, '#c9baa6'); blotches(p, 8, 0.05); },
+  concrete: (p) => { fill(p.c, '#b8b4aa'); blotches(p, 14, 0.06); },
+  gravel: (p) => { fill(p.c, '#a89b86'); blotches(p, 14, 0.08, 10, 50); },
   panelA: (p) => { panelWall(p); windowAt(p, 66, 66, 124, 108, { panes: 2 }); panelJoints(p); },
   panelB: (p) => { panelWall(p); windowAt(p, 42, 66, 172, 108, { panes: 3 }); panelJoints(p); },
   panelBlank: (p) => { panelWall(p); drips(p, 5, 0.12); panelJoints(p); },
@@ -294,7 +252,7 @@ const DRAW: Record<LayerName, (p: Pen) => void> = {
     fill(c, 'rgba(0,0,0,.3)', 4, 138, 248, 5);
     drips(p, 4, 0.12);
   },
-  stair: (p) => { panelWall(p); windowAt(p, 88, 6, 80, 76, { panes: 1, curtains: false }); windowAt(p, 88, 150, 80, 76, { panes: 1, curtains: false }); c2(p); },
+  stair: (p) => { panelWall(p); windowAt(p, 88, 24, 80, 80, { panes: 2, curtains: false }); windowAt(p, 88, 152, 80, 80, { panes: 2, curtains: false }); c2(p); },
   entrance: (p) => {
     panelWall(p);
     const { c, m } = p;
@@ -367,8 +325,8 @@ const DRAW: Record<LayerName, (p: Pen) => void> = {
     for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) glass(p, 5 + i * 126, 6 + k * 126, 120, 120, false);
     fill(c, 'rgba(18,30,38,.35)', 0, 200, T, 56);
   },
-  brick: (p) => { bricks(p, 32, 12.8, '#c98a6c', '#b9a893'); speckle(p, 800, 0.1); },
-  brickWin: (p) => { bricks(p, 32, 12.8, '#c98a6c', '#b9a893'); windowAt(p, 70, 60, 116, 126, { panes: 2, transom: 0.28 }); },
+  brick: (p) => bricks(p),
+  brickWin: (p) => { bricks(p); windowAt(p, 70, 60, 116, 126, { panes: 2, transom: 0.28 }); },
   plaster: (p) => plaster(p),
   shopfront: (p) => {
     const { c, m, r } = p;
@@ -429,29 +387,10 @@ const DRAW: Record<LayerName, (p: Pen) => void> = {
     fill(c, 'rgba(255,255,255,.85)', 150, 40, 78, 26); fill(c, 'rgba(20,30,36,.8)', 156, 46, 50, 5); fill(c, 'rgba(20,30,36,.8)', 156, 55, 34, 5);
     drips(p, 10, 0.22);
   },
-  roofTile: (p) => {
-    const { c, r } = p;
-    fill(c, '#a34a2e');
-    for (let y = 0; y < 8; y++) for (let x = -1; x < 9; x++) {
-      const v = r() * 34;
-      c.fillStyle = `rgb(${196 + v},${96 + v * 0.7},${62 + v * 0.5})`;
-      const cx = x * 32 + (y % 2 ? 16 : 0) + 16, cy = y * 32;
-      c.beginPath(); c.moveTo(cx - 15, cy); c.lineTo(cx + 15, cy); c.lineTo(cx + 15, cy + 20); c.quadraticCurveTo(cx, cy + 36, cx - 15, cy + 20); c.fill();
-      fill(c, 'rgba(60,16,6,.3)', cx - 16, cy, 32, 4);
-    }
-  },
-  roofFelt: (p) => { fill(p.c, '#77787a'); blotches(p, 18, 0.12); speckle(p, 2400, 0.16); fill(p.c, 'rgba(0,0,0,.2)', 0, 0, T, 3); fill(p.c, 'rgba(0,0,0,.2)', 0, 128, T, 3); },
+  roofTile: (p) => { fill(p.c, '#c4694a'); blotches(p, 9, 0.08); },
+  roofFelt: (p) => { fill(p.c, '#7d7d7c'); blotches(p, 14, 0.09); },
   roofMetal: (p) => { const { c } = p; fill(c, '#e3e6e6'); for (let x = 0; x < T; x += 64) { fill(c, 'rgba(0,0,0,.32)', x, 0, 4, T); fill(c, 'rgba(255,255,255,.55)', x + 4, 0, 4, T); } blotches(p, 8, 0.07); },
-  wood: (p) => {
-    const { c, r } = p;
-    for (let i = 0; i < 8; i++) {
-      const v = r() * 34;
-      fill(c, `rgb(${168 + v},${122 + v * 0.9},${78 + v * 0.7})`, 0, i * 32, T, 32);
-      fill(c, 'rgba(40,22,8,.6)', 0, i * 32, T, 2.5);
-      for (let k = 0; k < 10; k++) fill(c, `rgba(70,40,16,${r() * 0.22})`, r() * T, i * 32 + 4 + r() * 24, 30 + r() * 100, 1.4);
-      fill(c, 'rgba(40,22,8,.6)', (i * 97) % T, i * 32, 2.5, 32);
-    }
-  },
+  wood: (p) => { fill(p.c, '#b68a60'); blotches(p, 6, 0.06); },
   fenceWave: (p) => {
     const { c } = p;
     fill(c, '#d3cfc4'); speckle(p, 1500, 0.12); blotches(p, 9, 0.09);
@@ -465,11 +404,7 @@ const DRAW: Record<LayerName, (p: Pen) => void> = {
     }
     fill(c, '#bdb8ab', 0, 0, T, 22); fill(c, 'rgba(0,0,0,.35)', 0, 0, 5, T); fill(c, 'rgba(0,0,0,.25)', 0, 234, T, 22);
   },
-  fencePicket: (p) => {
-    const { c, r } = p;
-    for (let i = 0; i < 8; i++) { const v = r() * 22; fill(c, `rgb(${222 - v},${222 - v},${216 - v})`, i * 32, 0, 32, T); fill(c, 'rgba(0,0,0,.42)', i * 32, 0, 4, T); }
-    fill(c, 'rgba(0,0,0,.18)', 0, 60, T, 16); fill(c, 'rgba(0,0,0,.18)', 0, 180, T, 16);
-  },
+  fencePicket: (p) => { fill(p.c, '#d9d8d1'); blotches(p, 8, 0.08); },
   mosaicFish: (p) => {
     const { c } = p;
     fill(c, '#f0d9a6'); fill(c, '#ffb45c', 0, 0, T, 70);
@@ -544,9 +479,9 @@ const DRAW: Record<LayerName, (p: Pen) => void> = {
   hatch: (p) => { const { c } = p; fill(c, '#ffc44d'); c.fillStyle = '#1b1b1b'; for (let i = -4; i < 8; i++) { c.beginPath(); c.moveTo(i * 64, T); c.lineTo(i * 64 + 32, T); c.lineTo(i * 64 + 32 + T, 0); c.lineTo(i * 64 + T, 0); c.fill(); } speckle(p, 500, 0.15); },
   court: (p) => { const { c } = p; fill(c, '#c8634a'); speckle(p, 2600, 0.12); c.strokeStyle = '#f7f2e6'; c.lineWidth = 5; c.strokeRect(12, 12, 232, 232); c.beginPath(); c.moveTo(12, 128); c.lineTo(244, 128); c.stroke(); c.beginPath(); c.arc(128, 128, 30, 0, TAU); c.stroke(); c.fillStyle = 'rgba(37,122,140,.9)'; c.fillRect(92, 14, 72, 46); c.fillRect(92, 196, 72, 46); c.strokeRect(92, 14, 72, 46); c.strokeRect(92, 196, 72, 46); },
   parking: (p) => { asphalt(p); fill(p.c, 'rgba(240,240,234,.9)', 0, 0, 7, T); fill(p.c, 'rgba(240,240,234,.9)', 0, 0, T, 5); wear(p); },
-  bark: (p) => { const { c, r } = p; fill(c, '#a58a6c'); for (let i = 0; i < 90; i++) fill(c, `rgba(40,24,12,${r() * 0.4})`, r() * T, r() * T, 3 + r() * 6, 20 + r() * 60); },
+  bark: (p) => { fill(p.c, '#937a5e'); },
   leaf: (p) => { fill(p.c, '#c9d6b4'); const { c, r } = p; for (let i = 0; i < 700; i++) { c.fillStyle = r() < 0.5 ? `rgba(30,60,20,${0.1 + r() * 0.26})` : `rgba(255,255,210,${r() * 0.36})`; c.beginPath(); c.ellipse(r() * T, r() * T, 4 + r() * 9, 3 + r() * 5, r() * 3, 0, TAU); c.fill(); } },
-  rock: (p) => { fill(p.c, '#b7aea1'); blotches(p, 40, 0.16, 12, 60); speckle(p, 3000, 0.2, 3); const { c, r } = p; c.strokeStyle = 'rgba(40,34,28,.3)'; for (let i = 0; i < 18; i++) { c.lineWidth = 1 + r() * 2; let x = r() * T, y = r() * T; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (r() - 0.5) * 60; y += r() * 36; c.lineTo(x, y); } c.stroke(); } },
+  rock: (p) => { fill(p.c, '#b7aea1'); blotches(p, 24, 0.1, 12, 60); },
   // Карточки листвы: в маске белое — прозрачно, чёрное — лист.
   leafcard: (p) => {
     const { c, m, r } = p;
@@ -566,6 +501,7 @@ const DRAW: Record<LayerName, (p: Pen) => void> = {
       for (let k = 0; k < 9; k++) { const t = k / 9, x = x0 + Math.cos(a) * L * t, y = y0 + Math.sin(a) * L * t; for (const s of [-1, 1]) { const b = a + s * 0.85, l = 18 * (1 - t * 0.5), v = 0.55 + r() * 0.45; c.strokeStyle = `rgb(${190 * v},${222 * v},${150 * v})`; c.lineWidth = m.lineWidth = 3.4; for (const q of [c, m]) { q.beginPath(); q.moveTo(x, y); q.lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l); q.stroke(); } } }
     }
   },
+  lawn: (p) => { fill(p.c, '#cdd6b8'); },
   tuft: (p) => {
     const { c, m, r } = p;
     fill(c, '#b7c98a'); fill(m, '#fff'); m.fillStyle = '#000';
@@ -579,18 +515,17 @@ const DRAW: Record<LayerName, (p: Pen) => void> = {
 
 function c2(p: Pen) { panelJoints(p); }
 function asphalt(p: Pen) {
-  fill(p.c, '#6d6f74');
-  blotches(p, 22, 0.07, 14, 70);
-  speckle(p, 5200, 0.26, 1.8);
+  fill(p.c, '#74736f');
+  blotches(p, 14, 0.05, 20, 70);
 }
 /** Потёртость разметки. */
 function wear(p: Pen, k = 1) {
   const { c, r } = p;
   for (let i = 0; i < 1500 * k; i++) { c.fillStyle = `rgba(92,94,100,${0.12 + r() * 0.4})`; const x = r() * T, y = r() * T, w = 0.6 + r() * 1.8; c.fillRect(x, y, w, w + r() * 2); }
 }
-function panelWall(p: Pen) { fill(p.c, '#e4e1d8'); speckle(p, 2200, 0.12, 2.4); blotches(p, 7, 0.06); drips(p, 4, 0.08); }
-function plaster(p: Pen) { fill(p.c, '#efe9dc'); blotches(p, 10, 0.05); speckle(p, 1100, 0.07); drips(p, 3, 0.06); }
-function siding(p: Pen) { const { c } = p; fill(c, '#f2efe6'); for (let y = 0; y < T; y += 21.33) { fill(c, 'rgba(0,0,0,.22)', 0, y, T, 3); fill(c, 'rgba(255,255,255,.5)', 0, y + 3, T, 3); } speckle(p, 500, 0.08); }
+function panelWall(p: Pen) { fill(p.c, '#e4e1d8'); blotches(p, 7, 0.05); drips(p, 4, 0.09); }
+function plaster(p: Pen) { fill(p.c, '#efe9dc'); blotches(p, 8, 0.04); drips(p, 3, 0.07); }
+function siding(p: Pen) { fill(p.c, '#f0ece2'); drips(p, 3, 0.06); }
 function signs(p: Pen, from: number) {
   const { c, m } = p;
   for (let i = 0; i < 4; i++) {
