@@ -204,28 +204,6 @@ export class MeshBuilder {
     }
   }
 
-  /** Крона из карточек: нормали расходятся от центра, поэтому свет ложится мягким объёмом. */
-  foliage(cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, n: number, size: number, r: () => number, o: { low?: number; s0?: number; s1?: number; droop?: number } = {}) {
-    const low = o.low ?? -0.55, s0 = o.s0 ?? 0.42, s1 = o.s1 ?? 1.18, ga = 2.39996, a0 = r() * 6.28;
-    for (let i = 0; i < n; i++) {
-      const y = low + (1 - low) * ((i + 0.5) / n), q = Math.sqrt(Math.max(0, 1 - y * y)), a = a0 + i * ga + (r() - 0.5) * 0.5, dx = Math.cos(a) * q, dz = Math.sin(a) * q;
-      const k = 0.72 + r() * 0.24, px = cx + dx * rx * k, py = cy + y * ry * k, pz = cz + dz * rz * k, sz = size * (0.8 + r() * 0.45);
-      // плоскость карточки смотрит наружу с разбросом
-      let nx = dx + (r() - 0.5) * 0.9, ny = y * 0.8 + (r() - 0.5) * 0.7 - (o.droop ?? 0), nz = dz + (r() - 0.5) * 0.9; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-      let ux = -nz, uz = nx; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul; if (ul < 0.01) { ux = 1; uz = 0; }
-      const vx = ny * uz, vy = nz * ux - nx * uz, vz = -ny * ux, roll = r() * 6.28, cr = Math.cos(roll) * sz, sr = Math.sin(roll) * sz;
-      const X: P3 = [ux * cr + vx * sr, vy * sr, uz * cr + vz * sr], Y: P3 = [-ux * sr + vx * cr, vy * cr, -uz * sr + vz * cr];
-      const at = (su: number, sv: number, u: number, v: number) => {
-        const x = px + X[0] * su + Y[0] * sv, yy = py + X[1] * su + Y[1] * sv, z = pz + X[2] * su + Y[2] * sv;
-        const mx = (x - cx) / rx, my = (yy - cy) / ry + 0.25, mz = (z - cz) / rz, ml = Math.hypot(mx, my, mz) || 1;
-        const sh = s0 + (s1 - s0) * Math.min(1, Math.max(0, ((yy - cy) / ry) * 0.5 + 0.5)) * (0.72 + 0.28 * Math.min(1, ml));
-        return this.vert(x, yy, z, mx / ml, my / ml, mz / ml, u, v, sh);
-      };
-      const A = at(-1, -1, 0, 0), B = at(1, -1, 1, 0), C = at(1, 1, 1, 1), D = at(-1, 1, 0, 1);
-      this.tri(A, B, C); this.tri(A, C, D);
-    }
-  }
-
   build(): THREE.BufferGeometry | null {
     if (!this.ni) return null;
     const g = new THREE.BufferGeometry();

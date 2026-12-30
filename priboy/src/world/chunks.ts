@@ -1,14 +1,15 @@
 // Пространственное разбиение статичной геометрии. В каждом чанке свои слои:
-// base — видно всегда (здания, дороги), near и leaf — мелочь и подробная листва рядом с игроком,
-// far — упрощённая замена near вдали.
+// base — видно всегда (здания, дороги), near — мелочь рядом с игроком, far — её упрощённая замена вдали.
+// Растения живут отдельно: их раскладывает по уровням Flora.
 import * as THREE from 'three';
 import { MeshBuilder } from './builder';
+import { Flora } from './flora';
 import { HALF, SIZE } from './ground';
 
 export const CH = 128;
 const NC = SIZE / CH;
 
-interface Chunk { x: number; z: number; base: MeshBuilder; near: MeshBuilder; far: MeshBuilder; leaf: MeshBuilder; pool: GlowBuf; spr: GlowBuf; mBase?: THREE.Mesh; mNear?: THREE.Mesh; mFar?: THREE.Mesh; mLeaf?: THREE.Mesh; mPool?: THREE.Mesh; mSpr?: THREE.Mesh }
+interface Chunk { x: number; z: number; base: MeshBuilder; near: MeshBuilder; far: MeshBuilder; pool: GlowBuf; spr: GlowBuf; mBase?: THREE.Mesh; mNear?: THREE.Mesh; mFar?: THREE.Mesh; /** упрощённые кроны для дальних теней */ mShade?: THREE.Mesh; mPool?: THREE.Mesh; mSpr?: THREE.Mesh }
 
 /** Буфер светящихся квадов: пятна света на земле и ореолы ламп. */
 class GlowBuf {
@@ -47,11 +48,12 @@ class GlowBuf {
 
 export class Chunks {
   list: Chunk[] = [];
+  flora = new Flora();
   /** Все источники уличного света города. */
   lamps: { x: number; y: number; z: number; r: number; c: [number, number, number]; h: number }[] = [];
   root = new THREE.Group();
   constructor() {
-    for (let j = 0; j < NC; j++) for (let i = 0; i < NC; i++) this.list.push({ x: (i + 0.5) * CH - HALF, z: (j + 0.5) * CH - HALF, base: new MeshBuilder(256), near: new MeshBuilder(256), far: new MeshBuilder(256), leaf: new MeshBuilder(256), pool: new GlowBuf(), spr: new GlowBuf() });
+    for (let j = 0; j < NC; j++) for (let i = 0; i < NC; i++) this.list.push({ x: (i + 0.5) * CH - HALF, z: (j + 0.5) * CH - HALF, base: new MeshBuilder(256), near: new MeshBuilder(256), far: new MeshBuilder(256), pool: new GlowBuf(), spr: new GlowBuf() });
     this.root.matrixAutoUpdate = false;
   }
   at(x: number, z: number): Chunk {
@@ -61,8 +63,9 @@ export class Chunks {
   base = (x: number, z: number) => this.at(x, z).base;
   near = (x: number, z: number) => this.at(x, z).near;
 
-  finish(mat: THREE.Material, leaf: THREE.Material, leafDepth: THREE.Material, pool: THREE.Material, spr: THREE.Material) {
-    let tris = 0;
+  finish(mat: THREE.Material, leaf: THREE.Material, leafDepth: THREE.Material | null, pool: THREE.Material, spr: THREE.Material) {
+    for (const [i, g] of this.flora.shades(CH, HALF)) this.list[i].mShade = new THREE.Mesh(g);
+    let tris = this.flora.finish(leaf, leafDepth, this.root);
     for (const c of this.list) {
       const mk = (b: MeshBuilder, cast: boolean, mt = mat) => {
         const g = b.build();
@@ -78,14 +81,12 @@ export class Chunks {
       c.mBase = mk(c.base, true);
       c.mNear = mk(c.near, true);
       c.mFar = mk(c.far, false);
-      c.mLeaf = mk(c.leaf, true, leaf);
-      if (c.mLeaf) c.mLeaf.customDepthMaterial = leafDepth;
       this.lamps.push(...c.pool.lamps);
       c.mPool = c.pool.mesh(pool);
       c.mSpr = c.spr.mesh(spr);
       if (c.mPool) { c.mPool.renderOrder = 1; this.root.add(c.mPool); }
       if (c.mSpr) { c.mSpr.renderOrder = 5; this.root.add(c.mSpr); }
-      c.base = c.near = c.far = c.leaf = null as any;
+      c.base = c.near = c.far = null as any;
       c.pool = c.spr = null as any;
     }
     return tris;
@@ -97,7 +98,6 @@ export class Chunks {
       const d = Math.max(Math.abs(c.x - x), Math.abs(c.z - z)) - CH / 2;
       if (c.mBase) c.mBase.visible = d < farR;
       if (c.mNear) c.mNear.visible = d < nearR;
-      if (c.mLeaf) c.mLeaf.visible = d < nearR;
       if (c.mFar) c.mFar.visible = d >= nearR && d < farR;
       if (c.mPool) c.mPool.visible = night > 0.03 && d < farR * 0.6;
       if (c.mSpr) c.mSpr.visible = night > 0.03 && d < farR;

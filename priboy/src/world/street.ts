@@ -35,14 +35,14 @@ export function streetProps(k: Kit, roads: RoadNet, stops: Stop[]) {
         const s = m0 + ((m1 - m0) * i) / n, p = edgeAt(e, s), yaw = yawTo(-p.dz, p.dx);
         if (i % 2 === 0) k.lamp(p.x, p.z, yaw, 'avenue');
         else k.palm(p.x, p.z, 1.05);
-        for (const q of [-3.6, 3.6]) { const t = edgeAt(e, s + q); if ((i < n || q < 0) && (i > 0 || q > 0)) k.bush(t.x, t.z, 0.85, pick(r, ['#6d9a3f', '#8fb04a', '#e0708a'])); }
+        for (const q of [-3.6, 3.6]) { const t = edgeAt(e, s + q); if ((i < n || q < 0) && (i > 0 || q > 0)) k.bush(t.x, t.z, 0.95, pick(r, ['box', 'laurel', 'bougain', 'bougain'] as const)); }
       }
       for (const sg of [1, -1]) for (let s = s0 + 2; s < s1; s += 10.5) {
         const p = beside(e, s, sg * (hw + 1.35));
         if (nearStop(p.x, p.z, 5.5)) continue;
         const i = Math.round(s / 10.5);
         if (i % 4 === 3) { const q = beside(e, s, sg * (hw + 4.2)); k.bench(q.x, q.z, yawTo(q.dz * sg, -q.dx * sg)); k.bin(q.x + q.dx * 1.5, q.z + q.dz * 1.5); }
-        else { grate(k, p.x, p.z); k.tree(p.x, p.z, 0.92, '#7fae48'); }
+        else { grate(k, p.x, p.z); k.tree(p.x, p.z, 0.95, 'plane'); }
         if (i % 4 === 1) { const q = beside(e, s + 5.2, sg * (hw + 1.2)); if (!nearStop(q.x, q.z, 5)) k.lamp(q.x, q.z, 0, 'park'); }
       }
       continue;
@@ -54,9 +54,10 @@ export function streetProps(k: Kit, roads: RoadNet, stops: Stop[]) {
       if (!nearStop(p.x, p.z, 4)) k.lamp(p.x, p.z, yawTo(p.dz * sg, -p.dx * sg));
     }
     // деревья в палисадниках за тротуаром
+    const kind = pick(r, ['linden', 'linden', 'plane', 'oak'] as const);
     if (e.type !== 'port') for (const sg of [1, -1]) for (let s = s0; s < s1; s += rand(r, 9, 14)) {
       const sw = sg > 0 ? e.swR : e.swL, p = beside(e, s, sg * (hw + sw + rand(r, 1.4, 2.2)));
-      if (r() < 0.82 && k.col.free(p.x, p.z, 1.5) && !nearStop(p.x, p.z, 5)) k.tree(p.x, p.z, rand(r, 0.8, 1.1));
+      if (r() < 0.82 && k.col.free(p.x, p.z, 1.5) && !nearStop(p.x, p.z, 5)) k.tree(p.x, p.z, rand(r, 0.8, 1.05), kind);
     }
     for (const sg of [1, -1]) for (let s = s0 + rand(r, 6, 20); s < s1; s += rand(r, 34, 60)) { const p = beside(e, s, sg * (hw + (sg > 0 ? e.swR : e.swL) - 0.4)); if (k.col.free(p.x, p.z, 0.4)) k.bin(p.x, p.z); }
   }

@@ -1,5 +1,6 @@
 // Общие инструменты застройки: локальная система координат, контекст, растительность, уличная мебель.
-import { TAU, fbm, noise2, pick, rand, type Rng } from '../core/math';
+import { TAU, clamp01, fbm, noise2, pick, rand, type Rng } from '../core/math';
+import type { Plant } from './flora';
 import { MeshBuilder, col, type P3 } from './builder';
 import { signLayer } from './atlas';
 import { KIND } from './materials';
@@ -62,101 +63,41 @@ export class Kit {
   }
 
   // ── Растительность ─────────────────────────────────────────────────────────
-  tree(x: number, z: number, size = 1, tint?: string) {
+  private tint(k = 0.16): [number, number, number] { const r = this.r; return [1 + (r() - 0.42) * k, 1 + (r() - 0.5) * k * 0.6, 1 + (r() - 0.55) * k]; }
+  /** Лиственное дерево. Без указания вида рощи складываются сами: рядом растут одинаковые. */
+  tree(x: number, z: number, size = 1, kind?: 'linden' | 'plane' | 'oak' | 'olive') {
     if (this.shut(x, z)) return;
-    const r = this.r, q0 = this.ch.at(x, z), b = q0.near, L = q0.far, y = this.h(x, z) - 0.1;
-    const h = rand(r, 2.3, 3.2) * size, lean = rand(r, -0.25, 0.25);
-    b.set({ layer: 'bark', kind: KIND.matte, color: '#8d7358' });
-    b.cyl(x, y, z, 0.2 * size, 0.12 * size, h + 0.6 * size, 5, { cap: false, uv: [1, 2], s0: 0.55, s1: 0.8, dx: lean, dz: -lean });
-    const c = tint ?? pick(r, ['#7fae48', '#8fb94e', '#6f9f45', '#a3b552']);
-    L.set({ layer: 'bark', kind: KIND.matte, color: '#8d7358' }); L.cyl(x, y, z, 0.2 * size, 0.14 * size, h + 0.4 * size, 3, { cap: false, s0: 0.6 });
-    L.set({ layer: 'leaf', kind: KIND.leaf, color: c, sway: 0.2 }); L.blob(x + lean, y + h + 1.2 * size, z - lean, 2.3 * size, 1.75 * size, 2.3 * size, 5, 3, { s0: 0.42, s1: 1.12 });
-    // две-три ветви и крона из карточек
-    b.set({ layer: 'bark', kind: KIND.matte, color: '#8d7358' });
-    for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU + r(), q = rand(r, 0.8, 1.2) * size; b.beam([x + lean * 0.7, y + h * 0.72, z - lean * 0.7], [x + lean + Math.cos(a) * q, y + h + 0.9 * size, z - lean + Math.sin(a) * q], 0.1 * size); }
-    const f = q0.leaf; f.set({ layer: 'leafcard', kind: KIND.leaf, color: c, sway: 0.4 });
-    f.foliage(x + lean, y + h + 1.25 * size, z - lean, 2.35 * size, 1.75 * size, 2.35 * size, 20, 1.02 * size, r);
-    if (r() < 0.6) { const a = r() * TAU; f.foliage(x + lean + Math.cos(a) * 1.2 * size, y + h + 2 * size, z - lean + Math.sin(a) * 1.2 * size, 1.5 * size, 1.3 * size, 1.5 * size, 8, 0.9 * size, r); }
-    this.col.post(x, z, 0.28 * size, y + h, false);
+    const r = this.r, y = this.h(x, z) - 0.05, n = noise2(x * 0.017 + 9, z * 0.017 + 4) + (r() - 0.5) * 0.35, k = kind ?? (n < 0.42 ? 'linden' : n < 0.66 ? 'plane' : 'oak'), t = this.tint(0.3); if (r() < 0.09 && k !== 'olive') { t[0] *= 1.45; t[1] *= 1.12; }
+    this.ch.flora.add(k, x, y, z, r() * TAU, size, t, rand(r, 0.92, 1.12)); this.col.post(x, z, (k === 'olive' ? 0.2 : 0.3) * size, y + 3 * size, false);
   }
-  cypress(x: number, z: number, size = 1) {
-    const r = this.r, q0 = this.ch.at(x, z), b = q0.near, y = this.h(x, z) - 0.1, h = rand(r, 6.5, 9.5) * size, sd = r() * 99;
-    q0.far.set({ layer: 'leaf', kind: KIND.leaf, color: '#3d6a32', sway: 0.3 }); q0.far.blob(x, y + h * 0.5 + 0.4, z, 0.9 * size, h * 0.52, 0.9 * size, 4, 3, { s0: 0.42, s1: 1.1 });
-    b.set({ layer: 'bark', kind: KIND.matte, color: '#7a6248' });
-    b.cyl(x, y, z, 0.16, 0.12, 0.9, 5, { cap: false });
-    b.set({ layer: 'leaf', kind: KIND.leaf, color: '#33592b', sway: 0.35 });
-    b.blob(x, y + h * 0.5 + 0.4, z, 0.7 * size, h * 0.5, 0.7 * size, 6, 5, { jitter: (i, j) => 0.84 + 0.32 * noise2(i * 2 + sd, j * 2), s0: 0.35, s1: 0.9, uv: 2 });
-    q0.leaf.set({ layer: 'needle', kind: KIND.leaf, color: '#5b8a45', sway: 0.45 }); q0.leaf.foliage(x, y + h * 0.5 + 0.5, z, 0.95 * size, h * 0.53, 0.95 * size, 26, 0.62 * size, r, { low: -0.95 });
-    this.col.post(x, z, 0.35, y + 3);
-  }
+  cypress(x: number, z: number, size = 1) { const r = this.r, y = this.h(x, z) - 0.05; this.ch.flora.add('cypress', x, y, z, r() * TAU, size, this.tint(), rand(r, 0.85, 1.15)); this.col.post(x, z, 0.4, y + 3); }
+  /** Хвойные: зонтичные сосны у моря, выше в горах — ели. */
   pine(x: number, z: number, size = 1) {
-    const r = this.r, q0 = this.ch.at(x, z), b = q0.near, L = q0.far, y = this.h(x, z) - 0.2;
-    if (r() < 0.45) { // приморская зонтичная сосна
-      const h = rand(r, 5.5, 8) * size, l = rand(r, -0.8, 0.8);
-      L.set({ layer: 'bark', kind: KIND.matte, color: '#9a6d4c' }); L.cyl(x, y, z, 0.24 * size, 0.16 * size, h, 3, { cap: false, s0: 0.6, dx: l, dz: l * 0.4 });
-      L.set({ layer: 'leaf', kind: KIND.leaf, color: '#54803c', sway: 0.2 }); L.blob(x + l, y + h + 0.3, z + l * 0.4, 3 * size, 1.1 * size, 3 * size, 5, 2, { s0: 0.38, s1: 1.12 });
-      b.set({ layer: 'bark', kind: KIND.matte, color: '#9a6d4c' });
-      b.cyl(x, y, z, 0.24 * size, 0.15 * size, h, 5, { cap: false, uv: [1, 3], s0: 0.6, dx: l, dz: l * 0.4 });
-      for (let i = 0; i < 3; i++) { const a = r() * TAU, q = i ? 1.4 * size : 0, sd = r() * 99; void sd; q0.leaf.set({ layer: 'needle', kind: KIND.leaf, color: pick(r, ['#6d9a4a', '#7aa352']), sway: 0.3 }); q0.leaf.foliage(x + l + Math.cos(a) * q, y + h + (i ? 0 : 0.5), z + l * 0.4 + Math.sin(a) * q, 2.3 * size, 0.9 * size, 2.3 * size, 12, 1.0 * size, r, { low: -0.35 }); }
-    } else {
-      const h = rand(r, 7, 11) * size;
-      b.set({ layer: 'bark', kind: KIND.matte, color: '#7d5f47' });
-      b.cyl(x, y, z, 0.22 * size, 0.1 * size, h * 0.4, 5, { cap: false });
-      const c = pick(r, ['#355c30', '#3f6a35', '#2f5230']);
-      L.set({ layer: 'leaf', kind: KIND.leaf, color: c, sway: 0.2 }); L.cyl(x, y + h * 0.14, z, 1.95 * size, 0.05, h * 0.86, 5, { cap: false, s0: 0.5, s1: 1.1, uv: [2, 1] });
-      for (let i = 0; i < 3; i++) { const k = i / 3; b.set({ layer: 'leaf', kind: KIND.leaf, color: c, sway: 0.2 + k * 0.3 }); b.cyl(x, y + h * (0.18 + k * 0.6), z, (1.6 - k * 1.05) * size, 0.05, h * 0.4, 6, { cap: false, s0: 0.35, s1: 0.95, uv: [2, 1] }); }
-      const f = q0.leaf; f.set({ layer: 'needle', kind: KIND.leaf, color: '#5f8a4c', sway: 0.35 }); for (let i = 0; i < 6; i++) { const k = i / 6, q = (2.0 - k * 1.6) * size; f.foliage(x, y + h * (0.2 + k * 0.74), z, q, 0.5 * size, q, 5, 0.92 * size * (1 - k * 0.45), r, { low: -0.2, droop: 0.2, s0: 0.5 + k * 0.2, s1: 1.1 }); }
-    }
-    this.col.post(x, z, 0.3 * size, y + 5);
+    const r = this.r, y = this.h(x, z) - 0.2, k = r() < clamp01(0.62 + z / 700) ? 'stone' : 'fir'; this.ch.flora.add(k, x, y, z, r() * TAU, size * (k === 'fir' ? 0.95 : 1), this.tint(0.22), rand(r, 0.85, 1.2)); this.col.post(x, z, 0.3 * size, y + 5);
   }
-  palm(x: number, z: number, size = 1) {
+  /** Финиковая пальма с пышной кроной или стройная высокая. */
+  palm(x: number, z: number, size = 1, kind: 'date' | 'tall' = 'date') {
     if (this.shut(x, z)) return;
-    const r = this.r, q0 = this.ch.at(x, z), b = q0.near, L0 = q0.far, y = this.h(x, z) - 0.1, h = rand(r, 6, 8.5) * size, a0 = r() * TAU, bend = rand(r, 0.1, 0.9);
-    L0.set({ layer: 'bark', kind: KIND.matte, color: '#a48a68' }); L0.cyl(x, y, z, 0.24, 0.16, h, 3, { cap: false, s0: 0.7, dx: Math.cos(a0) * bend, dz: Math.sin(a0) * bend });
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU, l = 2.7 * size, tx = x + Math.cos(a0) * bend, tz = z + Math.sin(a0) * bend, ca = Math.cos(a), sa = Math.sin(a), A: P3 = [tx - sa * 0.3, y + h, tz + ca * 0.3], B: P3 = [tx + sa * 0.3, y + h, tz - ca * 0.3], C: P3 = [tx + ca * l + sa * 0.25, y + h - 0.7 * size, tz + sa * l - ca * 0.25], D: P3 = [tx + ca * l - sa * 0.25, y + h - 0.7 * size, tz + sa * l + ca * 0.25]; L0.set({ layer: 'leaf', kind: KIND.leaf, color: '#5f9438', sway: 0.5 }); L0.quad(A, B, C, D, 0, 0, 1, 1, 0.95); L0.quad(B, A, D, C, 0, 0, 1, 1, 0.55); }
-    const N = 4;
-    let px = x, pz = z;
-    for (let i = 0; i < N; i++) {
-      const t1 = (i + 1) / N, off = bend * t1 * t1, nx = x + Math.cos(a0) * off, nz = z + Math.sin(a0) * off;
-      b.set({ layer: 'bark', kind: KIND.matte, color: '#a48a68' });
-      b.cyl(px, y + (h * i) / N, pz, 0.25 - 0.09 * (i / N), 0.25 - 0.09 * t1, h / N, 6, { cap: false, uv: [1, 1.5], s0: i ? 0.95 : 0.6, dx: nx - px, dz: nz - pz });
-      px = nx; pz = nz;
-    }
-    const top = y + h, nf = 10;
-    for (let i = 0; i < nf; i++) {
-      const a = (i / nf) * TAU + rand(r, -0.18, 0.18), up = rand(r, 0.15, 0.75), L = rand(r, 2.5, 3.2) * size, ca = Math.cos(a), sa = Math.sin(a);
-      const S = 4;
-      const pt = (t: number): P3 => [px + ca * L * t, top + up * L * t - 1.15 * L * t * t * (0.7 + 0.2 * up), pz + sa * L * t];
-      const w = (t: number) => 0.42 * size * Math.sin(Math.PI * (0.12 + t * 0.86)) + 0.03;
-      const c = pick(r, ['#5f9438', '#6fa23e', '#4f8434']);
-      for (let k = 0; k < S; k++) {
-        const t0 = k / S, t1 = (k + 1) / S, A = pt(t0), B = pt(t1), w0 = w(t0), w1 = w(t1);
-        for (const sg of [-1, 1]) {
-          const oA: P3 = [A[0] - sa * w0 * sg, A[1] - w0 * 0.42, A[2] + ca * w0 * sg], oB: P3 = [B[0] - sa * w1 * sg, B[1] - w1 * 0.42, B[2] + ca * w1 * sg];
-          b.set({ layer: 'leaf', kind: KIND.leaf, color: c, sway: 0.4 + 0.6 * t1 });
-          const s = 0.7 + 0.4 * t1;
-          if (sg > 0) { b.quad(A, B, oB, oA, t0, 0.5, t1, 1, s); b.quad(B, A, oA, oB, t0, 0.5, t1, 1, s * 0.6); } else { b.quad(B, A, oA, oB, t0, 0, t1, 0.5, s); b.quad(A, B, oB, oA, t0, 0, t1, 0.5, s * 0.6); }
-        }
-      }
-    }
-    this.col.post(x, z, 0.3, y + h);
+    const r = this.r, y = this.h(x, z) - 0.05; this.ch.flora.add(kind, x, y, z, r() * TAU, size, this.tint(0.2), rand(r, 0.85, 1.2)); this.col.post(x, z, kind === 'date' ? 0.4 : 0.3, y + 6);
   }
-  bush(x: number, z: number, s = 1, c?: string) {
+  bush(x: number, z: number, s = 1, kind?: 'box' | 'laurel' | 'bougain') {
     if (this.shut(x, z)) return;
-    const r = this.r, b = this.ch.at(x, z).leaf, y = this.h(x, z);
-    b.set({ layer: 'leafcard', kind: KIND.leaf, color: c ?? pick(r, ['#6d9a3f', '#7fa94a', '#5f8c3c']), sway: 0.12 });
-    b.foliage(x, y + 0.34 * s, z, 0.72 * s, 0.56 * s, 0.72 * s, 9, 0.46 * s, r, { low: -0.3, s0: 0.5 });
+    const r = this.r, q = r(), k = kind ?? (q < 0.5 ? 'laurel' : q < 0.86 ? 'box' : 'bougain'), t = this.tint(0.26), c = r();
+    // бугенвиллея бывает малиновой, розовой, абрикосовой и белой
+    if (k === 'bougain') t.splice(0, 3, ...(c < 0.42 ? [1, 0.06, 0.4] : c < 0.64 ? [1.1, 0.3, 0.5] : c < 0.84 ? [1.15, 0.36, 0.07] : [1.1, 1, 0.86]));
+    this.ch.flora.add(k, x, this.h(x, z) - 0.04, z, r() * TAU, s, t, rand(r, 0.85, 1.2));
+  }
+  /** Стриженая живая изгородь по прямой. */
+  hedge(x0: number, z0: number, x1: number, z1: number, h = 0.95, solid = true) {
+    const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 1.6)), yaw = Math.atan2(-(z1 - z0), x1 - x0), t = this.tint(0.14); if (L < 0.8) return;
+    for (let i = 0; i < n; i++) { const k = (i + 0.5) / n, x = x0 + (x1 - x0) * k, z = z0 + (z1 - z0) * k; if (this.shut(x, z)) continue; this.ch.flora.add('hedge', x, this.h(x, z) - 0.06, z, yaw + (i % 2 ? Math.PI : 0), L / n / 1.6, t, h / (L / n / 1.6)); if (solid) this.col.box(x, z, L / n, 0.6, yaw, this.h(x, z) - 0.5, this.h(x, z) + h, 'fence'); }
   }
   flowers(F: Frame, lx: number, lz: number, w: number, d: number) {
-    const r = this.r, [cx, cz] = F.p(lx, lz), b = this.ch.near(cx, cz), y = this.h(cx, cz);
-    b.set({ layer: 'concrete', kind: KIND.matte, color: '#cfc8ba' });
-    this.lbox(b, F, lx, y - 0.2, lz, w, 0.5, d, { top: false });
-    b.set({ layer: 'lawn', kind: KIND.matte, color: '#48662f' });
-    const y1 = y + 0.26;
-    b.quad(F.v(lx - w / 2 + 0.1, y1, lz + d / 2 - 0.1), F.v(lx + w / 2 - 0.1, y1, lz + d / 2 - 0.1), F.v(lx + w / 2 - 0.1, y1, lz - d / 2 + 0.1), F.v(lx - w / 2 + 0.1, y1, lz - d / 2 + 0.1));
-    const cols = pick(r, [['#ff6a4d', '#ffd34d', '#ffffff'], ['#d65db1', '#ffffff', '#845ec2'], ['#ff5a3c', '#ff9671', '#ffc75f']]);
-    const n = Math.round(w * d * 2.2);
-    for (let i = 0; i < n; i++) { const [x, z] = F.p(lx + rand(r, -w / 2 + 0.25, w / 2 - 0.25), lz + rand(r, -d / 2 + 0.2, d / 2 - 0.2)); b.set({ layer: 'white', kind: KIND.leaf, color: pick(r, cols), sway: 0.06 }); b.blob(x, y1 + 0.16, z, 0.17, 0.13, 0.17, 5, 2, { s0: 0.7, s1: 1.1 }); }
+    const r = this.r, [cx, cz] = F.p(lx, lz), b = this.ch.near(cx, cz), y = this.h(cx, cz), y1 = y + 0.24;
+    b.set({ layer: 'concrete', kind: KIND.matte, color: '#d8d0c0' }); for (const s of [-1, 1]) { this.lbox(b, F, lx, y - 0.2, lz + s * (d / 2 - 0.09), w, 0.52, 0.18); this.lbox(b, F, lx + s * (w / 2 - 0.09), y - 0.2, lz, 0.18, 0.52, d - 0.36); }
+    b.set({ layer: 'gravel', kind: KIND.matte, color: '#5a4433' }); b.quad(F.v(lx - w / 2 + 0.1, y1, lz + d / 2 - 0.1), F.v(lx + w / 2 - 0.1, y1, lz + d / 2 - 0.1), F.v(lx + w / 2 - 0.1, y1, lz - d / 2 + 0.1), F.v(lx - w / 2 + 0.1, y1, lz - d / 2 + 0.1));
+    const nx = Math.max(1, Math.round((w - 0.3) / 0.9)), nz = Math.max(1, Math.round((d - 0.3) / 0.9)), a = Math.floor(r() * 4), c = (a + 1 + Math.floor(r() * 3)) % 4;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const [x, z] = F.p(lx - (w - 0.3) / 2 + ((i + 0.5) / nx) * (w - 0.3), lz - (d - 0.3) / 2 + ((j + 0.5) / nz) * (d - 0.3)), edge = nz > 2 ? j === 0 || j === nz - 1 || i === 0 || i === nx - 1 : i % 3 === 1; this.ch.flora.add(`bed${edge ? a : c}` as Plant, x, y1, z, Math.floor(r() * 4) * 1.5708 + F.yaw, Math.min((w - 0.3) / nx, (d - 0.3) / nz) * 1.05, [1, 1, 1], 1); }
   }
   rock(x: number, z: number, s: number) {
     const r = this.r, b = this.ch.base(x, z), sd = r() * 99, y = this.h(x, z);

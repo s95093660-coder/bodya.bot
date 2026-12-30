@@ -141,7 +141,7 @@ export function buildCity(onStep?: (t: number) => void): City {
       const spots: [number, number, number][] = [[0.2, 0.22, 0], [0.79, 0.2, 0], [0.21, 0.79, 2], [0.8, 0.79, 2]];
       const [cx, cz] = uv(b, 0.5, 0.5), F = new Frame(cx, cz, 0), W = b.sides[0].len * 0.86, D = b.sides[1].len * 0.24; k.pad(F, 0, 0, W, D, 'plaza', SURF.walk, { lift: 0.07 });
       spots.forEach(([u, v, s], i) => { const [x, z] = uv(b, u, v); tower(k, x, z, b.sides[s].yaw, i % 2 ? 6 : 8, 5, randInt(r, 10, 19), { lobby: o.lobby?.[i], mural: i === 1 ? 'muralWhale' : i === 2 ? 'muralLight' : undefined }); });
-      for (let i = 0; i < 7; i++) { const [x, z] = F.p(lerp(-W / 2 + 5, W / 2 - 5, i / 6), D * 0.36); if (k.col.free(x, z, 1)) k.palm(x, z, 0.95); const [a, c] = F.p(lerp(-W / 2 + 8, W / 2 - 8, i / 6), -D * 0.34); if (i % 2) k.bench(a, c, 0); else k.lamp(a, c, 0, 'park'); }
+      for (let i = 0; i < 7; i++) { const [x, z] = F.p(lerp(-W / 2 + 5, W / 2 - 5, i / 6), D * 0.36); if (k.col.free(x, z, 1)) k.palm(x, z, 1, 'tall'); const [a, c] = F.p(lerp(-W / 2 + 8, W / 2 - 8, i / 6), -D * 0.34); if (i % 2) k.bench(a, c, 0); else k.lamp(a, c, 0, 'park'); }
       k.flowers(F, -14, 0, 9, 3); k.flowers(F, 14, 0, 9, 3);
       const [px, pz] = uv(b, 0.5, 0.2); const G = new Frame(px, pz, b.sides[0].yaw); park(G, 8, { keep: 0.8 }); const [qx, qz] = uv(b, 0.5, 0.8); park(new Frame(qx, qz, b.sides[2].yaw), 8, { keep: 0.8 });
       trees(b, 18, 1, 0.05, 0.95, 0.05, 0.95);
@@ -208,7 +208,7 @@ export function buildCity(onStep?: (t: number) => void): City {
     // бассейн
     const [px, pz] = F.p(6, -34), G = new Frame(px, pz, F.yaw), y = k.h(px, pz), n = k.ch.base(px, pz); k.pad(G, 0, 0, 40, 22, 'plaza', SURF.walk, { y: y + 0.25 }); n.set({ layer: 'white', kind: KIND.gloss, color: '#38b6c4' }); n.quad(G.v(-13, y + 0.3, 6), G.v(13, y + 0.3, 6), G.v(13, y + 0.3, -6), G.v(-13, y + 0.3, -6)); n.set({ layer: 'plaster', kind: KIND.matte, color: '#ffffff' }); for (const q of [-6.2, 6.2]) k.lbox(n, G, 0, y + 0.2, q, 27, 0.25, 0.5); for (const q of [-13.2, 13.2]) k.lbox(n, G, q, y + 0.2, 0, 0.5, 0.25, 12); k.solid(G, 0, 0, 26.6, 12.6, y - 1, y + 1.1, 'pool');
     for (const q of [-15, -9, -3, 3, 9, 15]) { const [x, z] = G.p(q, 9); LM.beach(k, x, z, ['#ff6a45', '#fff4e2']); }
-    for (let i = 0; i < 16; i++) { const [x, z] = uv(b, rand(r, 0.05, 0.95), rand(r, 0.05, 0.95)); if (k.col.free(x, z, 1.6) && ground.surf(x, z) === SURF.grass) k.palm(x, z, rand(r, 0.85, 1.15)); }
+    for (let i = 0; i < 16; i++) { const [x, z] = uv(b, rand(r, 0.05, 0.95), rand(r, 0.05, 0.95)); if (k.col.free(x, z, 1.6) && ground.surf(x, z) === SURF.grass) k.palm(x, z, rand(r, 0.85, 1.15), i % 2 ? 'tall' : 'date'); }
     const q = b.sides[0]; for (let i = 0; i < 4; i++) { const t = at(q, 18 + i * 28, 12); if (k.col.free(t.x, t.z, 9)) house(k, t.x, t.z, t.yaw, 23, 22, true); }
     trees(b, 26, 0.95, 0.03, 0.97, 0.05, 0.95); park(new Frame(...F.p(-44, 6), F.yaw + Math.PI / 2), 8, { keep: 0.8 });
   }

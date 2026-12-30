@@ -137,6 +137,10 @@ export class Ground {
     const h = this.h;
     return (h[o] * (1 - u) + h[o + 1] * u) * (1 - v) + (h[o + SIZE] * (1 - u) + h[o + SIZE + 1] * u) * v;
   }
+  /** Насколько ухожен газон в этой точке: 1 — парк, 0 — всё остальное. */
+  park: (x: number, z: number) => number = () => 0;
+  /** Цвет и состав земли в точке — для травы, которая растёт поверх неё. */
+  cover(x: number, z: number): [C3, [number, number, number, number], number] { const p = this.park(x, z), i = clamp(Math.round((x + HALF) / TG), 0, TN - 1), j = clamp(Math.round((z + HALF) / TG), 0, TN - 1), [c, w] = terrainColor(x, z, this.height(x, z), this.roadK[j * TN + i], p); return [c, w, p]; }
   surf(x: number, z: number): number {
     const i = clamp((x + HALF) | 0, 0, SIZE - 1), j = clamp((z + HALF) | 0, 0, SIZE - 1);
     return this.s[j * SIZE + i];
@@ -146,7 +150,7 @@ export class Ground {
   }
 
   /** Меши рельефа тайлами — чтобы отсекать невидимое. */
-  meshes(mat: THREE.Material, parkMask: (x: number, z: number) => number): THREE.Mesh[] {
+  meshes(mat: THREE.Material): THREE.Mesh[] {
     const out: THREE.Mesh[] = [];
     const Q = 32;
     const nrm = new THREE.Vector3();
@@ -162,7 +166,7 @@ export class Ground {
         pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
         nrm.set(at(gi - 1, gj) - at(gi + 1, gj), 2 * TG, at(gi, gj - 1) - at(gi, gj + 1)).normalize();
         nor[k * 3] = nrm.x; nor[k * 3 + 1] = nrm.y; nor[k * 3 + 2] = nrm.z;
-        const [c, w4] = terrainColor(x, z, y, this.roadK[gj * TN + gi], parkMask(x, z)); for (let q = 0; q < 4; q++) wgt[k * 4 + q] = clamp01(w4[q]) * 255;
+        const [c, w4] = terrainColor(x, z, y, this.roadK[gj * TN + gi], this.park(x, z)); for (let q = 0; q < 4; q++) wgt[k * 4 + q] = clamp01(w4[q]) * 255;
         colr[k * 3] = c[0]; colr[k * 3 + 1] = c[1]; colr[k * 3 + 2] = c[2];
       }
       if (maxY < -5) continue; // дно под водой не видно
@@ -200,7 +204,7 @@ export class Ground {
 }
 
 type C3 = [number, number, number];
-const GRASS: C3 = [0.098, 0.150, 0.034], DRY: C3 = [0.215, 0.205, 0.075], LAWN: C3 = [0.078, 0.155, 0.030], SAND: C3 = [0.62, 0.47, 0.29], WETSAND: C3 = [0.30, 0.215, 0.135], FOREST: C3 = [0.080, 0.105, 0.034], DIRT: C3 = [0.25, 0.175, 0.105];
+const GRASS: C3 = [0.112, 0.148, 0.044], DRY: C3 = [0.215, 0.195, 0.085], LAWN: C3 = [0.094, 0.142, 0.038], SAND: C3 = [0.62, 0.47, 0.29], WETSAND: C3 = [0.30, 0.215, 0.135], FOREST: C3 = [0.080, 0.105, 0.034], DIRT: C3 = [0.25, 0.175, 0.105];
 const mix3 = (a: number[], b: number[], t: number): C3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 /** Цвет земли и веса покрытий: трава, сухая трава, песок, почва. */
 function terrainColor(x: number, z: number, y: number, road: number, park: number): [C3, [number, number, number, number]] {

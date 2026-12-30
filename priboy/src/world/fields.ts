@@ -16,7 +16,7 @@ export class FarShadow {
   constructor(ch: Chunks, size: number, R: number) {
     this.R = R; this.rt = [0, 1].map(() => { const t = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, type: THREE.UnsignedByteType, generateMipmaps: false }); const d = new THREE.DepthTexture(size, size, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; t.depthTexture = d; return t; });
     const mat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.6, polygonOffsetUnits: 4 });
-    for (const c of ch.list) { const m = [c.mBase, c.mFar ?? c.mNear].filter((x): x is THREE.Mesh => !!x).map((x) => { const p = new THREE.Mesh(x.geometry, mat); p.matrixAutoUpdate = false; p.frustumCulled = false; return p; }); if (m.length) this.meshes.push({ x: c.x, z: c.z, m }); }
+    for (const c of ch.list) { const m = [c.mBase, c.mFar ?? c.mNear, c.mShade].filter((x): x is THREE.Mesh => !!x).map((x) => { const p = new THREE.Mesh(x.geometry, mat); p.matrixAutoUpdate = false; p.frustumCulled = false; return p; }); if (m.length) this.meshes.push({ x: c.x, z: c.z, m }); }
     this.scene.matrixAutoUpdate = false;
   }
   update(r: THREE.WebGLRenderer, x: number, y: number, z: number, sun: THREE.Vector3, power: number, force = false) {

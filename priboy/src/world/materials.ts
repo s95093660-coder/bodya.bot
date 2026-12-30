@@ -30,6 +30,8 @@ export const U = {
   /** Фактуры поверхностей: цвет с высотой в альфе и наклон. */
   uPhoto: { value: null as THREE.DataArrayTexture | null },
   uPhotoN: { value: null as THREE.DataArrayTexture | null },
+  /** Ветки, трава и цветы. */
+  uLeaf: { value: null as THREE.Texture | null },
   /** Таблица слоёв: какая фактура и какое окно у каждого тайла. */
   uTab: { value: null as THREE.DataTexture | null },
   uHeight: { value: null as THREE.DataTexture | null },
@@ -248,24 +250,6 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
   }`,
 );
 
-/** Листва: та же поверхность мира, но с вырезом по альфе и без переворота нормалей у обратной стороны. */
-export function makeLeafMaterial(): THREE.MeshLambertMaterial {
-  const m = makeWorldMaterial(true);
-  m.side = THREE.DoubleSide;
-  return m;
-}
-/** Глубина для теней от листвы. */
-export function makeLeafDepth(): THREE.MeshDepthMaterial {
-  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
-  m.onBeforeCompile = (s) => {
-    s.uniforms.uAtlas = U.uAtlas;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aData;attribute vec2 aUv;flat varying float vL;varying vec2 vTuv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=aData.x;vTuv=aUv;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2DArray uAtlas;flat varying float vL;varying vec2 vTuv;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(texture(uAtlas,vec3(vTuv,vL)).a<.45) discard;');
-  };
-  m.customProgramCacheKey = () => 'priboy-leafdepth';
-  return m;
-}
-
 /** Мелочи асфальта в метрах мира: заплаты, трещины, люки. */
 const ROAD_DETAIL = /* glsl */ `
 void roadDetail(inout vec3 c,vec2 p,float d){
@@ -277,28 +261,25 @@ void roadDetail(inout vec3 c,vec2 p,float d){
   if(d<60.){ q=p/vec2(31.,23.); id=floor(q); if(h21(id+41.)<.42){ f=(q-id-.2-.6*vec2(h21(id+8.),h21(id+9.)))*vec2(31.,23.); float r=length(f); if(r<.42){ float pat=step(.5,fract(f.x*9.))*step(.5,fract(f.y*9.)); c=mix(vec3(.055,.052,.050)*(1.+.9*pat),vec3(.13,.125,.12),smoothstep(.29,.31,r)); c=mix(c,vec3(.035),smoothstep(.36,.42,r)*.6); } } }
 }`;
 
-export function makeWorldMaterial(cut = false): THREE.MeshLambertMaterial {
+export function makeWorldMaterial(): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   if (!U.uTab.value) U.uTab.value = surfaceTable();
   const isAsphalt = 'vSurf.x<.5';
   return patch(m, {
-    key: cut ? 'leaf' : 'world',
-    noFlip: cut,
-    selfShade: !cut,
+    key: 'world',
+    selfShade: true,
     uniforms: { uAtlas: U.uAtlas, uPhoto: U.uPhoto, uPhotoN: U.uPhotoN, uTab: U.uTab },
     replaceColor: true,
-    vertHead: `attribute vec4 aData;attribute vec2 aUv;flat varying vec4 vData;varying vec2 vTuv;${cut ? '' : SURF_VERT_HEAD}`,
+    vertHead: `attribute vec4 aData;attribute vec2 aUv;flat varying vec4 vData;varying vec2 vTuv;${SURF_VERT_HEAD}`,
     vertBegin: `
       vData=aData; vTuv=aUv; float rnd=step(15.5,aData.y); vData.y-=16.*rnd;
-      ${cut ? '' : SURF_VERT}
+      ${SURF_VERT}
       if(aData.w>.5){ float s=aData.w/255.; vec3 q=(modelMatrix*vec4(position,1.)).xyz;
         float w=sin(uTime*1.25+q.x*.09+q.z*.07)+.5*sin(uTime*2.7+q.x*.31+q.y*.2);
         transformed.x+=w*s*.3; transformed.z+=w*s*.18; }`,
     fragHead: `uniform highp sampler2DArray uAtlas;flat varying vec4 vData;varying vec2 vTuv;float gGlass=0.,gNearW=0.,gH=.5,gRefl=0.;vec4 gTx;
-      ${cut ? '' : `flat varying vec4 vSurf,vSurfB;varying vec2 vPq;${SURF_FRAG_HEAD}${WINDOW_HEAD}${ROAD_DETAIL}`}`,
-    fragColor: cut
-      ? `gTx=texture(uAtlas,vec3(vTuv,vData.x)); if(gTx.a<.42) discard; diffuseColor.rgb*=gTx.rgb*vColor.rgb;`
-      : `
+      flat varying vec4 vSurf,vSurfB;varying vec2 vPq;${SURF_FRAG_HEAD}${WINDOW_HEAD}${ROAD_DETAIL}`,
+    fragColor: `
       gTx=texture(uAtlas,vec3(vTuv,vData.x)); float kind=vData.y, wallK=1., dist=distance(vWPos,cameraPosition); vec3 an=normalize(vWN), base=gTx.rgb*vColor.rgb; vec2 sl=vec2(0.);
       if(kind>.5&&kind<1.5){
         gGlass=1.-gTx.a; wallK=1.-gGlass; base=gTx.rgb*mix(vColor.rgb,vec3(.8),gGlass);
@@ -335,10 +316,9 @@ export function makeWorldMaterial(cut = false): THREE.MeshLambertMaterial {
       else gN=bumped(an,sl);
       #endif
       diffuseColor.rgb*=base;`,
-    fragNormal: cut ? undefined : `if(dot(gN,gN)>.5) normal=normalize((viewMatrix*vec4(gN,0.)).xyz);`,
+    fragNormal: `if(dot(gN,gN)>.5) normal=normalize((viewMatrix*vec4(gN,0.)).xyz);`,
     fragOut: `
       float kind=vData.y;
-      ${cut ? '' : `
       #if GL >= 1
       ${WINDOW_OUT}
       #endif
@@ -354,9 +334,8 @@ export function makeWorldMaterial(cut = false): THREE.MeshLambertMaterial {
         float lum=dot(gTx.rgb,vec3(.33));
         vec3 night=tone*(.28+2.3*lum)*(.65+.5*h2);
         outgoingLight=mix(outgoingLight,mix(day,night+day*.25,lit),gGlass);
-      }`}
+      }
       if(kind>1.5&&kind<2.5) outgoingLight+=gTx.rgb*vColor.rgb*(1.-gTx.a)*(uNight*2.1+.12);
-      ${cut ? '' : `
       else if(kind>2.5&&kind<3.5&&uWet>.01){
         float low=1.-gH, pud=smoothstep(.42,.62,vnoise(vWPos.xz*.16)*.62+vnoise(vWPos.xz*.7)*.26+low*.16);
         vec3 Nw=normalize(mix(N,vec3((vnoise(vWPos.xz*3.+uTime*2.)-.5)*.05,1.,(vnoise(vWPos.zx*3.-uTime*2.)-.5)*.05),clamp(pud+.35,0.,1.)));
@@ -368,7 +347,7 @@ export function makeWorldMaterial(cut = false): THREE.MeshLambertMaterial {
         float gl=vSurfB.y*(1.-gGlass), nv=max(dot(-V,N),0.); vec3 H=normalize(uSunDir-V);
         outgoingLight+=uSunCol*(pow(max(dot(N,H),0.),mix(14.,64.,gl))*gl*(.35+1.3*gH)*max(dot(N,uSunDir),0.)*2.4*gSh*(1.-uNight));
         outgoingLight+=skyCol(reflect(V,N))*pow(1.-nv,5.)*gl*.75*gVis;
-      }`}
+      }
       else if(kind>3.5&&kind<4.5){
         float b=pow(max(dot(V,uSunDir),0.),4.);
         outgoingLight+=diffuseColor.rgb*uSunCol*b*.55*gSh*(1.-uNight);
@@ -387,7 +366,7 @@ export function makeWorldMaterial(cut = false): THREE.MeshLambertMaterial {
         float on=step(abs(st-col),.1);
         outgoingLight=vColor.rgb*mix(.07,3.4,on);
       }`,
-    fragEnd: cut ? undefined : 'if(gRefl>0.) gl_FragColor.a=1.-gRefl;',
+    fragEnd: 'if(gRefl>0.) gl_FragColor.a=1.-gRefl;',
   });
 }
 

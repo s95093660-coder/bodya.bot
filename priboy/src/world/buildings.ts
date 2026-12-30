@@ -214,7 +214,7 @@ export function house(k: Kit, x: number, z: number, yaw: number, lotW: number, l
   const seg = (a: [number, number], c: [number, number], h = 1.7) => k.fence(a[0], a[1], c[0], c[1], h, 'picket', fc);
   seg(P(-fw, fd), P(gx - 1.9, fd)); seg(P(gx + 1.9, fd), P(fw, fd)); seg(P(fw, fd), P(fw, -fd)); seg(P(-fw, -fd), P(-fw, fd)); seg(P(fw, -fd), P(-fw, -fd));
   k.pad(F, gx, fd - 3.2, 3.4, 6.6, 'gravel', SURF.dirt, { lift: 0.04 });
-  for (let i = 0; i < 4; i++) { const tx = rand(r, -fw + 2, fw - 2), tz = rand(r, -fd + 2, lz - hd - 1.5); const [wx, wz] = P(tx, tz); if (k.col.free(wx, wz, 1.2)) k.tree(wx, wz, rand(r, 0.6, 0.85), pick(r, ['#8fb552', '#7fae48', '#a9c25c'])); }
+  for (let i = 0; i < 4; i++) { const tx = rand(r, -fw + 2, fw - 2), tz = rand(r, -fd + 2, lz - hd - 1.5); const [wx, wz] = P(tx, tz); if (k.col.free(wx, wz, 1.2)) k.tree(wx, wz, rand(r, 0.7, 0.95), pick(r, ['olive', 'linden', 'olive', 'oak'] as const)); }
   for (let i = 0; i < 5; i++) { const [wx, wz] = P(rand(r, -fw + 1, fw - 1), fd - rand(r, 0.7, 1.6)); if (k.col.free(wx, wz, 0.5)) k.bush(wx, wz, rand(r, 0.6, 1)); }
   { const [ex, ez] = G.p(0, hd + 2.5); k.targets.push({ x: ex, z: ez, yaw, k: rich ? 2 : 0, name: rich ? 'Коттедж' : 'Дача' }); }
   return { F, G, w, d };

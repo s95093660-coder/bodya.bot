@@ -15,7 +15,7 @@ export const LAYERS = [
   'bill1', 'bill2', 'bill3', 'bill4',
   'signs0', 'signs1', 'signs2', 'signs3', 'signs4', 'signs5', 'signs6', 'signs7',
   'clock', 'hatch', 'court', 'parking', 'bark', 'leaf', 'rock',
-  'leafcard', 'needle', 'tuft', 'lawn',
+  'lawn',
 ] as const;
 export type LayerName = (typeof LAYERS)[number];
 export const LAYER: Record<LayerName, number> = Object.fromEntries(LAYERS.map((n, i) => [n, i])) as any;
@@ -483,34 +483,7 @@ const DRAW: Record<LayerName, (p: Pen) => void> = {
   leaf: (p) => { fill(p.c, '#c9d6b4'); const { c, r } = p; for (let i = 0; i < 700; i++) { c.fillStyle = r() < 0.5 ? `rgba(30,60,20,${0.1 + r() * 0.26})` : `rgba(255,255,210,${r() * 0.36})`; c.beginPath(); c.ellipse(r() * T, r() * T, 4 + r() * 9, 3 + r() * 5, r() * 3, 0, TAU); c.fill(); } },
   rock: (p) => { fill(p.c, '#b7aea1'); blotches(p, 24, 0.1, 12, 60); },
   // Карточки листвы: в маске белое — прозрачно, чёрное — лист.
-  leafcard: (p) => {
-    const { c, m, r } = p;
-    fill(c, '#aebf8c'); fill(m, '#fff'); m.fillStyle = '#000';
-    for (let i = 0; i < 150; i++) {
-      const a = r() * TAU, d = Math.sqrt(r()) * 104, x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d, l = 13 + r() * 9, w = 6 + r() * 4, rot = a + (r() - 0.5) * 1.6, v = 0.62 + r() * 0.38 + (128 - y) / 900;
-      c.fillStyle = `rgb(${Math.min(255, 214 * v + 18 * r())},${Math.min(255, 236 * v)},${Math.min(255, 158 * v)})`;
-      for (const q of [c, m]) { q.save(); q.translate(x, y); q.rotate(rot); q.beginPath(); q.moveTo(-l, 0); q.quadraticCurveTo(0, -w * 1.5, l, 0); q.quadraticCurveTo(0, w * 1.5, -l, 0); q.fill(); q.restore(); }
-      c.strokeStyle = 'rgba(60,80,30,.35)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x - Math.cos(rot) * l * 0.8, y - Math.sin(rot) * l * 0.8); c.lineTo(x + Math.cos(rot) * l * 0.8, y + Math.sin(rot) * l * 0.8); c.stroke();
-    }
-  },
-  needle: (p) => {
-    const { c, m, r } = p;
-    fill(c, '#93a878'); fill(m, '#fff'); m.strokeStyle = '#000'; m.lineCap = c.lineCap = 'round';
-    for (let i = 0; i < 44; i++) {
-      const a = r() * TAU, d = r() * 60, x0 = 128 + Math.cos(a) * d * 0.5, y0 = 128 + Math.sin(a) * d * 0.5, L = 40 + r() * 26;
-      for (let k = 0; k < 9; k++) { const t = k / 9, x = x0 + Math.cos(a) * L * t, y = y0 + Math.sin(a) * L * t; for (const s of [-1, 1]) { const b = a + s * 0.85, l = 18 * (1 - t * 0.5), v = 0.55 + r() * 0.45; c.strokeStyle = `rgb(${190 * v},${222 * v},${150 * v})`; c.lineWidth = m.lineWidth = 3.4; for (const q of [c, m]) { q.beginPath(); q.moveTo(x, y); q.lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l); q.stroke(); } } }
-    }
-  },
   lawn: (p) => { fill(p.c, '#cdd6b8'); },
-  tuft: (p) => {
-    const { c, m, r } = p;
-    fill(c, '#b7c98a'); fill(m, '#fff'); m.fillStyle = '#000';
-    for (let i = 0; i < 62; i++) {
-      const x = 20 + r() * 216, h = 90 + r() * 150, b = (r() - 0.5) * 70, w = 4 + r() * 4, v = 0.6 + r() * 0.4;
-      const g = c.createLinearGradient(0, T, 0, T - h); g.addColorStop(0, `rgb(${110 * v},${130 * v},${70 * v})`); g.addColorStop(1, `rgb(${226 * v},${240 * v},${160 * v})`); c.fillStyle = g;
-      for (const q of [c, m]) { q.beginPath(); q.moveTo(x - w, T); q.quadraticCurveTo(x + b * 0.2, T - h * 0.6, x + b, T - h); q.quadraticCurveTo(x + b * 0.2 + w, T - h * 0.5, x + w, T); q.fill(); }
-    }
-  },
 };
 
 function c2(p: Pen) { panelJoints(p); }
