@@ -25,7 +25,7 @@ export interface CarUniforms {
 
 /** Отражения: в городе — небо и силуэт домов, в студии — мягкие лампы-полосы над машиной. */
 const ENV = /* glsl */ `
-uniform float uStudio;
+
 float strip(vec2 p,vec2 c,vec2 h,float s){ vec2 q=smoothstep(h+s,h-s,abs(p-c)); return q.x*q.y; }
 vec3 envCar(vec3 r){
   if(uStudio>.4){

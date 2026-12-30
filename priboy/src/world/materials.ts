@@ -1,30 +1,50 @@
-// Общие шейдерные блоки: небо, туман, отражения. Все материалы игры делят один набор uniform-ов,
-// поэтому смена времени суток и погоды обновляет сразу весь мир.
+// Общие шейдерные блоки: небо, туман, отражения, тени, свет фонарей. Все материалы игры делят один набор
+// uniform-ов, поэтому смена времени суток и погоды обновляет сразу весь мир.
 import * as THREE from 'three';
 import { LAYER } from './atlas';
+import { CLOUD_COVER, HEMI } from './sky';
 
 export const U = {
   uTime: { value: 0 },
+  /** 0…1 — насколько горят фонари, вывески и окна. */
   uNight: { value: 0 },
+  /** 0…1 — настоящая темнота на небе: звёзды и луна. */
+  uDark: { value: 0 },
   uLit: { value: 0.5 },
   uWet: { value: 0 },
+  /** Главный источник света: солнце днём, луна ночью. */
   uSunDir: { value: new THREE.Vector3(0.4, 0.5, 0.6) },
+  uRealSun: { value: new THREE.Vector3(0.4, 0.5, 0.6) },
   uSunCol: { value: new THREE.Color(1, 0.9, 0.7) },
   uZenith: { value: new THREE.Color(0.2, 0.45, 0.8) },
   uHorizon: { value: new THREE.Color(0.8, 0.85, 0.9) },
   uGlow: { value: new THREE.Color(0.5, 0.3, 0.1) },
   uGroundCol: { value: new THREE.Color(0.2, 0.2, 0.2) },
-  uSkyK: { value: 3.0 },
-  uFogDen: { value: 0.0012 },
+  uFogDen: { value: 0.0008 },
   uCloud: { value: 0.4 },
-  uCloudCol: { value: new THREE.Color(1, 1, 1) },
   uStars: { value: 0 },
   uMoonDir: { value: new THREE.Vector3(-0.4, 0.5, -0.6) },
   uAtlas: { value: null as THREE.DataArrayTexture | null },
   uHeight: { value: null as THREE.DataTexture | null },
-  /** 1 — предмет стоит в студии: в отражениях видны лампы-полосы вместо неба. */
+  /** Карта неба: полусфера, развёрнутая в квадрат. */
+  uPano: { value: null as THREE.Texture | null },
+  uPanoL: { value: 9 },
+  uCov: { value: null as THREE.Texture | null },
+  /** Открытость неба над каждой точкой города (R у земли, G на высоте 12 м), B — высота земли. */
+  uVis: { value: null as THREE.Texture | null },
+  /** Свет фонарей, витрин и фар на земле вокруг игрока. xy — центр окна, z — половина стороны. */
+  uLampT: { value: null as THREE.Texture | null },
+  uLampR: { value: new THREE.Vector4(0, 0, 1, 0) },
+  uNearSh: { value: null as THREE.Texture | null },
+  uNearPx: { value: 1 / 2048 },
+  uFarSh: { value: null as THREE.Texture | null },
+  uFarM: { value: new THREE.Matrix4() },
+  /** 1 — предмет стоит в студии: в отражениях видны лампы-полосы вместо неба, свет только студийный. */
   uStudio: { value: 0 },
 };
+
+/** Уровень картинки: 0 низкий … 3 максимальный. Читается при создании материалов. */
+export const GFX = { level: 2, float: true, near: true };
 
 /** Виды поверхностей для материала мира (второй байт aData). */
 export const KIND = { matte: 0, facade: 1, sign: 2, road: 3, leaf: 4, gloss: 5, lamp: 6, neon: 7, traffic: 8 } as const;
@@ -33,40 +53,113 @@ export const KIND = { matte: 0, facade: 1, sign: 2, road: 3, leaf: 4, gloss: 5, 
 export const LIGHT_CYCLE = 26;
 
 export const GLSL_COMMON = /* glsl */ `
-uniform float uTime, uNight, uLit, uWet, uSkyK, uFogDen;
+uniform float uTime, uNight, uLit, uWet, uFogDen, uPanoL, uCloud, uStudio;
 uniform vec3 uSunDir, uSunCol, uZenith, uHorizon, uGlow, uGroundCol;
+uniform sampler2D uPano;
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
-vec3 skyCol(vec3 d){
-  float h=max(d.y,0.);
-  vec3 c=mix(uHorizon,uZenith,1.-exp(-h*uSkyK));
-  float s=max(dot(d,uSunDir),0.);
-  float low=1.-smoothstep(0.,.55,h);
-  c+=uGlow*(pow(s,5.)*.45*low+pow(s,36.)*.6);
-  return c;
-}
-/** Условное окружение для отражений: небо, силуэт города на горизонте, земля. */
+${HEMI}
+#ifdef PANO8
+vec3 panoDec(vec3 c){ return c*c*4.; }
+#else
+vec3 panoDec(vec3 c){ return c; }
+#endif
+/** Небо в направлении d, размытое на l уровней (0 — резко, 7 — почти ровный свет). */
+vec3 panoL(vec3 d,float l){ return panoDec(textureLod(uPano,hemiUV(d),max(l+uPanoL-9.,0.)).rgb); }
+vec3 skyCol(vec3 d){ return panoL(d,2.); }
+/** Окружение для отражений: небо, силуэт города на горизонте, земля. */
 vec3 envCol(vec3 r){
-  vec3 up=skyCol(r);
+  vec3 up=panoL(r,1.4);
   float a=atan(r.x,r.z)*9.;
   float sil=.03+.10*h21(vec2(floor(a),3.))+.05*h21(vec2(floor(a*2.7),9.));
-  vec3 city=mix(uGroundCol*1.25,uHorizon*.55,.35)+vec3(1.,.7,.35)*uNight*step(.72,h21(floor(vec2(a*6.,r.y*70.))))*.5*step(0.,r.y);
+  vec3 city=mix(uGroundCol*1.25,uHorizon*.42,.35)+vec3(1.,.7,.35)*uNight*step(.72,h21(floor(vec2(a*6.,r.y*70.))))*.5*step(0.,r.y);
   vec3 c=mix(city,up,smoothstep(sil-.012,sil+.012,r.y));
   return mix(uGroundCol,c,smoothstep(-.12,0.,r.y));
 }
 vec3 fogged(vec3 c,vec3 wp){
   vec3 v=wp-cameraPosition;float d=length(v);vec3 dir=v/max(d,.001);
-  float f=1.-exp(-pow(d*uFogDen,1.35));
-  return mix(c,skyCol(normalize(vec3(dir.x,max(dir.y,0.)*.6+.015,dir.z))),f);
+  float f=1.-exp(-pow(d*uFogDen,1.22)*mix(1.,.5,clamp(wp.y/110.,0.,1.)));
+  return mix(c,panoL(normalize(vec3(dir.x,.045+max(dir.y,0.)*.55,dir.z)),4.),f);
 }
 `;
 
-const SHARED = ['uTime', 'uNight', 'uLit', 'uWet', 'uSunDir', 'uSunCol', 'uZenith', 'uHorizon', 'uGlow', 'uGroundCol', 'uSkyK', 'uFogDen'] as const;
+const SHARED = ['uTime', 'uNight', 'uLit', 'uWet', 'uSunDir', 'uSunCol', 'uZenith', 'uHorizon', 'uGlow', 'uGroundCol', 'uFogDen', 'uPano', 'uPanoL', 'uCloud', 'uStudio'] as const;
 export function sharedUniforms(extra: Record<string, { value: unknown }> = {}) {
   const o: Record<string, { value: unknown }> = {};
   for (const k of SHARED) o[k] = U[k];
   return Object.assign(o, extra);
 }
+
+/** Свет в точке мира: рассеянный от неба с учётом домов вокруг, фонари, тени — ближняя подробная и дальняя на весь квартал. */
+const LIGHT_HEAD = () => /* glsl */ `
+uniform sampler2D uVis,uCov;float gSh=1.,gVis=1.,gY=0.;vec3 gLamp=vec3(0.);
+${CLOUD_COVER}
+#ifdef LAMPS
+uniform sampler2D uLampT;uniform vec4 uLampR;
+/** Фонари вокруг: карта света сверху. Стены и люди берут его со стороны, куда обращены. */
+vec3 lampAt(vec3 p,vec3 n,float y){ vec2 q=(p.xz+n.xz*1.9-uLampR.xy)/uLampR.z; float e=max(abs(q.x),abs(q.y)); if(e>1.) return vec3(0.);
+  vec4 t=texture2D(uLampT,q*.5+.5); float top=max(t.a/max(max(t.r,max(t.g,t.b)),.001),.5); return t.rgb*(1.-smoothstep(top*.72,top*1.35,y))*(.62+.38*n.y)*smoothstep(1.,.86,e); }
+#endif
+#ifdef FARSH
+uniform highp sampler2DShadow uFarSh;uniform mat4 uFarM;
+#endif
+#ifdef NEARSH
+uniform highp sampler2DShadow uNearSh;uniform float uNearPx;
+#endif
+float farShade(vec3 n){
+  #ifdef FARSH
+  vec3 q=(uFarM*vec4(vWPos+n*.55+uSunDir*.25,1.)).xyz*.5+.5; vec2 e=abs(q.xy-.5)*2.; float w=max(e.x,e.y); if(w>1.||q.z>1.) return 1.;
+  #if GL >= 2
+  float s=.25*(texture(uFarSh,q+vec3(.00028,.00012,0.))+texture(uFarSh,q+vec3(-.00012,.00028,0.))+texture(uFarSh,q+vec3(-.00028,-.00012,0.))+texture(uFarSh,q+vec3(.00012,-.00028,0.)));
+  #else
+  float s=texture(uFarSh,q);
+  #endif
+  return mix(s,1.,smoothstep(.88,1.,w));
+  #else
+  return 1.;
+  #endif
+}
+/** Доля солнца в точке. sc — координата в ближней карте теней. */
+float sunShade(vec4 sc,vec3 wn){
+  float cl=1.-.34*cover(vWPos.xz*.001+uSunDir.xz/max(uSunDir.y,.22)*1.7,uTime,min(uCloud,.7))*(1.-uNight);
+  #ifdef NEARSH
+  vec3 q=sc.xyz/sc.w; vec2 e=abs(q.xy-.5)*2.; float w=max(e.x,e.y); if(w>=1.||q.z>1.) return farShade(wn)*cl;
+  float r=uNearPx; float s;
+  #if GL >= 2
+  { float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); vec2 x=vec2(cos(a),sin(a))*r*1.5,y=vec2(-x.y,x.x);
+    s=.2*(texture(uNearSh,q)+texture(uNearSh,vec3(q.xy+x*1.25,q.z))+texture(uNearSh,vec3(q.xy-x*.62,q.z))+texture(uNearSh,vec3(q.xy+y*.95,q.z))+texture(uNearSh,vec3(q.xy-y*1.4,q.z))); }
+  #else
+  s=.5*(texture(uNearSh,vec3(q.xy+vec2(.35,.75)*r,q.z))+texture(uNearSh,vec3(q.xy-vec2(.35,.75)*r,q.z)));
+  #endif
+  float k=smoothstep(.80,.98,w); if(k>0.) s=mix(s,farShade(wn),k); return s*cl;
+  #else
+  return farShade(wn)*cl;
+  #endif
+}
+vec3 worldAmbient(vec3 n){
+  vec3 w=inverseTransformDirection(n,viewMatrix); if(uStudio>0.) return mix(uGroundCol,uHorizon,.5*w.y+.5)*PI;
+  vec4 f=texture2D(uVis,(vWPos.xz+w.xz*1.7)/1536.+.5); gY=vWPos.y-f.b;
+  float v=mix(mix(f.r,f.g,clamp(gY/12.,0.,1.)),1.,clamp((gY-12.)/30.,0.,1.)); gVis=v;
+  // к небу обращена верхняя половина нормали: стороны света красят стены по-разному
+  vec3 s=panoL(normalize(vec3(w.x,max(w.y,0.)*1.2+.42,w.z)),5.6); float k=smoothstep(-1.,.8,w.y);
+  vec3 a=mix(uGroundCol,s,k)*(.30+.70*v)*(1.72+uNight*.55)+uSunCol*(1.-uNight)*.075*(1.-k*.5)*(.4+.6*v);
+  #ifdef LAMPS
+  gLamp=lampAt(vWPos,w,gY); a+=gLamp*1.9;
+  #endif
+  return a*PI*1.06;
+}
+`;
+const LIGHTS_PARS = () => LIGHT_HEAD() + THREE.ShaderChunk.lights_pars_begin.replace(/vec3 getHemisphereLightIrradiance\([^{]*\{[\s\S]*?return irradiance;\s*\}/, 'vec3 getHemisphereLightIrradiance( const in HemisphereLight hemiLight, const in vec3 normal ){ return worldAmbient(normal); }');
+const LIGHTS_FRAG = () => THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
+		if(uStudio<=0.){ vec4 sc=vec4(9.,9.,9.,1.);
+		#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
+		sc=vDirectionalShadowCoord[ i ];
+		#endif
+		gSh=sunShade(sc,normalize(vWN)); directLight.color*=gSh; }`).replace(/#if defined\( USE_SHADOWMAP \) && \( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS \)\s*directionalLightShadow = [\s\S]*?#endif/, '').replace(/#if defined\( USE_SHADOWMAP \) && NUM_DIR_LIGHT_SHADOWS > 0\s*DirectionalLightShadow directionalLightShadow;\s*#endif/, '');
+/** Общие для всех освещаемых материалов uniform-ы света. */
+const lightUniforms = () => ({ uVis: U.uVis, uCov: U.uCov, uLampT: U.uLampT, uLampR: U.uLampR, uNearSh: U.uNearSh, uNearPx: U.uNearPx, uFarSh: U.uFarSh, uFarM: U.uFarM });
+/** Включённые возможности — строками #define: зависят от уровня картинки. */
+export function glDefines(): string { const L = GFX.level; return `#define GL ${L}\n${GFX.float ? '' : '#define PANO8\n'}${L > 0 ? '#define LAMPS\n' : ''}#define FARSH\n${GFX.near ? '#ifdef USE_SHADOWMAP\n#define NEARSH\n#endif\n' : ''}`; }
 
 interface PatchOpts {
   key: string;
@@ -78,17 +171,22 @@ interface PatchOpts {
   fragHead?: string;
   /** Правка цвета до освещения: доступна diffuseColor. */
   fragColor?: string;
-  /** Правка результата: доступны outgoingLight, V (от камеры), N (мировая нормаль). */
+  /** Правка нормали: доступны normal (в координатах камеры) и vWN. */
+  fragNormal?: string;
+  /** Правка результата: доступны outgoingLight, V (от камеры), N (мировая нормаль), gSh — солнце, gVis — открытость, gLamp — свет фонарей. */
   fragOut?: string;
+  /** Последнее слово: gl_FragColor уже записан (альфа — мокрый блеск для отражений). */
+  fragEnd?: string;
   replaceColor?: boolean;
   /** Не переворачивать нормаль у задних граней (листва). */
   noFlip?: boolean;
 }
 
-/** Встраивает в стандартный Lambert туман в цвет неба и собственные блоки. */
+/** Встраивает в стандартный Lambert свет неба и фонарей, дальние тени, туман в цвет неба и собственные блоки. */
 export function patch<T extends THREE.Material>(mat: T, o: PatchOpts): T {
+  const defs = glDefines();
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, sharedUniforms(o.uniforms));
+    Object.assign(s.uniforms, sharedUniforms(), lightUniforms(), o.uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;varying vec3 vWN;uniform float uTime;\n${o.vertHead ?? ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.vertBegin ?? ''}`)
@@ -104,32 +202,40 @@ export function patch<T extends THREE.Material>(mat: T, o: PatchOpts): T {
         ${o.vertEnd ?? ''}`,
       );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;varying vec3 vWN;\n${GLSL_COMMON}\n${o.fragHead ?? ''}`)
+      .replace('#include <common>', `#include <common>\n${defs}varying vec3 vWPos;varying vec3 vWN;\n${GLSL_COMMON}\n${o.fragHead ?? ''}`)
       .replace('#include <color_fragment>', `${o.replaceColor ? '' : '#include <color_fragment>'}\n${o.fragColor ?? ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.fragNormal ?? ''}`)
+      .replace('#include <lights_pars_begin>', LIGHTS_PARS())
+      .replace('#include <lights_fragment_begin>', LIGHTS_FRAG())
+      .replace('#include <shadowmap_pars_fragment>', '#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\nvarying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];\n#endif')
       .replace(
         '#include <opaque_fragment>',
         `{ vec3 V=normalize(vWPos-cameraPosition); vec3 N=normalize(vWN);
           ${o.fragOut ?? ''}
           outgoingLight=fogged(outgoingLight,vWPos); }
         #include <opaque_fragment>`,
-      );
+      )
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${o.fragEnd ?? ''}`);
     if (o.noFlip) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');
   };
-  mat.customProgramCacheKey = () => 'priboy-' + o.key;
+  mat.customProgramCacheKey = () => 'priboy-' + o.key + '-' + defs.length + GFX.level;
   return mat;
 }
 
-/** Тональная кривая: плёночный контраст, лёгкая насыщенность, холодные тени и тёплый свет. */
+/** Плёночная кривая: глубокие тени, мягкие света, насыщенные средние тона. */
+export const FILM = /* glsl */ `
+vec3 film(vec3 v){
+  v=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*v;
+  vec3 a=v*(v+.0245786)-.000090537,b=v*(.983729*v+.4329510)+.238081;
+  return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*(a/b),0.,1.);
+}`;
+/** Без обработки кадра (низкое качество, миниатюры, снимки) кривая применяется прямо в материалах. */
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
   'vec3 CustomToneMapping( vec3 color ) { return color; }',
-  `vec3 CustomToneMapping( vec3 color ) {
-    vec3 c=max(color,0.)*toneMappingExposure;
-    float l=dot(c,vec3(.2126,.7152,.0722));
-    float mx=max(c.r,max(c.g,c.b)), mn=min(c.r,min(c.g,c.b));
-    c=max(mix(vec3(l),c,1.12+.24*(1.-(mx-mn)/max(mx,.001))),0.);
-    c*=mix(vec3(.95,1.,1.07),vec3(1.03,1.,.965),smoothstep(.02,.6,l));
-    c=(c*(2.35*c+.05))/(c*(2.2*c+.62)+.15);
-    return clamp(c,0.,1.);
+  `${FILM}
+  vec3 CustomToneMapping( vec3 color ) {
+    vec3 c=max(color,0.)*toneMappingExposure; float l=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(l),c,1.10),0.);
+    return film(c*1.28);
   }`,
 );
 
@@ -277,7 +383,6 @@ export function makeCharMaterial(tex: { color: { value: THREE.Texture | null }; 
   { const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => {
     prev.call(m, s, r);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uSunDir;').replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('worldPosition + vec4( shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias, 0 )', 'worldPosition + vec4( uSunDir * min( 2.2, .62 / max( .1, length( uSunDir.xz ) ) ), 0 )'));
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nfloat gSh=1.;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ],', 'gSh = ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ],').replace('vDirectionalShadowCoord[ i ] ) : 1.0;', 'vDirectionalShadowCoord[ i ] ) : 1.0; directLight.color *= gSh;'));
   }; }
   if (bump) {
     const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => {
@@ -293,7 +398,7 @@ export function makeGlowMaterial(kind: 'pool' | 'sprite' | 'beam'): THREE.Shader
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     side: THREE.DoubleSide,
     polygonOffset: kind === 'pool',
     polygonOffsetFactor: -4,
@@ -304,9 +409,9 @@ export function makeGlowMaterial(kind: 'pool' | 'sprite' | 'beam'): THREE.Shader
         ? `attribute vec3 aCol;attribute float aSize;attribute vec2 aQ;varying vec2 vQ;varying vec3 vC;varying float vF;
            uniform float uNight,uGain,uFogDen;
            void main(){ vQ=aQ; vec4 mv=viewMatrix*modelMatrix*vec4(position,1.); float d=length(mv.xyz);
-             mv.xy+=aQ*aSize*(1.+d*.004)*(.35+.65*uNight); mv.z+=.35; vC=aCol*uNight*uGain; vF=exp(-pow(d*uFogDen,1.35)*1.2); gl_Position=projectionMatrix*mv; }`
+             mv.xy+=aQ*aSize*(1.+d*.004)*(.35+.65*uNight); mv.z+=.35; vC=aCol*uNight*uGain; vF=exp(-pow(d*uFogDen,1.22)*1.2); gl_Position=projectionMatrix*mv; }`
         : `attribute vec3 aCol;attribute vec2 aQ;varying vec2 vQ;varying vec3 vC;varying float vF;uniform float uNight,uGain,uFogDen;
-           void main(){ vQ=aQ; vec4 mv=viewMatrix*modelMatrix*vec4(position,1.); vC=aCol*uNight*uGain; vF=exp(-pow(length(mv.xyz)*uFogDen,1.35)*1.2); gl_Position=projectionMatrix*mv; }`,
+           void main(){ vQ=aQ; vec4 mv=viewMatrix*modelMatrix*vec4(position,1.); float d=length(mv.xyz); vC=aCol*uNight*uGain${kind === 'pool' && GFX.level > 0 ? '*smoothstep(70.,105.,d)*.55' : ''}; vF=exp(-pow(d*uFogDen,1.22)*1.2); gl_Position=projectionMatrix*mv; }`,
     fragmentShader:
       kind === 'beam'
         ? `varying vec2 vQ;varying vec3 vC;varying float vF;

@@ -5,19 +5,22 @@ import { buildAtlas } from '../world/atlas';
 import { buildCity, type City } from '../world/city';
 import { Environment } from '../world/environment';
 import { HALF, SURF, WATER_Y } from '../world/ground';
-import { makeCharMaterial, makeGlowMaterial, makeLeafDepth, makeLeafMaterial, makeTerrainMaterial, makeWorldMaterial, U } from '../world/materials';
+import { FarShadow, LampField, visibility } from '../world/fields';
+import { GFX, makeCharMaterial, makeGlowMaterial, makeLeafDepth, makeLeafMaterial, makeTerrainMaterial, makeWorldMaterial, U } from '../world/materials';
+import { SkyMap } from '../world/sky';
+import { Post } from './post';
 import { loadCars } from '../entities/carpack';
 import { loadPeople } from '../entities/human';
 import type { Fx } from './fx';
 import type { Studio } from './studio';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
-export interface QSet { pr: number; shadow: number; shadowR: number; near: number; far: number; atlas: number; peds: number; cars: number; aa: boolean; fx: number; soft: boolean }
+export interface QSet { lv: number; pr: number; shadow: number; shadowR: number; far2: number; far2R: number; near: number; far: number; atlas: number; sky: number; lamps: number; peds: number; cars: number; msaa: number; post: boolean; fx: number; soft: boolean }
 export const QUALITY: Record<Quality, QSet> = {
-  low: { pr: 0.85, shadow: 0, shadowR: 30, near: 60, far: 420, atlas: 128, peds: 8, cars: 8, aa: false, fx: 0.45, soft: false },
-  medium: { pr: 1.15, shadow: 1024, shadowR: 38, near: 95, far: 720, atlas: 256, peds: 14, cars: 13, aa: false, fx: 0.8, soft: false },
-  high: { pr: 1.6, shadow: 2048, shadowR: 58, near: 140, far: 1050, atlas: 256, peds: 20, cars: 18, aa: true, fx: 1, soft: true },
-  ultra: { pr: 2, shadow: 2048, shadowR: 72, near: 190, far: 1500, atlas: 512, peds: 28, cars: 24, aa: true, fx: 1, soft: true },
+  low: { lv: 0, pr: 0.85, shadow: 0, shadowR: 30, far2: 1024, far2R: 200, near: 60, far: 460, atlas: 128, sky: 256, lamps: 0, peds: 9, cars: 8, msaa: 0, post: false, fx: 0.45, soft: false },
+  medium: { lv: 1, pr: 1.15, shadow: 1024, shadowR: 40, far2: 1536, far2R: 320, near: 95, far: 800, atlas: 256, sky: 512, lamps: 256, peds: 17, cars: 14, msaa: 2, post: true, fx: 0.8, soft: false },
+  high: { lv: 2, pr: 1.6, shadow: 2048, shadowR: 58, far2: 2048, far2R: 430, near: 140, far: 1200, atlas: 256, sky: 768, lamps: 384, peds: 26, cars: 20, msaa: 4, post: true, fx: 1, soft: true },
+  ultra: { lv: 3, pr: 2, shadow: 2048, shadowR: 72, far2: 2048, far2R: 480, near: 190, far: 1600, atlas: 512, sky: 1024, lamps: 512, peds: 36, cars: 26, msaa: 4, post: true, fx: 1, soft: true },
 };
 /** Предварительный выбор по железу; дальше подстраивается по кадрам. */
 export function guessQuality(): Quality {
@@ -33,6 +36,7 @@ export function guessQuality(): Quality {
 export class Gfx {
   r!: THREE.WebGLRenderer; scene = new THREE.Scene(); env!: Environment; city!: City; q: QSet; quality: Quality;
   private canvas: HTMLCanvasElement; private scale = 1; private wheelA = 0; private rim!: THREE.Mesh; private cabs!: THREE.InstancedMesh; private blades!: THREE.InstancedMesh; private beam!: THREE.Mesh; private m = new THREE.Matrix4(); private qt = new THREE.Quaternion(); private eu = new THREE.Euler(); private v = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1);
+  post: Post | null = null; skyMap!: SkyMap; lamps: LampField | null = null; private farSh!: FarShadow; private skyForce = true;
   dynamicRes = true; fps = 60; private acc = 0; private frames = 0; private slowT = 0;
   onSlow: (() => void) | null = null;
   /** Открытая студия рисуется вместо города. */
@@ -41,9 +45,11 @@ export class Gfx {
 
   async init(step: (k: number, label: string) => void) {
     const wait = () => new Promise<void>((r) => setTimeout(r, 0)), q = this.q;
-    this.r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: q.aa, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: !!(window as { __shot?: boolean }).__shot });
-    this.r.toneMapping = THREE.CustomToneMapping; this.r.shadowMap.enabled = q.shadow > 0; this.r.shadowMap.type = q.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; this.r.info.autoReset = true;
-    const folk = Promise.all([loadPeople(!q.aa, q.soft ? 8 : 2, q.shadow > 0), loadCars(q.aa ? 1 : 0.5)]); folk.catch(() => 0);
+    this.r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: !!(window as { __shot?: boolean }).__shot });
+    this.r.toneMapping = THREE.CustomToneMapping; this.r.shadowMap.enabled = q.shadow > 0; this.r.shadowMap.type = THREE.PCFShadowMap; this.r.info.autoReset = true;
+    const float = !!this.r.extensions.get('EXT_color_buffer_float') || !!this.r.extensions.get('EXT_color_buffer_half_float'); GFX.float = float; GFX.level = q.post && float ? q.lv : 0; GFX.near = q.shadow > 0; if (q.post && float) this.post = new Post(this.r, q.lv, q.msaa);
+    this.skyMap = new SkyMap(q.sky, float); U.uPano.value = this.skyMap.pano.texture; U.uPanoL.value = Math.log2(q.sky); U.uCov.value = this.skyMap.cov;
+    const folk = Promise.all([loadPeople(q.lv < 2, q.soft ? 8 : 2, q.shadow > 0), loadCars(q.lv >= 2 ? 1 : 0.5)]); folk.catch(() => 0);
     step(0.04, 'Рисуем фасады'); await wait();
     const at = await buildAtlas(q.atlas, (k) => step(0.04 + k * 0.4, 'Рисуем фасады')); at.tex.anisotropy = q.soft ? 8 : 2; U.uAtlas.value = at.tex;
     step(0.46, 'Строим Прибойск'); await wait();
@@ -52,8 +58,15 @@ export class Gfx {
     for (const m of city.ground.meshes(makeTerrainMaterial(), inPark)) this.scene.add(m);
     const mat = makeWorldMaterial(); city.chunks.finish(mat, makeLeafMaterial(), makeLeafDepth(), makeGlowMaterial('pool'), makeGlowMaterial('sprite')); this.scene.add(city.chunks.root);
     step(0.9, 'Запускаем прибой'); await wait();
-    U.uHeight.value = city.ground.heightTexture(); this.env = new Environment(this.scene, WATER_Y, HALF); this.env.sun.castShadow = q.shadow > 0; this.env.sun.shadow.mapSize.set(q.shadow || 512, q.shadow || 512); this.env.sun.shadow.bias = -0.0006; this.env.sun.shadow.normalBias = 0.05;
+    U.uHeight.value = city.ground.heightTexture(); this.env = new Environment(this.scene, WATER_Y, HALF); this.env.sun.castShadow = q.shadow > 0; this.env.sun.shadow.mapSize.set(q.shadow || 512, q.shadow || 512); this.env.sun.shadow.bias = -0.0006; this.env.sun.shadow.normalBias = 0.05; this.nearMap(q.shadow);
+    U.uVis.value = visibility(this.r, city.chunks, city.ground.heightTexture(), float); this.farSh = new FarShadow(city.chunks, q.far2, q.far2R); if (GFX.level > 0) this.lamps = new LampField(city.chunks.lamps, q.lamps, 112, float);
     this.props(mat); this.resize(); step(0.97, 'Собираем горожан'); await folk; await wait();
+  }
+
+  /** Ближняя карта теней с аппаратным сглаживанием: глубину сравнивает видеочип, а не шейдер. */
+  private nearMap(n: number) {
+    const s = this.env.sun.shadow; s.map?.depthTexture?.dispose(); s.map?.dispose(); s.map = null; if (!n) return; s.mapSize.set(n, n);
+    const t = new THREE.WebGLRenderTarget(n, n, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), d = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; t.depthTexture = d; s.map = t; U.uNearSh.value = d; U.uNearPx.value = 1 / n; s.camera.updateProjectionMatrix();
   }
 
   private props(mat: THREE.Material) {
@@ -82,11 +95,12 @@ export class Gfx {
   }
   render(cam: THREE.PerspectiveCamera, dt: number, fx: number, fy: number, fz: number) {
     const a = innerWidth / innerHeight; if (Math.abs(cam.aspect - a) > 0.001) { cam.aspect = a; cam.updateProjectionMatrix(); this.resize(); }
-    if (this.studio) { this.studio.render(this.r); this.adapt(dt); return; }
+    if (this.studio) { this.studio.render(this.r, this.post); this.adapt(dt); return; }
     cam.updateMatrixWorld(); const p = cam.position;
     if (this.q.shadow) this.env.followShadow(fx, fy, fz, this.q.shadowR);
     this.city.chunks.cull(p.x, p.z, this.q.near, this.q.far, U.uNight.value);
-    this.r.render(this.scene, cam);
+    this.env.renderSky(this.r, this.skyMap, dt, this.skyForce); this.farSh.update(this.r, p.x, 10, p.z, this.env.now.dir, this.env.now.power, this.skyForce); this.skyForce = false; this.lamps?.update(this.r, fx, fz);
+    if (this.post) this.post.render(this.scene, cam, this.env.now); else { this.r.setRenderTarget(null); this.r.render(this.scene, cam); }
     this.adapt(dt);
   }
   private adapt(dt: number) {
@@ -98,8 +112,8 @@ export class Gfx {
   }
   /** Меняет качество на ходу (сглаживание и атлас — после перезапуска). */
   setQuality(q: Quality) {
-    const o = this.q; this.quality = q; this.q = { ...QUALITY[q], aa: o.aa, atlas: o.atlas, soft: o.soft };
-    const had = o.shadow > 0, has = this.q.shadow > 0; if (o.shadow !== this.q.shadow) { this.env.sun.shadow.map?.dispose(); this.env.sun.shadow.map = null as never; this.env.sun.shadow.mapSize.set(this.q.shadow || 512, this.q.shadow || 512); }
+    const o = this.q; this.quality = q; this.q = { ...QUALITY[q], lv: o.lv, post: o.post, msaa: o.msaa, sky: o.sky, lamps: o.lamps, far2: o.far2, far2R: o.far2R, atlas: o.atlas, soft: o.soft };
+    const had = o.shadow > 0, has = this.q.shadow > 0; if (o.shadow !== this.q.shadow) this.nearMap(this.q.shadow);
     this.env.sun.castShadow = has; this.r.shadowMap.enabled = has; if (had !== has) this.scene.traverse((x) => { const m = (x as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
     this.scale = 1; this.resize();
   }

@@ -13,7 +13,12 @@ interface Chunk { x: number; z: number; base: MeshBuilder; near: MeshBuilder; fa
 /** Буфер светящихся квадов: пятна света на земле и ореолы ламп. */
 class GlowBuf {
   p: number[] = []; c: number[] = []; q: number[] = []; s: number[] = []; i: number[] = [];
-  pool(x: number, z: number, y: (x: number, z: number) => number, r: number, col: [number, number, number]) {
+  /** Те же источники — для карты света вокруг игрока. */
+  lamps: { x: number; y: number; z: number; r: number; c: [number, number, number]; h: number }[] = [];
+  /** Свет без видимого пятна: витрина, дверь, вывеска. h — высота источника. */
+  light(x: number, z: number, y: number, r: number, c: [number, number, number], h = 2.6) { this.lamps.push({ x, y, z, r, c, h }); }
+  pool(x: number, z: number, y: (x: number, z: number) => number, r: number, col: [number, number, number], h = 6.5) {
+    this.lamps.push({ x, y: y(x, z), z, r: r * 1.25, c: [col[0] * 1.5, col[1] * 1.5, col[2] * 1.5], h });
     // Сетка 4×4 повторяет уклон улицы.
     const b = this.p.length / 3, N = 4;
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const u = (i / N) * 2 - 1, v = (j / N) * 2 - 1, px = x + u * r, pz = z + v * r; this.p.push(px, y(px, pz) + 0.12, pz); this.c.push(...col); this.q.push(u, v); }
@@ -42,6 +47,8 @@ class GlowBuf {
 
 export class Chunks {
   list: Chunk[] = [];
+  /** Все источники уличного света города. */
+  lamps: { x: number; y: number; z: number; r: number; c: [number, number, number]; h: number }[] = [];
   root = new THREE.Group();
   constructor() {
     for (let j = 0; j < NC; j++) for (let i = 0; i < NC; i++) this.list.push({ x: (i + 0.5) * CH - HALF, z: (j + 0.5) * CH - HALF, base: new MeshBuilder(256), near: new MeshBuilder(256), far: new MeshBuilder(256), leaf: new MeshBuilder(256), pool: new GlowBuf(), spr: new GlowBuf() });
@@ -73,6 +80,7 @@ export class Chunks {
       c.mFar = mk(c.far, false);
       c.mLeaf = mk(c.leaf, true, leaf);
       if (c.mLeaf) c.mLeaf.customDepthMaterial = leafDepth;
+      this.lamps.push(...c.pool.lamps);
       c.mPool = c.pool.mesh(pool);
       c.mSpr = c.spr.mesh(spr);
       if (c.mPool) { c.mPool.renderOrder = 1; this.root.add(c.mPool); }

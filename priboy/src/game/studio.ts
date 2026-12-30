@@ -7,6 +7,7 @@ import { Human } from '../entities/rig';
 import type { Look } from '../../shared/wardrobe';
 import { U } from '../world/materials';
 import type { Game } from './game';
+import type { Post } from './post';
 
 /** Ракурс. Для людей d — расстояние в метрах, для машин — доля от расстояния, с которого видно всю машину. */
 export interface View { h: number; d: number; fov?: number; p?: number; /** сдвиг точки взгляда вперёд по машине */ z?: number; /** куда повернуть */ a?: number }
@@ -73,7 +74,7 @@ export class Studio {
     this.turn = Math.max(0, this.turn - dt * 1.35); const a = this.a - this.turn * this.turn * (3 - 2 * this.turn) * Math.PI * 2;
     if (this.human) { this.human.root.rotation.y = a; this.human.update(dt, 0); this.floor.uniforms.uA.value = a; } if (this.car) { const c = this.car.mesh; c.rotation.y = this.a; for (const m of this.mirror.children as THREE.Mesh[]) { m.rotation.y = this.a; m.geometry = c.geometry; m.material = c.material; } this.floor.uniforms.uA.value = this.a; }
   }
-  render(r: THREE.WebGLRenderer) {
+  render(r: THREE.WebGLRenderer, post: Post | null = null) {
     const w = innerWidth, h = innerHeight, wide = w > h, C = this.cam, fov = this.v.fov ?? 26, tall = wide ? 1 : 1.18; C.fov = fov; C.aspect = w / h;
     // окно закрывает часть экрана: предмет стоит по центру свободной части
     const px = wide ? (Math.min(404, w - 16) + 8) / 2 : 0, py = wide ? 0 : h * 0.25; C.setViewOffset(w, h, px, py, w, h);
@@ -85,7 +86,7 @@ export class Studio {
     const S = { n: U.uNight.value, w: U.uWet.value, sd: U.uSunDir.value.clone(), sc: U.uSunCol.value.clone(), g: U.uGlow.value.clone(), hz: U.uHorizon.value.clone(), z: U.uZenith.value.clone(), gr: U.uGroundCol.value.clone(), st: U.uStudio.value };
     const N = this.dark.value, dim = 1 - N * 0.86; this.key.intensity = 2.9 * dim; this.rim.intensity = 2.2 * (1 - N * 0.72); this.hemi.intensity = 1.75 * dim;
     U.uNight.value = N; U.uWet.value = 0; U.uSunDir.value.copy(this.key.position).normalize(); U.uSunCol.value.setRGB(1, 0.94, 0.84).multiplyScalar(dim); U.uGlow.value.setRGB(0.05, 0.05, 0.05); U.uHorizon.value.setRGB(0.55, 0.68, 0.74); U.uZenith.value.setRGB(0.30, 0.42, 0.52); U.uGroundCol.value.setRGB(0.10, 0.14, 0.15); U.uStudio.value = 1 - N * 0.45;
-    const sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.render(this.scene, C); r.shadowMap.autoUpdate = sh;
+    const sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; if (post) post.render(this.scene, C, null); else { r.setRenderTarget(null); r.render(this.scene, C); } r.shadowMap.autoUpdate = sh;
     U.uNight.value = S.n; U.uWet.value = S.w; U.uSunDir.value.copy(S.sd); U.uSunCol.value.copy(S.sc); U.uGlow.value.copy(S.g); U.uHorizon.value.copy(S.hz); U.uZenith.value.copy(S.z); U.uGroundCol.value.copy(S.gr); U.uStudio.value = S.st;
   }
 }
