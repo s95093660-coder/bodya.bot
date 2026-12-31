@@ -207,7 +207,7 @@ export class Social {
       const was = hub.db.own(c.player);
       const raw = m.name === undefined ? '' : cleanName(m.name);
       if (m.name !== undefined && (raw.length < 2 || badName(raw))) return this.tip(c, 'Такое имя не подойдёт', 'bad', 'alert');
-      const name = raw || was?.name || `Гавань ${c.save!.name}`.slice(0, 18).trim();
+      const name = raw || was?.name || 'Наша гавань';
       const world = cleanWorld(m.world ?? (was ? JSON.parse(was.world) : {}));
       hub.db.ownSave({ player: c.player, name, world: JSON.stringify(world) }, now);
       const r = hub.rooms.get(id);

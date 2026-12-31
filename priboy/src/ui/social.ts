@@ -32,7 +32,7 @@ const phone = (n: string) => n.replace(/^(\d{3})(\d{2})(\d{2})$/, '$1-$2-$3');
 const code6 = (c: string) => c.replace(/^(\d{3})(\d{3})$/, '$1 $2');
 /** Где человек сейчас: одной строкой. */
 function where(ui: UI, f: Friend): string {
-  const S = ui.g.net.social; if (!f.on) return `В сети ${ago(f.seen, ui.g.store.now())}`; const p = S.peer(f.id), s = S.spots.get(f.id), same = f.room?.id === S.room?.id; return [same ? 'На твоём сервере' : f.room ? `«${esc(f.room.name)}»` : 'В игре', p || s ? dist(ui.g.distTo((p ?? s)!.x, (p ?? s)!.z)) : f.doing ? esc(f.doing) : ''].filter(Boolean).join(', ');
+  const S = ui.g.net.social; if (!f.on) return `В сети ${ago(f.seen, ui.g.store.now())}`; const p = S.peer(f.id), s = S.spots.get(f.id), same = f.room?.id === S.room?.id; return [same ? 'На твоём сервере' : f.room ? `«${esc(f.room.name)}»` : 'В игре', p || s ? dist(ui.g.distTo((p ?? s)!.x, (p ?? s)!.z)) : f.doing ? esc(f.doing[0].toLowerCase() + f.doing.slice(1)) : ''].filter(Boolean).join(', ');
 }
 /** Приглашение: друг по ссылке попадает на тот же сервер, в друзья и в команду. */
 export async function invite(ui: UI) {
