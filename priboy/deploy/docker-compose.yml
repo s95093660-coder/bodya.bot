@@ -9,6 +9,8 @@ services:
       TRUST_PROXY: "1"
     volumes:
       - data:/data
+      # сюда кладут ключ сервисного аккаунта Google Play: keys/gplay.json
+      - ./keys:/keys:ro
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped

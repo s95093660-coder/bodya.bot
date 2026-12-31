@@ -237,6 +237,10 @@ export class Db {
   sign(num: string) {
     return hash(`${this.salt}|invite|${num}`).slice(0, 6);
   }
+  /** Метка профиля для Google Play: сервер узнаёт свою покупку, а номер игрока наружу не уходит. */
+  mark(player: number) {
+    return hash(`${this.salt}|gplay|${player}`).slice(0, 32);
+  }
   own(id: number) {
     return this.d.prepare('SELECT * FROM own WHERE player = ?').get(id) as OwnRow | undefined;
   }

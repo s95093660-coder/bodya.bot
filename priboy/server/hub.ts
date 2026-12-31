@@ -1,4 +1,5 @@
 // Живой город: подключения, положение игроков, чат, действия с деньгами.
+import { createHash } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { FINISHES, JOB, levelOf, PACKS, RIMS, STARTER, WRAPS } from '../shared/catalog.ts';
 import { apply, cleanName, newSave, PLATE_RE, STORY, type Action, type Save } from '../shared/economy.ts';
@@ -7,6 +8,7 @@ import { cleanLook, type Look } from '../shared/wardrobe.ts';
 import type { Config } from './config.ts';
 import type { Db, PayRow } from './db.ts';
 import { Guard } from './guard.ts';
+import type { PlayStore } from './gplay.ts';
 import type { Desk } from './pay.ts';
 import { Room } from './rooms.ts';
 import { Social } from './social.ts';
@@ -18,6 +20,9 @@ const LOSE = 275;
 const CROWD = 48;
 /** Столько сессия ждёт пропавшего игрока: звонок, лифт, тоннель. */
 const LINGER = 180000;
+
+/** Цена товара по каталогу в рублях, 0 — такого товара нет. */
+const priceOf = (sku: string) => PACKS.find((p) => p.sku === sku)?.rub ?? (sku === STARTER.sku ? STARTER.rub : 0);
 
 export class Client {
   ws: WebSocket | null;
@@ -127,6 +132,7 @@ export class Hub {
   cfg: Config;
   db: Db;
   desk: Desk | null = null;
+  play: PlayStore | null = null;
   /** Все вошедшие по номеру игрока, включая тех, кто потерял связь меньше минуты назад. */
   players = new Map<number, Client>();
   /** Подключённые по сетевому номеру, со всех серверов. */
@@ -296,7 +302,7 @@ export class Hub {
     const room = want && !no && this.rooms.get(want.id) === want ? want : this.best();
     this.enter(c, room);
     const num = this.db.phone(c.player);
-    c.send({ t: 'welcome', id: c.id, pid: c.player, token, save, now, n: c.n, count: room.live.size, fresh, can: { shop: !!this.desk, ads: this.cfg.ads }, room: room.info(), rooms: this.list(), num, key: this.db.sign(num), asks: this.social.waiting(c.player) });
+    c.send({ t: 'welcome', id: c.id, pid: c.player, token, save, now, n: c.n, count: room.live.size, fresh, can: { shop: !!this.desk, ads: this.cfg.ads, ...(this.play ? { play: this.db.mark(c.player) } : {}) }, room: room.info(), rooms: this.list(), num, key: this.db.sign(num), asks: this.social.waiting(c.player) });
     if (no) c.send({ t: 'tip', m: no, k: 'info', i: 'lock' });
     if (c.host) this.social.meet(c, now);
     this.social.hello(c, true);
@@ -358,6 +364,8 @@ export class Hub {
         return this.report(c, Number(m.id), now);
       case 'pay':
         return void this.pay(c, String(m.id ?? '').replace(/[^\w-]/g, '').slice(0, 24), String(m.sku ?? ''), String(m.mail ?? '').trim().slice(0, 100));
+      case 'gplay':
+        return void this.google(c, String(m.id ?? '').replace(/[^\w-]/g, '').slice(0, 24), String(m.sku ?? ''), String(m.token ?? ''));
       case 'erase':
         return this.erase(c, m.name);
       default:
@@ -483,7 +491,7 @@ export class Hub {
   }
   private async pay(c: Client, id: string, sku: string, mail: string) {
     const p = PACKS.find((x) => x.sku === sku);
-    const rub = p?.rub ?? (sku === STARTER.sku ? STARTER.rub : 0);
+    const rub = priceOf(sku);
     if (!rub || !id) return c.send({ t: 'pay', id, err: 'Нет такого товара' });
     if (sku === STARTER.sku && c.save!.sku[STARTER.sku]) return c.send({ t: 'pay', id, err: 'Набор уже куплен' });
     if (!this.desk) return c.send({ t: 'pay', id, err: 'Касса на этом сервере не подключена' });
@@ -497,21 +505,52 @@ export class Hub {
       c.send({ t: 'pay', id, err: 'Касса не отвечает. Попробуй позже' });
     }
   }
+  /** Покупка в приложении из Google Play. Оплату подтверждает сам Google, один номер покупки выдаётся один раз. */
+  private async google(c: Client, id: string, sku: string, token: string) {
+    const no = (err: string) => c.send({ t: 'pay', id, err });
+    if (!this.play) return no('Этот сервер пока не принимает покупки из Google Play');
+    if (!id || !priceOf(sku) || !/^[\w.:-]{16,1500}$/.test(token)) return no('Нет такого товара');
+    if (!c.allow(Date.now(), 6)) return no('Подожди немного');
+    const player = c.player;
+    const key = 'gp.' + createHash('sha256').update(token).digest('hex').slice(0, 40);
+    const given = () => {
+      const was = this.db.pay(key);
+      if (!was) return false;
+      if (was.player === player) c.send({ t: 'paid', id, sku: was.sku });
+      else no('Эта покупка уже выдана другому профилю');
+      return true;
+    };
+    if (given()) return;
+    try {
+      const r = await this.play.check(sku, token);
+      if (r.state === 'wait') return no('Платёж обрабатывается. Жемчуг придёт сам, как только он пройдёт');
+      if (r.state === 'no') return no('Google Play не подтвердил покупку');
+      if (r.account && r.account !== this.db.mark(player)) return no('Покупка сделана с другого профиля. Войди в него, и жемчуг придёт');
+      // пока Google отвечал, тот же номер мог прийти ещё раз
+      if (given()) return;
+      this.db.payNew({ id: key, ext: (r.test ? 'проверка ' : '') + r.order, player, sku, rub: 0, status: 'new', created: Date.now(), paid: 0 });
+      this.paid(this.db.pay(key)!, id);
+      this.play.consume(sku, token).catch((e) => console.error('Google Play, отметка о выдаче:', e instanceof Error ? e.message : e));
+    } catch (e) {
+      console.error('Google Play:', e instanceof Error ? e.message : e);
+      no('Google Play не отвечает. Покупка не пропала: жемчуг придёт при следующем входе');
+    }
+  }
   /** Оплата подтверждена: товар и отметка о платеже попадают в базу вместе. */
-  paid(row: PayRow) {
+  paid(row: PayRow, tag = row.id.split('.')[0]) {
     const now = Date.now();
     const c = this.players.get(row.player);
     const player = this.db.byId(row.player);
     if (!player) return void this.db.payStatus(row.id, 'lost');
     const s = structuredClone(c?.save ?? this.db.load(player, now));
     // набор новичка оплатили дважды — отдаём жемчуг на ту же сумму
-    if (!apply(s, { t: 'iap', sku: row.sku }, now).ok) s.pearl += row.rub;
+    if (!apply(s, { t: 'iap', sku: row.sku }, now).ok) s.pearl += priceOf(row.sku);
     if (!this.db.payDone(row, s, now)) return;
-    this.db.note(row.player, `Оплата ${row.rub} ₽, ${row.sku}`, now);
+    this.db.note(row.player, row.rub ? `Оплата ${row.rub} ₽, ${row.sku}` : `Google Play, ${row.sku}, ${row.ext}`, now);
     if (!c?.save) return;
     c.save = s;
     c.send({ t: 'save', n: c.n, s });
-    c.send({ t: 'paid', id: row.id.split('.')[0], sku: row.sku });
+    c.send({ t: 'paid', id: tag, sku: row.sku });
     this.show(c);
   }
   /** Отключить игрока, если он в сети. */

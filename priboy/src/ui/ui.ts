@@ -252,7 +252,7 @@ export class UI {
   // ── Реклама и покупки ─────────────────────────────────────────────────
   /** Есть ли что предложить: ролики и касса зависят от площадки, а в онлайне ещё и от сервера. */
   get canAds() { return (platform.realAds || __DEMO__) && (!this.g.net.online || this.g.net.can.ads); }
-  get canBuy() { return this.g.net.online ? this.g.net.can.shop : platform.realPay || __DEMO__; }
+  get canBuy() { const n = this.g.net; return platform.store ? platform.realPay && (!n.online || !!n.can.play) : n.online ? n.can.shop : platform.realPay || __DEMO__; }
   /** Почта для чека: её требует закон, на сервере она не хранится. */
   async askMail(was: string): Promise<string> {
     let v = was; const p = this.box(`<h2>Почта для чека</h2><p class="txt">На неё придёт чек об оплате. В игре адрес не сохраняется.</p><input type="email" value="${esc(v)}" placeholder="name@mail.ru" autocomplete="email" style="margin-top:12px">`, [{ t: 'Отмена' }, { t: 'Дальше', c: 'go' }]), i = this.root.querySelector<HTMLInputElement>('.modal input[type=email]')!; i.addEventListener('input', () => { v = i.value.trim(); }); return (await p) === 1 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? v : '';
@@ -267,7 +267,24 @@ export class UI {
   closePay() { if (!this.payBox) return; this.payBox.remove(); this.payBox = null; this.modals--; }
   private buying = false;
   async buy(sku: string): Promise<boolean> {
-    const g = this.g; if (this.buying) return false; this.buying = true; try { const r = g.net.online ? await g.net.pay(sku) : await platform.buy(sku); if (!r.ok) { if (r.err) this.toast(r.err, 'info', 'wallet'); return false; } if (r.credited) return true; const ok = g.act({ t: 'iap', sku }).ok; await g.store.save(true); if (ok) await r.done?.(); return ok; } finally { this.buying = false; }
+    const g = this.g, N = g.net, on = N.online, shop = platform.store; if (this.buying) return false; this.buying = true;
+    try {
+      const r = on && !shop ? await N.pay(sku) : await platform.buy(sku, on ? N.can.play : 'local'); if (!r.ok) { if (r.err) this.toast(r.err, 'info', 'wallet'); return false; } if (r.credited) return true;
+      // в сборке для магазина деньги уже взял магазин, а в онлайне товар выдаёт сервер, когда проверит оплату
+      if (on && shop) { if (!N.online) { this.toast('Оплата принята. Жемчуг придёт, когда вернётся связь', 'info', 'pearl'); return true; } const q = await N.claim(sku, r.token!); if (!q.ok) { this.toast(q.err ?? 'Оплата проверяется', 'info', 'wallet'); return false; } await r.done?.(); return true; }
+      const ok = g.act({ t: 'iap', sku }).ok; await g.store.save(true); if (ok) await r.done?.(); return ok;
+    } finally { this.buying = false; }
+  }
+  /** Выдать оплаченное, но не полученное: связь или игра могли закрыться между оплатой и выдачей. Чужую покупку не трогаем. */
+  private settling = false;
+  async settle() {
+    const g = this.g, N = g.net; if (this.settling || this.buying) return; this.settling = true;
+    try {
+      for (const p of await platform.pending()) {
+        const on = N.online; if (platform.store && p.acct && p.acct !== (on ? N.can.play : 'local')) continue;
+        if (on) { if (platform.store && p.token && N.can.play && (await N.claim(p.sku, p.token)).ok) await p.done(); } else if (g.act({ t: 'iap', sku: p.sku }).ok) { await g.store.save(true); await p.done(); }
+      }
+    } finally { this.settling = false; }
   }
   private async demoAd(): Promise<boolean> { let n = 3; this.modals++; const s = el('div', 'scrim'), e = el('div', 'modal', `<h2>Рекламная пауза</h2><p class="txt">Это демо: вместо ролика рекламной сети — короткое ожидание.</p><div class="gets"><span class="disp">${n}</span></div>`); s.append(e); this.root.insertBefore(s, this.fx.black); while (n > 0) { e.querySelector('.disp')!.textContent = String(n--); await wait(800); } s.remove(); this.modals--; return true; }
   private async demoPay(sku: string): Promise<boolean> { void sku; return (await this.box('<h2>Тестовая покупка</h2><p class="txt">Это демо-версия: деньги не списываются, товар начислится сразу. В опубликованной игре здесь откроется касса магазина.</p>', [{ t: 'Отмена' }, { t: 'Получить', c: 'go' }])) === 1; }

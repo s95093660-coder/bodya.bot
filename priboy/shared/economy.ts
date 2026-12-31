@@ -1,6 +1,6 @@
 // Экономика: чистая функция «состояние + действие → новое состояние».
 // Один и тот же код считает деньги офлайн и на сервере, поэтому клиенту верить не нужно.
-import { BIZ, BIZ_MAX, bizRate, bizUpCost, CAR_PRICE, DAILY, FINISHES, FISH, FOOD, FUEL_PRICE, hireBonus, HOMES, JOB, levelOf, NEONS, PACKS, PAINTS, partCost, PART_MAX, PEARL_RUB, PLATE_PEARL, postOf, PROMO, promoBonus, RACES, rankOf, RENAME_COST, repairCost, RIMS, rimCost, SEASON, SEASON_FREE, SEASON_PREM, SEASON_PRICE, SHELLS, spoilerCost, SPOILERS, STARTER, TASKS, TINTS, UNIFORM_POST, VIP_DAYS, VIP_PRICE, WRAP_COLORS, WRAPS, type JobId, type Part, type Reward } from './catalog.ts';
+import { BIZ, BIZ_MAX, bizRate, bizUpCost, CAR_PRICE, DAILY, FINISHES, FISH, FOOD, FUEL_PRICE, hireBonus, HOMES, JOB, levelOf, NEONS, PACKS, PAINTS, partCost, PART_MAX, PEARL_RUB, PLATE_PEARL, postOf, PROMO, promoBonus, RACES, rankOf, RENAME_COST, repairCost, RIMS, rimCost, SEASON, SEASON_FREE, SEASON_PREM, SEASON_PRICE, SHELLS, spoilerCost, SPOILERS, STARTER, TASKS, type TaskDef, TINTS, UNIFORM_POST, VIP_DAYS, VIP_PRICE, WRAP_COLORS, WRAPS, type JobId, type Part, type Reward } from './catalog.ts';
 import { bustFine, capacity, COOL, fencePrice, haul, lawyerCost, LOOT_BY, NEED, newThief, orders, PLACES, pocket, SCRAP_GAP, scrapPay, thiefRank, TOOL, weight, type ThiefSave } from './thief.ts';
 import { cleanLook, CLOTH, DEFAULT_LOOK, SKIN_SET, SLOTS, wearSkin, type Look } from './wardrobe.ts';
 
@@ -48,12 +48,14 @@ export const offlineCap = (s: Save, now: number) => (isVip(s, now) ? 16 : 8) * 3
 export function bizIncome(s: Save, now: number): number { let sum = 0; for (const b of BIZ) { const o = s.biz[b.id]; if (o) sum += (bizRate(b, o.lvl) * Math.min(Math.max(0, now - o.t), offlineCap(s, now))) / 3600000; } return Math.floor(sum); }
 export const seasonXpOf = (s: Save) => ({ lvl: seasonLevel(s), cur: s.season.xp % SEASON.xpPer });
 
-/** Три задания дня: одинаковы для всех в течение суток, но разные каждый день. */
-export function tasksFor(day: number, lvl: number): string[] {
-  const pool = TASKS.filter((t) => !(t.ev === 'taxi' && lvl < 2) && !(t.ev === 'race' && lvl < 2)), out: string[] = [];
-  let h = (day * 2654435761) >>> 0; while (out.length < 3) { h = (Math.imul(h ^ (h >>> 15), 2246822519) + 40503) >>> 0; const t = pool[h % pool.length].id; if (!out.includes(t)) out.push(t); }
-  return out;
+/** Три задания дня: у игроков одного уровня одинаковые, каждый день разные. Кто знаком со Шмелем (rank > 0), получает одно воровское, зато без полицейских. */
+export function tasksFor(day: number, lvl: number, rank = 0): string[] {
+  const pool = TASKS.filter((t) => !t.rank && lvl >= (t.lvl ?? 1) && !(rank && t.ev === 'police')), dark = TASKS.filter((t) => t.rank && rank >= t.rank), out: string[] = [];
+  let h = (day * 2654435761) >>> 0; const next = (P: TaskDef[]) => { h = (Math.imul(h ^ (h >>> 15), 2246822519) + 40503) >>> 0; const t = P[h % P.length].id; if (!out.includes(t)) out.push(t); };
+  if (dark.length) next(dark); while (out.length < 3) next(pool); return out;
 }
+/** Воровской ранг для заданий: 0, пока карьера не начата. */
+export const darkRank = (s: Save) => (s.thief.on ? thiefRank(s.thief) : 0);
 
 const fin = (v: unknown, a: number, b: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : a);
 const int = (v: unknown) => (Number.isInteger(v) ? (v as number) : -1);
@@ -77,7 +79,7 @@ export function apply(s: Save, a: Action, now: number): Result {
   const payP = (p: number) => { if (s.pearl < p) return false; s.pearl -= p; out.pearl = (out.pearl ?? 0) - p; return true; };
   const xp = (n: number) => { n = Math.round(n * (vip ? 1.25 : 1)); s.xp += n; out.xp = (out.xp ?? 0) + n; s.season.xp += n; };
   const give = (r: Reward) => { if (r.rub) add(r.rub); if (r.pearl) { s.pearl += r.pearl; out.pearl = (out.pearl ?? 0) + r.pearl; } if (r.xp) xp(r.xp); if (r.cloth && !s.cloth.includes(r.cloth)) s.cloth.push(r.cloth); if (r.fuel) for (const c of s.cars) c.fuel = 1; out.reward = r; };
-  const roll = () => { const d = dayOf(now); if (s.tasks.day !== d) s.tasks = { day: d, list: tasksFor(d, lvl0).map((id) => ({ id, n: 0, done: false })) }; };
+  const roll = () => { const d = dayOf(now); if (s.tasks.day !== d) s.tasks = { day: d, list: tasksFor(d, lvl0, darkRank(s)).map((id) => ({ id, n: 0, done: false })) }; };
   const prog = (ev: string, n: number) => { roll(); for (const t of s.tasks.list) { const D = TASKS.find((x) => x.id === t.id); if (D && !t.done && D.ev === ev) t.n = Math.min(D.n, t.n + n); } s.stat[ev] = (s.stat[ev] ?? 0) + n; };
   /** Опыт за воровское дело: растёт и общий уровень, и ранг. */
   const crime = (n: number, r0: number) => { s.thief.xp += n; xp(Math.round(n * 0.8)); const r1 = thiefRank(s.thief); if (r1 > r0) out.rank = r1; };

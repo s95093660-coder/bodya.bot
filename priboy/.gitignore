@@ -19,4 +19,5 @@ android/local.properties
 # ключ для проверочных сборок не секретный: он только позволяет ставить их одну поверх другой
 !android/app/debug.keystore
 deploy/.env
+deploy/keys/
 __pycache__/

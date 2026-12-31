@@ -59,7 +59,7 @@ export class Admin {
     const id = int(m.id);
     switch (m.do) {
       case 'stats':
-        return { ...db.stats(now), rooms: [...hub.rooms.values()].map((r) => ({ id: r.id, name: r.name, n: r.live.size, max: r.max, own: r.owner, host: r.host })), online: hub.live.size, peak: hub.peak, up: now - hub.started, max: hub.cfg.max, desk: hub.cfg.shop ? 'yoo' : hub.cfg.payTest ? 'test' : '', ads: hub.cfg.ads, need: missing(hub.cfg), reports: db.reports().length, mem: Math.round(process.memoryUsage().rss / 1048576) };
+        return { ...db.stats(now), rooms: [...hub.rooms.values()].map((r) => ({ id: r.id, name: r.name, n: r.live.size, max: r.max, own: r.owner, host: r.host })), online: hub.live.size, peak: hub.peak, up: now - hub.started, max: hub.cfg.max, desk: hub.cfg.shop ? 'yoo' : hub.cfg.payTest ? 'test' : '', play: !!hub.cfg.play, ads: hub.cfg.ads, need: missing(hub.cfg), reports: db.reports().length, mem: Math.round(process.memoryUsage().rss / 1048576) };
       case 'online':
         return [...hub.live.values()].map((c) => this.near(c)).sort((a, b) => b.lvl - a.lvl);
       case 'find':

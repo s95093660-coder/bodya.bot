@@ -23,7 +23,7 @@ const DELAY = 170;
 export const HOME = __SERVER_URL__ || (__TARGET__ === 'web' && document.querySelector<HTMLMetaElement>('meta[name=priboy-server]')?.content ? location.origin : '');
 
 export class Net {
-  online = false; busy = false; status = ''; count = 0; ping = 0; /** Что умеет этот сервер: принимать оплату, засчитывать рекламу. */ can = { shop: false, ads: false };
+  online = false; busy = false; status = ''; count = 0; ping = 0; /** Что умеет этот сервер: принимать оплату, засчитывать рекламу. */ can: { shop: boolean; ads: boolean; play?: string } = { shop: false, ads: false };
   /** Код переноса профиля с другого телефона, действует один вход. */ code = ''; private mail = ''; private links: ((c: string) => void)[] = [];
   peers = new Map<number, Peer>(); log: ChatLine[] = [];
   /** Друзья, команда, серверы. */ social: Social; /** Насколько мы показываем других игроков с опозданием, мс: за это время кадры успевают дойти. */ delay = DELAY;
@@ -56,10 +56,11 @@ export class Net {
     const g = this.g, back = this.away; this.can = m.can; this.code = ''; this.away = false; this.tries = 0; this.online = true; this.me = m.id; this.count = m.count; this.off0 = m.now - Date.now(); g.store.skew = this.off0; this.key(m.token); this.skinS = ''; this.status = ''; for (const p of [...this.peers.values()]) this.drop(p); if (back && g.ride.on) g.ride.set(0, 0, 'Связь прерывалась');
     this.social.welcome(m, back); if (!back) { g.jobs.stop(); g.races.abort(); g.forceOut(); g.store.save(true); this.pending = []; this.n = m.n; if (g.own) g.dropVehicle(g.own); } else this.pending = this.pending.filter((p) => p.n > m.n);
     g.store.remote = (a) => this.act(a); g.store.adopt(m.save); this.replay(); if (back) for (const p of this.pending) this.raw({ t: 'act', n: p.n, a: p.a, h: 0 });
-    if (!back) { g.setLook(g.save.look); g.climate(!g.started); g.ui.toast(m.fresh ? 'Профиль на сервере создан' : `Сервер «${m.room.name}»`, 'good', 'users'); this.line({ name: '', text: `«${m.room.name}»: в городе ${m.count}. Не ругайся и не рекламируй: за это молчат сутки.`, color: '', sys: true }); } else g.ui.toast('Связь восстановлена', 'good', 'users');
+    if (!back) { g.setLook(g.save.look); g.climate(!g.started); g.ui.toast(m.fresh ? 'Профиль на сервере создан' : `Сервер «${m.room.name}»`, 'good', 'users'); this.line({ name: '', text: `«${m.room.name}»: в городе ${m.count}. Не ругайся и не рекламируй: за это молчат сутки.`, color: '', sys: true }); } else g.ui.toast('Связь восстановлена', 'good', 'users'); if (m.can.play) void g.ui.settle();
   }
   /** Связь пропала: пробуем вернуться семь раз, прогресс при этом не теряется. */
   private dropped() {
+    for (const id of this.claims) { this.pays.get(id)?.({ ok: false, err: 'Связь прервалась. Жемчуг придёт сам' }); this.pays.delete(id); } this.claims.clear();
     if (this.wantOff) { void this.leave(); return; } this.away = true; if (this.tries === 0) this.g.ui.toast('Связь потеряна, возвращаемся…', 'info', 'cloud'); if (++this.tries > 7) { this.away = false; this.tries = 0; this.status = 'Связь с сервером потеряна'; this.g.ui.toast('Сервер недоступен. Ты в одиночной игре', 'bad', 'cloud'); void this.leave(); return; }
     const again = () => { if (this.wantOff || this.online || !this.away) return; if (document.hidden) document.addEventListener('visibilitychange', again, { once: true }); else void this.connect(this.url); }; setTimeout(again, Math.min(9000, 900 * this.tries));
   }
@@ -88,6 +89,9 @@ export class Net {
   }
   private skus = new Map<string, string>();
   pay(sku: string): Promise<Buy> { if (!this.can.shop) return Promise.resolve({ ok: false, err: 'Касса на этом сервере не подключена' }); const id = Math.random().toString(36).slice(2, 10); this.skus.set(id, sku); return new Promise((res) => { this.pays.set(id, res); this.raw({ t: 'pay', id, sku, mail: this.mail }); setTimeout(() => { if (this.pays.delete(id)) res({ ok: false, err: 'Оплата не подтверждена. Если деньги списались, товар придёт сам' }); }, 15 * 60000); }); }
+  /** Покупка из магазина приложений: сервер проверит её номер и выдаст товар. */
+  private claims = new Set<string>();
+  claim(sku: string, token: string): Promise<Buy> { if (!this.can.play) return Promise.resolve({ ok: false, err: 'Этот сервер пока не принимает покупки из Google Play' }); const id = Math.random().toString(36).slice(2, 10); return new Promise((res) => { this.pays.set(id, res); this.claims.add(id); this.raw({ t: 'gplay', id, sku, token }); setTimeout(() => { if (this.pays.delete(id)) res({ ok: false, err: 'Покупка проверяется. Жемчуг придёт сам' }); }, 40000); }); }
   cancelPay() { for (const [k, f] of this.pays) { this.pays.delete(k); f({ ok: false, err: 'Если оплата прошла, товар придёт в течение минуты' }); } }
   job(id: string | null) { if (this.online) this.raw({ t: 'job', id }); }
   chat(m: string, team = false) { this.raw({ t: 'chat', m, ...(team ? { team } : {}) }); } promo(code: string) { this.raw({ t: 'promo', code }); } report(id: number) { this.raw({ t: 'report', id }); }

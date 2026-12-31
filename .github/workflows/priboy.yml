@@ -53,28 +53,34 @@ jobs:
         env:
           ADS_REWARDED: ${{ vars.ADS_REWARDED }}
           ADS_INTERSTITIAL: ${{ vars.ADS_INTERSTITIAL }}
+          ADMOB_APP: ${{ vars.ADMOB_APP }}
+          ADMOB_REWARDED: ${{ vars.ADMOB_REWARDED }}
+          ADMOB_INTERSTITIAL: ${{ vars.ADMOB_INTERSTITIAL }}
+          ADMOB_AGE: ${{ vars.ADMOB_AGE }}
         run: |
-          if [ -n "$ADS_REWARDED" ]; then sed -i "s|^ADS_REWARDED=.*|ADS_REWARDED=$ADS_REWARDED|" android/gradle.properties; fi
-          if [ -n "$ADS_INTERSTITIAL" ]; then sed -i "s|^ADS_INTERSTITIAL=.*|ADS_INTERSTITIAL=$ADS_INTERSTITIAL|" android/gradle.properties; fi
+          for k in ADS_REWARDED ADS_INTERSTITIAL ADMOB_APP ADMOB_REWARDED ADMOB_INTERSTITIAL ADMOB_AGE; do
+            if [ -n "${!k}" ]; then sed -i "s|^$k=.*|$k=${!k}|" android/gradle.properties; fi
+          done
 
       - name: Приложение для проверки
         working-directory: priboy/android
-        run: ./gradlew --no-daemon assembleDebug
+        run: ./gradlew --no-daemon assembleOpenDebug assemblePlayDebug
 
       - name: Приложение для магазинов
         if: env.KEYSTORE_BASE64 != ''
         working-directory: priboy/android
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/priboy.jks"
-          PRIBOY_KEYSTORE="$RUNNER_TEMP/priboy.jks" ./gradlew --no-daemon assembleRelease bundleRelease
+          PRIBOY_KEYSTORE="$RUNNER_TEMP/priboy.jks" ./gradlew --no-daemon assembleOpenRelease bundlePlayRelease
           rm -f "$RUNNER_TEMP/priboy.jks"
 
       - name: Складываем файлы
         run: |
           mkdir -p out/test out/store
-          cp android/app/build/outputs/apk/debug/app-debug.apk out/test/priboy-test.apk
-          cp android/app/build/outputs/apk/release/app-release.apk out/store/priboy.apk 2>/dev/null || true
-          cp android/app/build/outputs/bundle/release/app-release.aab out/store/priboy.aab 2>/dev/null || true
+          cp android/app/build/outputs/apk/open/debug/app-open-debug.apk out/test/priboy-test.apk
+          cp android/app/build/outputs/apk/play/debug/app-play-debug.apk out/test/priboy-google-play-test.apk
+          cp android/app/build/outputs/apk/open/release/app-open-release.apk out/store/priboy-rustore.apk 2>/dev/null || true
+          cp android/app/build/outputs/bundle/playRelease/app-play-release.aab out/store/priboy-google-play.aab 2>/dev/null || true
           cp dist/single/index.html out/priboy.html
 
       - uses: actions/upload-artifact@v4

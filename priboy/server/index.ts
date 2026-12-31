@@ -8,6 +8,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { readConfig } from './config.ts';
 import { Db } from './db.ts';
 import { Hub } from './hub.ts';
+import { PlayStore } from './gplay.ts';
 import { Desk } from './pay.ts';
 import { baseUrl, clientIp, Web } from './web.ts';
 
@@ -20,6 +21,7 @@ export async function start(env: NodeJS.ProcessEnv = process.env) {
   const hub = new Hub(cfg, db);
   const desk = Desk.ready(cfg) ? new Desk(cfg, db, (row) => hub.paid(row)) : null;
   hub.desk = desk;
+  hub.play = cfg.play ? new PlayStore(cfg.play) : null;
   const web = new Web(cfg, hub, desk);
 
   const http = createServer((req, res) => {
@@ -92,7 +94,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   console.log(`ПРИБОЙ запущен: http://localhost:${s.port}`);
   console.log(`Панель управления: http://localhost:${s.port}/admin`);
   console.log(process.env.ADMIN_KEY ? 'Ключ панели взят из ADMIN_KEY' : `Ключ панели лежит в файле ${s.cfg.data}/admin-key.txt`);
-  console.log(`Касса: ${s.cfg.shop ? 'ЮKassa' : s.cfg.payTest ? 'тестовая, без денег' : 'не подключена'}. Реклама: ${s.cfg.ads ? 'засчитывается' : 'выключена'}.`);
+  console.log(`Касса: ${s.cfg.shop ? 'ЮKassa' : s.cfg.payTest ? 'тестовая, без денег' : 'не подключена'}. Google Play: ${s.cfg.play ? `подключён, ${s.cfg.play.app}` : 'не подключён'}. Реклама: ${s.cfg.ads ? 'засчитывается' : 'выключена'}.`);
   let off = false;
   const stop = () => {
     if (off) return;

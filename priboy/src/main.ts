@@ -49,7 +49,7 @@ async function main() {
   const g = new Game(canvas, root, store, q); if (import.meta.env.DEV || (__DEMO__ && new URLSearchParams(location.search).has('dbg'))) debug(g);
   store.on(() => g.ui.refresh()); await g.init(step); step(1, 'Готово');
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); g.stop(); store.save(true); fail('Телефону не хватило видеопамяти. Перезапусти игру: прогресс сохранён.'); });
-  for (const p of await platform.pending()) if (g.act({ t: 'iap', sku: p.sku }).ok) { await store.save(true); await p.done(); }
+  await g.ui.settle(); (window as unknown as { __priboyPaid: () => void }).__priboyPaid = () => void g.ui.settle();
   if (platform.id === 'yandex') setInterval(() => { if (!document.hidden && store.s.made) platform.score(store.s.xp); }, 90000);
   (window as unknown as { __priboyBack: () => boolean }).__priboyBack = () => g.ui.back();
   if (store.s.made) home(g); g.start(); platform.ready(); boot.classList.add('out'); setTimeout(() => boot.remove(), 600);

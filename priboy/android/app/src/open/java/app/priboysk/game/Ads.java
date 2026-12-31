@@ -69,6 +69,14 @@ final class Ads {
         }));
     }
 
+    /** Окно согласия нужно только рекламе Google. */
+    boolean privacy() {
+        return false;
+    }
+
+    void showPrivacy() {
+    }
+
     void close() {
         closed = true;
         main.removeCallbacksAndMessages(null);

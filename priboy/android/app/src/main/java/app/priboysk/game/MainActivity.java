@@ -31,12 +31,13 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
+import android.window.OnBackInvokedDispatcher;
 
 import androidx.webkit.WebViewAssetLoader;
 
 import org.json.JSONObject;
 
-/** Окно игры: WebView на весь экран, реклама, вибрация, кнопка «Назад». */
+/** Окно игры: WebView на весь экран, реклама, касса магазина, вибрация, кнопка «Назад». */
 public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String HOME = "https://" + HOST + "/assets/www/index.html";
@@ -46,6 +47,7 @@ public final class MainActivity extends Activity {
     private FrameLayout root;
     private GameView web;
     private Ads ads;
+    private Shop shop;
     private long backAt;
 
     @Override
@@ -73,7 +75,10 @@ public final class MainActivity extends Activity {
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
         }
         fullscreen();
+        if (Build.VERSION.SDK_INT >= 33) Back.listen(this, this::back);
         ads = new Ads(this);
+        shop = new Shop(this, () -> js("window.__priboyPaid&&__priboyPaid()"));
+        shop.start();
         if (engineTooOld()) {
             askToUpdate();
         } else {
@@ -201,22 +206,22 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+        shop.resume();
         fullscreen();
     }
 
     @Override
     protected void onDestroy() {
         ads.close();
+        shop.close();
         close();
         super.onDestroy();
     }
 
     /** «Назад» сначала закрывает окна игры, а из города выходит вторым нажатием. */
-    @Override
-    @SuppressWarnings("deprecation")
-    public void onBackPressed() {
+    private void back() {
         if (web == null) {
-            super.onBackPressed();
+            finish();
             return;
         }
         web.evaluateJavascript("!!(window.__priboyBack&&__priboyBack())", v -> {
@@ -231,11 +236,33 @@ public final class MainActivity extends Activity {
         });
     }
 
+    /** До Android 13. Дальше система сообщает о жесте «Назад» через {@link Back}. */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        back();
+    }
+
+    /** Отдельный класс, чтобы старые телефоны не искали то, чего в них нет. */
+    private static final class Back {
+        static void listen(Activity a, Runnable r) {
+            a.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, r::run);
+        }
+    }
+
     // ── Мост к игре ──────────────────────────────────────────────────────────
-    void reply(String id, boolean ok) {
+    private void js(String code) {
         runOnUiThread(() -> {
-            if (web != null) web.evaluateJavascript("window.__priboyNative&&__priboyNative(" + JSONObject.quote(id) + "," + ok + ")", null);
+            if (web != null) web.evaluateJavascript(code, null);
         });
+    }
+
+    void reply(String id, boolean ok) {
+        reply(id, ok, "");
+    }
+
+    void reply(String id, boolean ok, String data) {
+        js("window.__priboyNative&&__priboyNative(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(data == null ? "" : data) + ")");
     }
 
     private final class Bridge {
@@ -244,10 +271,46 @@ public final class MainActivity extends Activity {
             return ads.on();
         }
 
-        /** Магазинной кассы в приложении нет: жемчуг продаёт сервер игры через ЮKassa. */
+        /** Чья касса в этой сборке: gplay или пусто, если жемчуг продаёт сервер игры. */
+        @JavascriptInterface
+        public String store() {
+            return shop.store();
+        }
+
         @JavascriptInterface
         public boolean hasBilling() {
-            return false;
+            return !shop.store().isEmpty();
+        }
+
+        @JavascriptInterface
+        public void prices(String id, String skus) {
+            runOnUiThread(() -> shop.prices(skus, (ok, data) -> reply(id, ok, data)));
+        }
+
+        @JavascriptInterface
+        public void purchase(String id, String sku, String account) {
+            runOnUiThread(() -> shop.buy(sku, account, (ok, data) -> reply(id, ok, data)));
+        }
+
+        @JavascriptInterface
+        public void pending(String id) {
+            runOnUiThread(() -> shop.pending((ok, data) -> reply(id, ok, data)));
+        }
+
+        @JavascriptInterface
+        public void consume(String id, String token) {
+            runOnUiThread(() -> shop.consume(token, (ok, data) -> reply(id, ok, data)));
+        }
+
+        /** Нужна ли в настройках кнопка с выбором рекламы. */
+        @JavascriptInterface
+        public boolean hasAdPrivacy() {
+            return ads.privacy();
+        }
+
+        @JavascriptInterface
+        public void adPrivacy() {
+            runOnUiThread(ads::showPrivacy);
         }
 
         @JavascriptInterface

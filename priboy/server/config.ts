@@ -29,6 +29,8 @@ export interface Config {
   receipts: boolean;
   /** Код ставки НДС для чека, 1 — без НДС. */
   vat: number;
+  /** Покупки в приложении из Google Play: имя пакета и ключ сервисного аккаунта, которым сервер их проверяет. */
+  play: { app: string; mail: string; key: string; token: string; api: string } | null;
   /** Тестовая касса: покупка проходит без денег. Только для проверки на своём компьютере. */
   payTest: boolean;
   /** Кто принимает деньги и отвечает игрокам. Показывается в правилах и политике. */
@@ -56,6 +58,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     shop: env.YOOKASSA_SHOP_ID && env.YOOKASSA_KEY ? { id: env.YOOKASSA_SHOP_ID, key: env.YOOKASSA_KEY } : null,
     receipts: env.YOOKASSA_RECEIPTS === '1',
     vat: Number(env.YOOKASSA_VAT) || 1,
+    play: playKey(env),
     payTest: env.PAY_TEST === '1',
     owner: { name: env.OWNER_NAME || '', inn: env.OWNER_INN || '', mail: env.OWNER_MAIL || '', address: env.OWNER_ADDRESS || '' },
   };
@@ -76,6 +79,20 @@ export function roomList(raw: string, total: number): { name: string; max: numbe
   const list = parts.length ? parts : [{ name: 'Бриз', max: 0 }];
   const each = Math.max(10, Math.floor(total / list.length));
   return list.map((p) => ({ name: p.name, max: p.max || each }));
+}
+
+/** GPLAY_KEY: путь к файлу ключа сервисного аккаунта или само его содержимое. */
+function playKey(env: NodeJS.ProcessEnv): Config['play'] {
+  const raw = (env.GPLAY_KEY || '').trim();
+  if (!raw) return null;
+  try {
+    const j = JSON.parse(raw.startsWith('{') ? raw : readFileSync(raw, 'utf8')) as { client_email?: string; private_key?: string; token_uri?: string };
+    if (!j.client_email || !j.private_key) throw new Error('в ключе нет client_email или private_key');
+    return { app: env.GPLAY_PACKAGE || 'app.priboysk.game', mail: j.client_email, key: j.private_key, token: j.token_uri || 'https://oauth2.googleapis.com/token', api: env.GPLAY_API || 'https://androidpublisher.googleapis.com' };
+  } catch (e) {
+    console.error('Google Play не подключён, проверь GPLAY_KEY:', e instanceof Error ? e.message.slice(0, 120) : 'файл не читается');
+    return null;
+  }
 }
 
 /** Ключ панели создаётся при первом запуске и лежит рядом с базой. */

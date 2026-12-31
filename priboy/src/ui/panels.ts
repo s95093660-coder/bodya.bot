@@ -1,6 +1,6 @@
 // Окна игры: телефон с приложениями, магазины, мастерская, гардероб. Каждое окно — функция, которая описывает содержимое.
 import { BIZ, BIZ_MAX, bizRate, bizUpCost, CAR_PRICE, DAILY, FINISHES, FISH, FOOD, FUEL_PRICE, HOMES, JOB, levelOf, NEONS, PACKS, PAINTS, PART_MAX, partCost, PARTS, PEARL_RUB, PLATE_PEARL, RACES, rankName, rankOf, RENAME_COST, repairCost, RIMS, rimCost, SEASON, SEASON_FREE, SEASON_PREM, SEASON_PRICE, SHELLS, spoilerCost, SPOILERS, STARTER, TASKS, TINTS, VIP_DAYS, VIP_PRICE, WRAP_COLORS, WRAPS, type JobId, type Part, type Reward } from '../../shared/catalog';
-import { bizIncome, dayOf, isVip, offlineCap, PLATE_RE, racesLeft, seasonXpOf, slots, tasksFor, type OwnedCar } from '../../shared/economy';
+import { bizIncome, darkRank, dayOf, isVip, offlineCap, PLATE_RE, racesLeft, seasonXpOf, slots, tasksFor, type OwnedCar } from '../../shared/economy';
 import { CLOTH, CLOTHES, FACES, HAIR_COLORS, HAIRS, RARITY, SHAPES, SKIN_SET, SKIN_SETS, SLOTS, wearSkin, type Look, type Slot } from '../../shared/wardrobe';
 import { STATIONS } from '../audio/radio';
 import { CARS, SPEC, type CarSpec } from '../entities/carspec';
@@ -254,7 +254,7 @@ export const panels: Record<string, Make> = {
     return {
       id: 'tasks', title: 'Задания дня', flag: 'C', back: toPhone(ui),
       html() {
-        const s = g.save, now = g.store.now(), d = dayOf(now), got = s.daily.day === d, st = got ? s.daily.streak : s.daily.day === d - 1 ? (s.daily.streak % 7) + 1 : 1, list = s.tasks.day === d ? s.tasks.list : tasksFor(d, levelOf(s.xp).lvl).map((id) => ({ id, n: 0, done: false }));
+        const s = g.save, now = g.store.now(), d = dayOf(now), got = s.daily.day === d, st = got ? s.daily.streak : s.daily.day === d - 1 ? (s.daily.streak % 7) + 1 : 1, list = s.tasks.day === d ? s.tasks.list : tasksFor(d, levelOf(s.xp).lvl, darkRank(s)).map((id) => ({ id, n: 0, done: false }));
         const left = 86400 - ((now / 1000 + 10800) % 86400);
         return `<div class="sec">Подарок за вход <small>день ${st} из 7</small></div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:7px 0 10px">${DAILY.map((r, i) => `<div style="padding:6px 2px;border-radius:8px;text-align:center;font-size:10.5px;font-weight:700;line-height:1.2;background:${i + 1 < st || (got && i + 1 === st) ? 'var(--ink3)' : i + 1 === st ? 'var(--sun)' : 'var(--ink2)'};color:${i + 1 === st && !got ? 'var(--ink)' : 'inherit'}">${r.pearl ? `${r.pearl} жем.` : `${num((r.rub ?? 0) / 1000)} тыс.`}</div>`).join('')}</div>${btn('daily', got ? 'Приходи завтра' : `Забрать ${rewardText(DAILY[st - 1])}`, got ? 'wide' : 'go wide', got)}
           <div class="sec">Сегодня <small>обновятся через ${Math.floor(left / 3600)} ч ${Math.floor((left % 3600) / 60)} мин</small></div>${list.map((t) => { const D = TASKS.find((x) => x.id === t.id)!; return row(tile(t.done ? 'check' : 'target', t.done ? 'var(--green)' : 'var(--aqua)'), D.text, `${rub(D.rub)}, ${pearls(D.pearl)}, сезон +${D.sxp}`, t.done ? '<span class="lock" style="color:var(--green)">Готово</span>' : t.n >= D.n ? btn('take:' + t.id, 'Забрать', 'go s') : `<b>${num(Math.floor(t.n))}/${num(D.n)}</b>`); }).join('')}
@@ -273,7 +273,7 @@ export const panels: Record<string, Make> = {
     };
   },
   store: (ui) => {
-    const g = ui.g; let P: Record<string, string> = {}; void platform.prices().then((p) => { P = p; ui.refresh(); }); const cost = (sku: string, r: number) => P[sku] ?? rub(r);
+    const g = ui.g; let P: Record<string, string> = {}; void platform.prices().then((p) => { P = p; ui.refresh(); }); const cost = (sku: string, r: number) => P[sku] ?? (platform.store ? 'Цена…' : rub(r));
     return {
       id: 'store', title: 'Жемчуг', flag: 'I', back: toPhone(ui),
       html() {
@@ -328,11 +328,12 @@ export const panels: Record<string, Make> = {
       html: () => `<div class="sec">Управление машиной</div>${seg('steer', S.steer, [['buttons', 'Кнопки'], ['wheel', 'Руль'], ['tilt', 'Наклон']])}${rg('sens', 'Чувствительность камеры', S.sens, 0.4, 2)}${rg('hud', 'Размер кнопок', S.hudScale, 0.8, 1.3)}${tg('left', 'Зеркальная раскладка', S.left, 'Джойстик справа, кнопки слева')}${tg('invert', 'Инверсия камеры', S.invert)}${tg('autoAlign', 'Камера сама следит за машиной', S.autoAlign)}${tg('vibro', 'Вибрация', S.vibro)}
         <div class="sec">Звук</div>${rg('music', 'Музыка', S.music, 0, 1)}${rg('sfx', 'Эффекты', S.sfx, 0, 1)}
         <div class="sec">Графика</div>${seg('q', g.gfx.quality, [['low', 'Лёгкая'], ['medium', 'Средняя'], ['high', 'Высокая'], ['ultra', 'Максимум']])}${tg('auto', 'Подстраивать под телефон', S.auto, 'Снижает качество, если игра тормозит')}${tg('fps30', 'Экономия батареи', S.fps30, '30 кадров в секунду')}${document.fullscreenEnabled && __TARGET__ !== 'yandex' && __TARGET__ !== 'android' ? `<div style="margin-top:10px">${btn('full', 'На весь экран', 'wide')}</div>` : ''}
-        <div class="sec">Игра</div>${install.ask ? btn('install', 'Установить на телефон', 'wide') + '<div style="height:8px"></div>' : install.ios() ? '<p class="note">Чтобы играть на весь экран, нажми в Safari «Поделиться», затем «На экран «Домой».</p>' : ''}${btn('open:help', 'Как играть', 'wide')}<div style="height:8px"></div>${btn('open:legal', 'Конфиденциальность', 'wide')}<div style="height:8px"></div>${g.net.online ? '' : btn('reset', 'Начать заново', 'wide')}<p class="note">ПРИБОЙ ${__VERSION__}. Кадров в секунду: ${Math.round(g.gfx.fps)}.</p>`,
+        <div class="sec">Игра</div>${install.ask ? btn('install', 'Установить на телефон', 'wide') + '<div style="height:8px"></div>' : install.ios() ? '<p class="note">Чтобы играть на весь экран, нажми в Safari «Поделиться», затем «На экран «Домой».</p>' : ''}${btn('open:help', 'Как играть', 'wide')}<div style="height:8px"></div>${btn('open:legal', 'Конфиденциальность', 'wide')}<div style="height:8px"></div>${platform.adPrivacy() ? btn('adset', 'Настройки рекламы', 'wide') + '<div style="height:8px"></div>' : ''}${g.net.online ? '' : btn('reset', 'Начать заново', 'wide')}<p class="note">ПРИБОЙ ${__VERSION__}. Кадров в секунду: ${Math.round(g.gfx.fps)}.</p>`,
       input: { sens: (v) => { S.sens = +v; save(); }, hud: (v) => { S.hudScale = +v; save(); }, music: (v) => { S.music = +v; save(); }, sfx: (v) => { S.sfx = +v; save(); } },
       acts: {
         steer: (v) => { S.steer = v as typeof S.steer; save(); ui.repaint(); }, q: (v) => { S.auto = false; g.setQuality(v as Quality); ui.repaint(); }, tg: (k) => { const o = S as unknown as Record<string, boolean>; o[k] = !o[k]; save(); ui.repaint(); },
         full: () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen().catch(() => ui.toast('Браузер не разрешил полный экран', 'info', 'info')); },
+        adset: () => platform.adPrivacy()?.(),
         install: () => void install.ask?.().then(() => ui.repaint()),
         reset: () => void (async () => { if (await ui.ask('Начать заново?', 'Деньги, машины и сюжет этой игры сотрутся без возможности вернуть.', 'Стереть всё')) { g.store.reset(); location.reload(); } })(),
       },

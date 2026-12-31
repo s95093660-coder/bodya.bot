@@ -19,9 +19,25 @@ android {
         versionCode opt('VERSION_CODE').toInteger()
         versionName opt('VERSION_NAME')
         resourceConfigurations += ['ru', 'en']
-        buildConfigField 'String', 'ADS_REWARDED', quoted('ADS_REWARDED')
-        buildConfigField 'String', 'ADS_INTERSTITIAL', quoted('ADS_INTERSTITIAL')
-        buildConfigField 'boolean', 'ADS_FOR_CHILDREN', (opt('ADS_FOR_CHILDREN') != 'false').toString()
+    }
+    // Одна игра, две кассы. Правила магазинов разные, поэтому и сборки разные.
+    flavorDimensions = ['store']
+    productFlavors {
+        // RuStore, свой сайт и другие магазины: реклама Яндекса, жемчуг в онлайне продаёт сервер через ЮKassa
+        open {
+            dimension 'store'
+            buildConfigField 'String', 'ADS_REWARDED', quoted('ADS_REWARDED')
+            buildConfigField 'String', 'ADS_INTERSTITIAL', quoted('ADS_INTERSTITIAL')
+            buildConfigField 'boolean', 'ADS_FOR_CHILDREN', (opt('ADS_FOR_CHILDREN') != 'false').toString()
+        }
+        // Google Play: касса и реклама Google. Другой оплаты внутри этой сборки нет, так требуют правила магазина
+        play {
+            dimension 'store'
+            buildConfigField 'String', 'ADMOB_REWARDED', quoted('ADMOB_REWARDED')
+            buildConfigField 'String', 'ADMOB_INTERSTITIAL', quoted('ADMOB_INTERSTITIAL')
+            buildConfigField 'String', 'ADMOB_AGE', quoted('ADMOB_AGE')
+            manifestPlaceholders = [ADMOB_APP: opt('ADMOB_APP')]
+        }
     }
     buildFeatures {
         buildConfig true
@@ -82,5 +98,8 @@ tasks.named('preBuild') { dependsOn copyWeb }
 
 dependencies {
     implementation 'androidx.webkit:webkit:1.14.0'
-    implementation 'com.yandex.android:mobileads:8.6.0'
+    openImplementation 'com.yandex.android:mobileads:8.6.0'
+    playImplementation 'com.android.billingclient:billing:9.2.1'
+    playImplementation 'com.google.android.gms:play-services-ads:25.6.0'
+    playImplementation 'com.google.android.ump:user-messaging-platform:4.0.0'
 }

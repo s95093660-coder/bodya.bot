@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shop_busy">Подожди: прошлая покупка ещё открыта</string>
+    <string name="shop_none">Google Play сейчас не продаёт этот товар</string>
+    <string name="shop_cancel">Покупка отменена</string>
+    <string name="shop_wait">Платёж обрабатывается. Жемчуг придёт сам, как только он пройдёт</string>
+    <string name="shop_fail">Google Play не ответил. Попробуй позже</string>
+</resources>

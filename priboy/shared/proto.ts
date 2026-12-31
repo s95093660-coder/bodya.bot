@@ -74,7 +74,7 @@ export interface OwnRoom { code: string; name: string; world: World; n: number; 
 /** Гонка с командой: приглашение, старт, ход и финиш. */
 export type TeamRace = { do: 'ask'; id: string; name: string; from: number } | { do: 'start'; id: string; at: number; l: { net: number; id: number; name: string }[] } | { do: 'at'; id: number; k: number } | { do: 'fin'; id: number; place: number; ms: number } | { do: 'off'; id: number; why?: string };
 export type ServerMsg =
-  | { t: 'welcome'; id: number; pid: number; token: string; save: Save; now: number; n: number; count: number; fresh: boolean; can: { shop: boolean; ads: boolean }; room: RoomInfo; rooms: RoomInfo[]; /** номер телефона героя и ключ к ссылке-приглашению */ num: string; key: string; asks: number }
+  | { t: 'welcome'; id: number; pid: number; token: string; save: Save; now: number; n: number; count: number; fresh: boolean; can: { shop: boolean; ads: boolean; /** сервер проверяет покупки Google Play: метка этого профиля */ play?: string }; room: RoomInfo; rooms: RoomInfo[]; /** номер телефона героя и ключ к ссылке-приглашению */ num: string; key: string; asks: number }
   | { t: 'room'; room: RoomInfo; why?: string } | { t: 'rooms'; l: RoomInfo[] } | { t: 'world'; world: World } | { t: 'own'; own: OwnRoom | null }
   | { t: 'tip'; m: string; k?: 'good' | 'bad' | 'info'; i?: string }
   | { t: 'friends'; l: Friend[] } | { t: 'friend'; f: Friend; ev: 'ask' | 'new' | 'on' | 'off' | 'move' | 'gone' }
