@@ -4,10 +4,10 @@ import { cleanName } from '../../shared/economy';
 import { CLOTHES, DEFAULT_LOOK, FACES, HAIR_COLORS, SHAPES, SKINS, type Look, type Slot } from '../../shared/wardrobe';
 import { lerp, smooth } from '../core/math';
 import type { Game } from '../game/game';
+import type { View } from '../game/studio';
 import { install, platform } from '../platform/platform';
 import { count, el, esc, ic, show, text } from './dom';
-import { Orbit } from './orbit';
-import { faceActs, faceHtml, ONLINE } from './panels';
+import { faceActs, hairHtml, ONLINE, traitHtml } from './panels';
 import { plate } from './social';
 
 export const WAVE = '<svg viewBox="0 0 300 16" aria-hidden="true"><path d="M2 9c12.500 0 12.500-7 25-7s12.500 7 25 7 12.500-7 25-7 12.500 7 25 7 12.500-7 25-7 12.500 7 25 7 12.500-7 25-7 12.500 7 25 7 12.500-7 25-7 12.500 7 25 7 12.500-7 25-7 12.500 7 23 7" fill="none" stroke="#ff5a3c" stroke-width="4.500" stroke-linecap="round"/></svg>';
@@ -42,23 +42,26 @@ const any = <T,>(a: T[]) => a[(Math.random() * a.length) | 0];
 /** Вещи, с которых можно начать. */
 const starter = (s: Slot) => CLOTHES.filter((c) => c.slot === s && !c.work && !c.season && !c.pearl && !c.set && c.price <= 5500);
 
-/** Создание персонажа: слева живой герой, справа выбор. */
+type Tab = 'who' | 'hair' | 'wear';
+/** Создание персонажа: слева герой в студии, справа выбор. Камера сама подъезжает к тому, что меняют. */
 export function creator(g: Game): Promise<void> {
-  const ui = g.ui, P = g.player; let l: Look = { ...DEFAULT_LOOK }, name = cleanName(platform.userName() ?? ''), own = name.length > 1; const suggest = (sex: number) => `${any(NAMES[sex])} ${any(LAST)}`; if (!own) name = suggest(l.sex); P.h.lod(2); g.setLook(l);
-  const O = new Orbit(g, () => ({ x: P.x, y: P.y, z: P.z }), { a: P.yaw + 0.32, p: 0.07, d: 3.5, h: 0.93, min: 1.3, max: 5 }), S: [Slot, string][] = [['top', 'Верх'], ['bottom', 'Низ'], ['shoes', 'Обувь'], ['hat', 'Голова'], ['acc', 'Детали']];
-  const put = (n: Look) => { l = n; g.setLook(l); ui.repaint(); };
-  const dice = () => { const sex: 0 | 1 = Math.random() < 0.5 ? 0 : 1, hair = sex ? any([1, 3, 4, 5, 6, 9, 10]) : any([0, 1, 2, 5, 8]); if (!own) name = suggest(sex); put({ ...l, sex, skin: (Math.random() * SKINS.length) | 0, hair, hairC: (Math.random() * HAIR_COLORS.length) | 0, face: sex ? 0 : (Math.random() * FACES.length) | 0, shape: (Math.random() * SHAPES.length) | 0, top: any(starter('top')).id, bottom: any(starter('bottom')).id, shoes: any(starter('shoes')).id, hat: Math.random() < 0.65 ? 'none_hat' : any(starter('hat')).id, acc: Math.random() < 0.7 ? 'none_acc' : any(starter('acc')).id }); };
+  const ui = g.ui, P = g.player, ST = g.studio; let l: Look = { ...DEFAULT_LOOK }, tab: Tab = 'who', name = cleanName(platform.userName() ?? ''), own = name.length > 1; const suggest = (sex: number) => `${any(NAMES[sex])} ${any(LAST)}`; if (!own) name = suggest(l.sex);
+  const FULL = { h: 0.93, d: 4.6, p: 0.06 }, near = () => ({ h: l.sex ? 1.53 : 1.62, d: 1.9, p: 0.03 }), at = (s: string) => (s === 'shoes' ? { h: 0.24, d: 1.9, p: 0.22 } : s === 'hat' ? near() : s === 'top' || s === 'acc' ? { h: 1.24, d: 3, p: 0.05 } : s === 'bottom' ? { h: 0.62, d: 3.1, p: 0.05 } : FULL), S: [Slot, string][] = [['top', 'Верх'], ['bottom', 'Низ'], ['shoes', 'Обувь'], ['hat', 'Голова'], ['acc', 'Детали']], TABS: [Tab, string][] = [['who', 'Внешность'], ['hair', 'Причёска'], ['wear', 'Одежда']];
+  let wave = 0; const hi = () => { wave = 1.7; if (ST.human) ST.human.mode = 'wave'; };
+  const put = (n: Look, view: View | null = null, turn = false) => { l = n; ST.look(l, turn); if (view) ST.view(view); ui.repaint(); };
+  const dice = () => { const sex: 0 | 1 = Math.random() < 0.5 ? 0 : 1, hair = sex ? any([1, 3, 4, 5, 6, 9, 10]) : any([0, 1, 2, 5, 8]); if (!own) name = suggest(sex); put({ ...l, sex, skin: (Math.random() * SKINS.length) | 0, hair, hairC: (Math.random() * HAIR_COLORS.length) | 0, face: sex ? 0 : (Math.random() * FACES.length) | 0, shape: (Math.random() * SHAPES.length) | 0, top: any(starter('top')).id, bottom: any(starter('bottom')).id, shoes: any(starter('shoes')).id, hat: Math.random() < 0.65 ? 'none_hat' : any(starter('hat')).id, acc: Math.random() < 0.7 ? 'none_acc' : any(starter('acc')).id }, FULL, true); };
   return new Promise((done) => {
-    const ready = () => { const n = cleanName(name); if (n.length < 2) { ui.toast('Придумай имя: хотя бы две буквы', 'info', 'user'); ui.root.querySelector<HTMLInputElement>('[data-i=name]')?.focus(); return; } if (!g.act({ t: 'name', name: n, look: l }, false).ok) return; ui.close(true); done(); };
+    const ready = () => { const n = cleanName(name); if (n.length < 2) { ui.toast('Придумай имя: хотя бы две буквы', 'info', 'user'); ui.root.querySelector<HTMLInputElement>('[data-i=name]')?.focus(); return; } if (!g.act({ t: 'name', name: n, look: l }, false).ok) return; g.setLook(l); ui.close(true); done(); };
+    const F = faceActs(() => l, (n) => put(n, near())); ST.person(l, FULL); hi();
     ui.present({
       id: 'creator', title: 'Кто приехал?', side: true, locked: true, bal: false, live: false, flag: 'P',
-      html: () => `<div class="sec">Имя</div><div style="display:flex;gap:8px"><input type="text" maxlength="18" data-i="name" value="${esc(name)}" placeholder="Например, Артём Бриз" autocomplete="off" enterkeyhint="done"><button class="btn" data-a="dice" aria-label="Случайный персонаж">${ic('refresh', 20)}</button></div>
-        <div class="sec">Кто ты</div><div class="seg"><button class="chip${l.sex ? '' : ' on'}" data-a="sex:0">Парень</button><button class="chip${l.sex ? ' on' : ''}" data-a="sex:1">Девушка</button></div>
-        <div class="sec">Кожа</div><div class="sw">${SKINS.map((c, i) => `<button class="swt${l.skin === i ? ' on' : ''}" style="--c:${c}" data-a="skin:${i}" aria-label="Тон кожи ${i + 1}"></button>`).join('')}</div>${faceHtml(l)}
-        ${S.map(([s, n]) => `<div class="sec">${n}<small>${CLOTHES.find((c) => c.id === l[s])?.name ?? ''}</small></div><div class="sw">${starter(s).map((c) => `<button class="swt two${l[s] === c.id ? ' on' : ''}" style="--c:${c.style ? c.c1 : 'transparent'};--d:${c.style ? c.c2 : 'transparent'}" data-a="wear:${s}|${c.id}" aria-label="${esc(c.name)}">${c.style ? '' : ic('x', 17)}</button>`).join('')}</div>`).join('')}<p class="note">Всё это потом можно сменить в магазине «Бриз».</p>`,
+      html: () => `<div class="nm"><input type="text" maxlength="18" data-i="name" value="${esc(name)}" placeholder="Имя, например Артём Бриз" aria-label="Имя" autocomplete="off" enterkeyhint="done"><button class="btn" data-a="dice" aria-label="Случайный персонаж">${ic('refresh', 20)}</button></div>
+        <div class="tabs">${TABS.map(([k, n]) => `<button class="chip${k === tab ? ' on' : ''}" data-a="tab:${k}">${n}</button>`).join('')}</div>${tab === 'who' ? `<div class="sec">Кто ты</div><div class="seg"><button class="chip${l.sex ? '' : ' on'}" data-a="sex:0">Парень</button><button class="chip${l.sex ? ' on' : ''}" data-a="sex:1">Девушка</button></div>
+        <div class="sec">Кожа</div><div class="sw">${SKINS.map((c, i) => `<button class="swt${l.skin === i ? ' on' : ''}" style="--c:${c}" data-a="skin:${i}" aria-label="Тон кожи ${i + 1}"></button>`).join('')}</div>${traitHtml(ui, l)}` : tab === 'hair' ? hairHtml(ui, l)
+        : `${S.map(([s, n]) => `<div class="sec">${n}<small>${CLOTHES.find((c) => c.id === l[s])?.name ?? ''}</small></div><div class="sw">${starter(s).map((c) => `<button class="swt two${l[s] === c.id ? ' on' : ''}" style="--c:${c.style ? c.c1 : 'transparent'};--d:${c.style ? c.c2 : 'transparent'}" data-a="wear:${s}|${c.id}" aria-label="${esc(c.name)}">${c.style ? '' : ic('x', 17)}</button>`).join('')}</div>`).join('')}<p class="note">Всё это потом можно сменить в магазине «Бриз».</p>`}`,
       foot: () => `<button class="btn go wide" data-a="ready">В город</button>`, input: { name: (v) => { name = v; own = v.trim().length > 0; } },
-      acts: { dice, ready, sex: (v) => { const x = v === '1' ? 1 : 0; if (!own && x !== l.sex) name = suggest(x); put({ ...l, sex: x, hair: x ? 3 : 1, face: 0 }); }, skin: (v) => put({ ...l, skin: +v }), wear: (a) => { const [s, id] = a.split('|'); put({ ...l, [s]: id }); }, ...faceActs(() => l, put) },
-      opened: (e) => e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && (ev.target as HTMLElement).tagName === 'INPUT') { (ev.target as HTMLInputElement).blur(); } }), frame: (dt) => O.update(dt), closed: () => { O.end(); P.h.lod(1); },
+      acts: { dice, ready, tab: (k) => { tab = k as Tab; ST.view(tab === 'hair' ? near() : FULL); ST.face(); ui.repaint(); const b = ui.root.querySelector('.sheet .body'); if (b) b.scrollTop = 0; }, sex: (v) => { const x = v === '1' ? 1 : 0; if (x === l.sex) return; if (!own) name = suggest(x); put({ ...l, sex: x, hair: x ? 3 : 1, face: 0 }, FULL, true); hi(); }, skin: (v) => put({ ...l, skin: +v }), wear: (a) => { const [s, id] = a.split('|'); put({ ...l, [s]: id }, at(s)); }, ...F },
+      opened: (e) => e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && (ev.target as HTMLElement).tagName === 'INPUT') { (ev.target as HTMLInputElement).blur(); } }), frame: (dt) => { if (wave > 0 && (wave -= dt) <= 0 && ST.human) ST.human.mode = 'free'; ST.update(dt); }, closed: () => { ST.close(); P.h.lod(1); },
     });
   });
 }

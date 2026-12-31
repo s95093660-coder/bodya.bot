@@ -204,7 +204,7 @@ export const panels: Record<string, Make> = {
       acts: { name: () => { if (g.act({ t: 'rename', name: nm }).ok) { ui.toast('Имя изменено', 'good', 'user'); ui.open('mfc'); } }, plate: () => { if (!PLATE_RE.test(pl)) { ui.toast('Так нельзя. Пример: М017ОР', 'bad', 'alert'); return; } if (g.act({ t: 'plate', i: g.save.active, plate: pl }).ok) { g.refreshOwn(); ui.toast('Номер оформлен', 'good', 'car'); ui.open('mfc'); } } },
     };
   },
-  barber: (ui) => { const g = ui.g, ST = g.studio; let l: Look = { ...g.save.look }; ST.person(l, { h: l.sex ? 1.53 : 1.62, d: 1.75 }, '#ffc44d'); return { id: 'barber', title: 'Причёска', side: true, flag: 'H', html: () => faceHtml(l), foot: () => btn('ok', 'Готово', 'go wide'), acts: { ...faceActs(() => l, (x) => { l = x; ST.look(l, false); ui.refresh(); }), ok: () => { if (g.act({ t: 'look', look: l }, false).ok) ui.close(); } }, frame: (dt) => ST.update(dt), closed: () => { ST.close(); g.setLook(g.save.look); } }; },
+  barber: (ui) => { const g = ui.g, ST = g.studio; let l: Look = { ...g.save.look }; ST.person(l, { h: l.sex ? 1.53 : 1.62, d: 1.75 }, '#ffc44d'); return { id: 'barber', title: 'Причёска', side: true, flag: 'H', html: () => hairHtml(ui, l) + traitHtml(ui, l), foot: () => btn('ok', 'Готово', 'go wide'), acts: { ...faceActs(() => l, (x) => { l = x; ST.look(l, false); ui.refresh(); }), ok: () => { if (g.act({ t: 'look', look: l }, false).ok) ui.close(); } }, frame: (dt) => ST.update(dt), closed: () => { ST.close(); g.setLook(g.save.look); } }; },
 
   fuel: (ui) => {
     const g = ui.g, v = g.player.car; if (!v) return null; const T = v.spec.tank, own = v === g.own; if (own) g.syncCar(); const need = () => T * (1 - v.fuel), done = () => { g.audio.sfx('fuel'); v.refreshPower(); ui.close(); };
@@ -380,7 +380,12 @@ function wardrobe(ui: UI, shop: boolean): Sheet | null {
 }
 
 // ── Внешность (создание персонажа и парикмахерская) ─────────────────────────
-export const faceHtml = (l: Look, full = false) => `${full ? '' : ''}<div class="sec">Причёска</div><div class="seg">${HAIRS.map((n, i) => `<button class="chip${l.hair === i ? ' on' : ''}" data-a="hair:${i}">${n}</button>`).join('')}</div><div class="sec">Цвет волос</div><div class="sw">${HAIR_COLORS.map((c, i) => `<button class="swt${l.hairC === i ? ' on' : ''}" style="--c:${c}" data-a="hairC:${i}" aria-label="Цвет волос ${i + 1}"></button>`).join('')}</div>${l.sex ? '' : `<div class="sec">Лицо</div><div class="seg">${FACES.map((n, i) => `<button class="chip${l.face === i ? ' on' : ''}" data-a="face:${i}">${n}</button>`).join('')}</div>`}<div class="sec">Черты лица</div><div class="seg">${SHAPES.map((n, i) => `<button class="chip${l.shape === i ? ' on' : ''}" data-a="shape:${i}">${n}</button>`).join('')}</div>`;
+/** Плитка с живым портретом: так будет выглядеть этот вариант. Снимки дорисовываются по одному. */
+const facePic = (ui: UI, l: Look, act: string, on: boolean, name: string) => { const bg = '#3a7f8a', x: Look = { ...l, hat: 'none_hat', acc: 'none_acc' }, u = ui.pics.ready(x, bg), old = ui.pics.last.get(act); if (u) ui.pics.last.set(act, u); return `<button class="card fc${on ? ' on' : ''}" data-a="${act}"><span class="pic"${old && !u ? ` style="background-image:url(${old})"` : ''} data-k="${act}" data-fc="${esc(JSON.stringify([x, bg]))}">${u ? `<img src="${u}" alt="">` : ''}</span><b>${name}</b></button>`; };
+/** Причёски и цвет волос с портретами. */
+export const hairHtml = (ui: UI, l: Look) => `<div class="sec">Цвет волос</div><div class="sw">${HAIR_COLORS.map((c, i) => `<button class="swt${l.hairC === i ? ' on' : ''}" style="--c:${c}" data-a="hairC:${i}" aria-label="Цвет волос ${i + 1}"></button>`).join('')}</div><div class="fcs">${HAIRS.map((n, i) => facePic(ui, { ...l, hair: i }, `hair:${i}`, l.hair === i, n)).join('')}</div>`;
+/** Черты лица и борода с портретами. */
+export const traitHtml = (ui: UI, l: Look) => `<div class="sec">Черты лица</div><div class="fcs">${SHAPES.map((n, i) => facePic(ui, { ...l, shape: i }, `shape:${i}`, l.shape === i, n)).join('')}</div>${l.sex ? '' : `<div class="sec">Борода и усы</div><div class="fcs">${FACES.map((n, i) => facePic(ui, { ...l, face: i }, `face:${i}`, l.face === i, n)).join('')}</div>`}`;
 export const faceActs = (get: () => Look, set: (l: Look) => void) => ({ hair: (i: string) => set({ ...get(), hair: +i }), hairC: (i: string) => set({ ...get(), hairC: +i }), face: (i: string) => set({ ...get(), face: +i }), shape: (i: string) => set({ ...get(), shape: +i }) });
 
 /** Жесты: маленькая панель у правого края. */

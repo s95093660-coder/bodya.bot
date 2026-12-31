@@ -73,7 +73,7 @@ const mix = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] 
 const L = (h: string) => hexLin(h) as unknown as RGB;
 
 /** Посадка: tuck — выше этой высоты вещь утоплена под верхнюю, grow — раздуть на столько десятых мм, over — надето поверх вещи. */
-interface Fit { tuck?: number; grow?: number; over?: string; /** Черты лица. */ shape?: number; /** Волосы прижаты убором. */ hat?: boolean; /** Уши спрятаны под маской. */ ears?: boolean }
+interface Fit { tuck?: number; grow?: number; over?: string; /** Черты лица. */ shape?: number; /** Волосы прижаты убором. */ hat?: boolean; /** Уши спрятаны под маской. */ ears?: boolean; /** Доля затенения в складках: 1 — как снято в мастерской. */ shade?: number }
 /** Черты лица: сдвиги в мм вокруг опорных точек мужской головы. Порядок: челюсть, подбородок вниз и вперёд, крылья носа, спинка носа, губы, скулы, брови. */
 const FACE: number[][] = [[0, 0, 0, 0, 0, 0, 0, 0], [-2.5, 1, 1.5, -0.6, 1.2, 0.8, 3.2, 1.6], [5, 1.5, 1, 1.6, -1, 0, 1.5, 1], [-4, 3, 2, -1.2, 2.4, -0.4, 1, 0.6], [1.5, -2.2, -1.5, 1.2, -2.6, 1.2, 1.6, -0.8], [3.2, 3.4, 2.4, 2, 2.6, 1.4, 0.8, 2.4]];
 const bump = (a: number, b: number, c = 0) => Math.exp(-a * a - b * b - c * c);
@@ -97,7 +97,7 @@ class Build {
       this.uv[(o + i) * 2] = Math.round(((slot[0] + x.uv[i * 2] / 8) / AW) * 65535); this.uv[(o + i) * 2 + 1] = Math.round(((slot[1] + x.uv[i * 2 + 1] / 8) / AH) * 65535);
       for (let k = 0; k < 4; k++) { this.si[j + k] = x.si[i * 4 + k]; this.sw[j + k] = x.sw[i * 4 + k]; }
       const z = x.zone[i]; let q = memo.get(z); if (!q) { const u = c1(z / 255), w = c2(z / 255); q = [[enc(u[0]), enc(u[1]), enc(u[2])], [enc(w[0]), enc(w[1]), enc(w[2])]]; memo.set(z, q); }
-      this.a[j] = q[0][0]; this.a[j + 1] = q[0][1]; this.a[j + 2] = q[0][2]; this.a[j + 3] = kind; this.b[j] = q[1][0]; this.b[j + 1] = q[1][1]; this.b[j + 2] = q[1][2]; this.b[j + 3] = x.ao[i];
+      this.a[j] = q[0][0]; this.a[j + 1] = q[0][1]; this.a[j + 2] = q[0][2]; this.a[j + 3] = kind; this.b[j] = q[1][0]; this.b[j + 1] = q[1][1]; this.b[j + 2] = q[1][2]; this.b[j + 3] = 255 - (255 - x.ao[i]) * (o3.shade ?? 1);
     }
     for (let i = 0; i < count; i++) this.idx[this.k + i] = x.idx[i] + o;
     this.v += x.n; this.k += count;
@@ -134,7 +134,7 @@ export function humanGeometry(l: Look, q: number): THREE.BufferGeometry {
   if (!sex && !closed) { if (l.face === 2) add('h_beard', 'hair', KIND.hair, mix(hairC, tint, 0.8), hairC, undefined, { shape: l.shape }); if (l.face === 3) add('h_must', 'hair', KIND.hair, mix(hairC, tint, 0.6), hairC, undefined, { shape: l.shape }); }
   const [tile, long] = TILE[top.style] ?? TILE.tee; add(H!.geo[tile], tile, KIND.cloth, L(top.c1), L(top.c2)); const glove = acc.style === 'gloves';
   if (!long || !glove) add(long ? 'hand' : 'arm', 'skin', KIND.skin, skin, skin); if (glove) { const g = L(acc.c1); add('hand', 'skin', KIND.skin, g, g, undefined, { grow: 14 }); }
-  const lt = LOWT[bot.style] ?? 'jeans', bare = bot.style.startsWith('shorts') || bot.style === 'skirt'; add(bot.style === 'skirt' ? 'skirt' : H!.geo[lt], bot.style === 'skirt' ? 'skirt' : lt, KIND.cloth, L(bot.c1), L(bot.c2), undefined, { tuck: H!.hem[H!.geo[tile]][sex] - 0.008 }); if (bare) add('leg', 'skin', KIND.skin, skin, skin);
+  const lt = LOWT[bot.style] ?? 'jeans', bare = bot.style.startsWith('shorts') || bot.style === 'skirt'; add(bot.style === 'skirt' ? 'skirt' : H!.geo[lt], bot.style === 'skirt' ? 'skirt' : lt, KIND.cloth, L(bot.c1), L(bot.c2), undefined, { tuck: H!.hem[H!.geo[tile]][sex] - 0.008, shade: 0.5 }); if (bare) add('leg', 'skin', KIND.skin, skin, skin);
   add('s_' + sh.style, 's_' + sh.style, KIND.cloth, L(sh.c1), L(sh.c2)); if (hat.style) add('x_' + hat.style, 'x_' + hat.style, KIND.cloth, L(hat.c1), L(hat.c2), undefined, { over: H!.geo[tile] }); if (acc.style && !glove) add('x_' + acc.style, 'x_' + acc.style, KIND.cloth, L(acc.c1), L(acc.c2), undefined, { over: H!.geo[tile] });
   const b = new Build(list.reduce((a, x) => a + x[0].n, 0), list.reduce((a, x) => a + (x[5] ?? x[0].idx.length), 0), sex); for (const x of list) b.put(...x);
   const g = b.geometry(); cache.set(key, g); if (cache.size > 200) { const [o, old] = cache.entries().next().value!; cache.delete(o); old.dispose(); } return g;

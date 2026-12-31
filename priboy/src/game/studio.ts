@@ -1,7 +1,7 @@
 // Студия: отдельная сцена со своим светом для примерочной, парикмахерской и автосалона.
 // Пока она открыта, город не рисуется: на телефоне это дешевле, а вещь видно одинаково хорошо днём и ночью.
 import * as THREE from 'three';
-import { clamp, damp, dampAngle, wrapPi } from '../core/math';
+import { clamp, damp, dampAngle, smooth, wrapPi } from '../core/math';
 import type { CarVisual } from '../entities/carvisual';
 import { Human } from '../entities/rig';
 import type { Look } from '../../shared/wardrobe';
@@ -83,7 +83,8 @@ export class Studio {
     if (this.human) { this.human.root.rotation.y = a; this.human.update(dt, 0); this.floor.uniforms.uA.value = a; } if (this.car) { const c = this.car.mesh; c.rotation.y = this.a; for (const m of this.mirror.children as THREE.Mesh[]) { m.rotation.y = this.a; m.geometry = c.geometry; m.material = c.material; } this.floor.uniforms.uA.value = this.a; }
   }
   render(r: THREE.WebGLRenderer, post: Post | null = null) {
-    const w = innerWidth, h = innerHeight, wide = w > h, C = this.cam, fov = this.v.fov ?? 26, tall = wide ? 1 : 1.18; C.fov = fov; C.aspect = w / h;
+    const w = innerWidth, h = innerHeight, wide = w > h, C = this.cam, fov = this.v.fov ?? 26, tall = wide ? 1 : 1.18 + 0.8 * smooth(2, 4.4, this.cur.d); // стоя открыта только верхняя половина экрана: в полный рост отъезжаем дальше
+    C.fov = fov; C.aspect = w / h;
     // окно закрывает часть экрана: предмет стоит по центру свободной части
     const px = wide ? (Math.min(404, w - 16) + 8) / 2 : 0, py = wide ? 0 : h * 0.25; C.setViewOffset(w, h, px, py, w, h);
     // машина занимает почти всю свободную ширину в любом положении экрана
