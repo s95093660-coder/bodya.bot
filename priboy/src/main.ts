@@ -54,13 +54,13 @@ async function main() {
   (window as unknown as { __priboyBack: () => boolean }).__priboyBack = () => g.ui.back();
   if (store.s.made) home(g); g.start(); platform.ready(); boot.classList.add('out'); setTimeout(() => boot.remove(), 600);
   // на сервер входим, пока на экране титр: к нажатию «Играть» профиль уже загружен
-  const join = ONLINE ? new URLSearchParams(location.search).get('join') : ''; if (join && /^\d{6,7}(-\w{4,12})?$/.test(join)) { g.net.social.join = join; history.replaceState(null, '', location.pathname); }
-  const net = !ONLINE ? '' : new URLSearchParams(location.search).get('server') || store.set.server || HOME, mine = !!net && g.net.knows(net); let link = net && (store.s.made || mine) ? enter(g, net) : null;
+  const ask = new URLSearchParams(ONLINE ? location.search : ''), join = ask.get('join'); if (join && /^\d{6,7}(-\w{4,12})?$/.test(join)) { g.net.social.join = join; history.replaceState(null, '', location.pathname); }
+  const net = !ONLINE ? '' : ask.get('server') || store.set.server || HOME, mine = !!net && g.net.knows(net); let link = net && (store.s.made || mine) ? enter(g, net) : null;
   await title(g, TITLE); await g.ui.fade(1);
   if (link) { if (g.net.busy) await Promise.race([link, wait(5000)]); while (!g.net.online && mine && !(await alone(g))) await (link = enter(g, net)); }
   const back = store.s.made; g.cam.cine = null;
-  if (!back) { await wait(120); void g.ui.fade(0); await creator(g); await g.ui.fade(1); if (net) void g.net.connect(net); await intro(g, [INTRO, garage(g), arrival(g)]); } else { g.cam.snap(); g.ui.hideHud(false); await wait(80); await g.ui.fade(0); }
-  g.started = true; g.ui.mode('foot'); if (!back) g.ui.teach(); else if (store.s.daily.day !== dayOf(store.now()) && store.s.story > 1) g.ui.toast('Подарок дня ждёт в телефоне', 'info', 'gift');
+  if (!back) { await wait(120); void g.ui.fade(0); await creator(g); await g.ui.fade(1); if (net) link = g.net.connect(net); await intro(g, [INTRO, garage(g), arrival(g)]); } else { g.cam.snap(); g.ui.hideHud(false); await wait(80); await g.ui.fade(0); }
+  g.started = true; g.ui.mode('foot'); if (net) void Promise.resolve(link).then(() => { if (!g.net.online) g.ui.toast('Сервер не ответил, пока играешь без сети. Войти можно в телефоне', 'info', 'cloud'); }); if (!back) g.ui.teach(); else if (store.s.daily.day !== dayOf(store.now()) && store.s.story > 1) g.ui.toast('Подарок дня ждёт в телефоне', 'info', 'gift');
 }
 /** Вход на сервер до начала игры: герой сразу встаёт туда, где живёт его онлайн-профиль. */
 async function enter(g: Game, net: string) { const ok = await g.net.connect(net); if (ok && !g.started && g.save.made) home(g); return ok; }
