@@ -51,6 +51,11 @@ export function portrait(g: Game, x: number, y: number, z: number, a: number, D 
   let best = 0.44, bs = -1; const col = g.city.col; for (const o of [0.44, -0.44, 0.2, -0.2, 0.75, -0.75, 1.1, -1.1]) { const b = a + o, cx = x + Math.sin(b) * D, cz = z + Math.cos(b) * D; let s = 0; for (const w of [-0.75, -0.4, 0, 0.4, 0.75]) s += Math.min(1, col.ray(x + Math.cos(b) * w * 0.9, y, z - Math.sin(b) * w * 0.9, cx + Math.cos(b) * w * 0.35, y + 0.08, cz - Math.sin(b) * w * 0.35)); if (g.city.ground.height(cx, cz) > y - 0.3) s -= 3; if (s > bs + 0.02) { bs = s; best = o; } }
   const b = a + best; return { p: new THREE.Vector3(x + Math.sin(b) * D, y + 0.07, z + Math.cos(b) * D), t: new THREE.Vector3(x, y - 0.17, z), fov: 40 };
 }
+/** Камера сбоку, на уровне рук. Выбираем сторону, где между ней и людьми пусто; side — если сторона важна. */
+export function sideView(g: Game, x: number, y: number, z: number, yaw: number, D: number, side = 0): { p: THREE.Vector3; t: THREE.Vector3; fov: number } {
+  let best = 1.25, bs = -99; const col = g.city.col; for (const o of [1.25, -1.25, 1.65, -1.65, 2.2, -2.2, 0.85, -0.85]) { if (side && Math.sign(o) !== side) continue; const b = yaw + o, cx = x + Math.sin(b) * D, cz = z + Math.cos(b) * D; let s = col.ray(x, y + 1, z, cx, y + 1.25, cz) * 3 + (col.free(cx, cz, 0.25) ? 0.6 : 0) - Math.abs(Math.abs(o) - 1.25) * 0.25; if (g.city.ground.height(cx, cz) > y + 0.9) s -= 2; if (s > bs) { bs = s; best = o; } }
+  const b = yaw + best, tall = innerHeight > innerWidth; return { p: new THREE.Vector3(x + Math.sin(b) * D, y + 1.34, z + Math.cos(b) * D), t: new THREE.Vector3(x, y + (tall ? 0.72 : 0.96), z), fov: tall ? 52 : 40 };
+}
 /** Разговор с прохожим крупным планом. */
 export async function closeup(g: Game, p: Ped, name: string, role: string, color: string, look: Look, run: Parameters<Game['ui']['talk']>[4]) {
   const P = g.player, a = Math.atan2(P.x - p.x, P.z - p.z), y = p.y + (look.sex ? 1.5 : 1.58); p.yaw = a; P.yaw = a + Math.PI; p.mode = p.h.mode = 'talk';

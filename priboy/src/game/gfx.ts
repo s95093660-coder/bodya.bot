@@ -16,8 +16,9 @@ import { Post } from './post';
 import { loadCars } from '../entities/carpack';
 import { loadPeople } from '../entities/human';
 import type { Fx } from './fx';
-import type { Studio } from './studio';
 
+/** Сцена, которая рисуется вместо города: примерочная, салон, дом ночью. */
+export interface Stage { render(r: THREE.WebGLRenderer, post: Post | null): void }
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 export interface QSet { lv: number; pr: number; shadow: number; shadowR: number; far2: number; far2R: number; near: number; far: number; atlas: number; photo: number; /** интерьеры за окнами, 0 — без них */ room: number; /** листва: размер клетки, метры до упрощения и до самых простых крон */ leaf: number; tree: [number, number]; /** дальность мелкой отделки домов */ dress: number; /** трава вокруг камеры: радиус, шаг, карточек в пучке */ grass: [number, number, number] | null; sky: number; lamps: number; peds: number; cars: number; msaa: number; post: boolean; fx: number; soft: boolean }
 export const QUALITY: Record<Quality, QSet> = {
@@ -44,7 +45,7 @@ export class Gfx {
   dynamicRes = true; fps = 60; private acc = 0; private frames = 0; private slowT = 0;
   onSlow: (() => void) | null = null;
   /** Открытая студия рисуется вместо города. */
-  studio: Studio | null = null;
+  studio: Stage | null = null;
   /** Общий материал города: им же красим переносные и подвижные предметы. */
   mat!: THREE.Material;
   constructor(canvas: HTMLCanvasElement, quality: Quality) { this.canvas = canvas; this.quality = quality; this.q = { ...QUALITY[quality] }; }

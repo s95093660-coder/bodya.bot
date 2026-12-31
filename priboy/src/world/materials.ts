@@ -147,7 +147,11 @@ float sunShade(vec4 sc,vec3 wn){
   #endif
 }
 vec3 worldAmbient(vec3 n){
-  vec3 w=inverseTransformDirection(n,viewMatrix); if(uStudio>0.) return mix(uGroundCol,uHorizon,.5*w.y+.5)*PI;
+  vec3 w=inverseTransformDirection(n,viewMatrix);
+  #ifdef HOUSE
+  return hAmb(w)*PI;
+  #endif
+  if(uStudio>0.) return mix(uGroundCol,uHorizon,.5*w.y+.5)*PI;
   vec4 f=texture2D(uVis,(vWPos.xz+w.xz*1.7)/1536.+.5); gY=vWPos.y-f.b;
   float v=mix(mix(f.r,f.g,clamp(gY/12.,0.,1.)),1.,clamp((gY-12.)/30.,0.,1.)); gVis=v;
   // к небу обращена верхняя половина нормали: стороны света красят стены по-разному
@@ -160,7 +164,7 @@ vec3 worldAmbient(vec3 n){
 }
 `;
 const LIGHTS_PARS = () => LIGHT_HEAD() + THREE.ShaderChunk.lights_pars_begin.replace(/vec3 getHemisphereLightIrradiance\([^{]*\{[\s\S]*?return irradiance;\s*\}/, 'vec3 getHemisphereLightIrradiance( const in HemisphereLight hemiLight, const in vec3 normal ){ return worldAmbient(normal); }');
-const LIGHTS_FRAG = (self: boolean) => THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
+const LIGHTS_FRAG = (self: boolean) => THREE.ShaderChunk.lights_fragment_begin.replace(/#if \( NUM_SPOT_LIGHTS > 0 \) && defined\( RE_Direct \)[\s\S]*?#pragma unroll_loop_end\s*#endif/, '').replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
 		if(uStudio<=0.){ vec4 sc=vec4(9.,9.,9.,1.);
 		#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
 		sc=vDirectionalShadowCoord[ i ];
@@ -192,11 +196,13 @@ interface PatchOpts {
   selfShade?: boolean;
   /** Не переворачивать нормаль у задних граней (листва). */
   noFlip?: boolean;
+  /** Код света внутри дома: вместо неба и солнца. Даёт hAmb(нормаль) и houseLight(). */
+  house?: string;
 }
 
 /** Встраивает в стандартный Lambert свет неба и фонарей, дальние тени, туман в цвет неба и собственные блоки. */
 export function patch<T extends THREE.Material>(mat: T, o: PatchOpts): T {
-  const defs = glDefines();
+  const defs = glDefines() + (o.house ? '#define HOUSE\n' : '');
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, sharedUniforms(), lightUniforms(), o.uniforms);
     s.vertexShader = s.vertexShader
@@ -217,7 +223,7 @@ export function patch<T extends THREE.Material>(mat: T, o: PatchOpts): T {
       .replace('#include <common>', `#include <common>\n${defs}varying vec3 vWPos;varying vec3 vWN;vec3 gN=vec3(0.);\n${GLSL_COMMON}\n${o.fragHead ?? ''}`)
       .replace('#include <color_fragment>', `${o.replaceColor ? '' : '#include <color_fragment>'}\n${o.fragColor ?? ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.fragNormal ?? ''}`)
-      .replace('#include <lights_pars_begin>', LIGHTS_PARS())
+      .replace('#include <lights_pars_begin>', (o.house ?? '') + LIGHTS_PARS())
       .replace('#include <lights_fragment_begin>', LIGHTS_FRAG(!!o.selfShade))
       .replace('#include <shadowmap_pars_fragment>', '#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\nvarying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];\n#endif')
       .replace(
@@ -417,11 +423,11 @@ export function makeTerrainMaterial(): THREE.MeshLambertMaterial {
 
 /** Материал персонажей: вершинные цвета, мягкий контровой свет. */
 /** Материал людей: ткань красится двумя цветами вещи, кожа — тоном, волосы — картой прядей. bump — рельеф складок. */
-export function makeCharMaterial(tex: { color: { value: THREE.Texture | null }; normal: { value: THREE.Texture | null } }, bump: boolean): THREE.MeshLambertMaterial {
+export function makeCharMaterial(tex: { color: { value: THREE.Texture | null }; normal: { value: THREE.Texture | null } }, bump: boolean, house?: { code: string; uniforms: Record<string, { value: unknown }> }): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }); m.shadowSide = THREE.FrontSide;
   patch(m, {
-    key: bump ? 'char-n' : 'char',
-    uniforms: { uPeople: tex.color, uPeopleN: tex.normal },
+    key: (bump ? 'char-n' : 'char') + (house ? '-house' : ''), house: house?.code,
+    uniforms: { uPeople: tex.color, uPeopleN: tex.normal, ...house?.uniforms },
     replaceColor: true,
     vertHead: 'attribute vec4 aC1,aC2;varying vec4 vC1,vC2;varying vec2 vTuv;',
     vertBegin: 'vC1=vec4(aC1.rgb*aC1.rgb,aC1.a); vC2=vec4(aC2.rgb*aC2.rgb,aC2.a); vTuv=uv;',
@@ -434,12 +440,12 @@ export function makeCharMaterial(tex: { color: { value: THREE.Texture | null }; 
       else { if(ta<.42) discard; col=vC1.rgb*(.62+.62*tx.r)+vec3(tx.b)*.3; if(!gl_FrontFacing) col*=.55; }
       { float lc=dot(col,vec3(.2126,.7152,.0722)), k=smoothstep(0.,.35,lc); col=mix(vec3(lc),col,vC1.a<.25?mix(.60,.82,k):vC1.a<.75?mix(.70,.90,k):mix(.58,.80,k)); } col*=.25+.75*vC2.a; if(!gl_FrontFacing&&vC1.a<.25) col*=.38;
       diffuseColor.rgb*=col;`,
-    fragOut: `
+    fragOut: (house ? (s: string) => s.replaceAll('skyCol(', 'hSky(').replaceAll('envCol(', 'hSky(') + 'houseLight(vWPos,N,V,vC1.a<.25?gGloss:.25,diffuseColor.rgb,outgoingLight);' : (s: string) => s)(`
       N=inverseTransformDirection(normal,viewMatrix); float nv=clamp(dot(-V,N),0.,1.), day=(1.-uNight)*gSh, nl=dot(N,uSunDir); vec3 hv=normalize(uSunDir-V); float nh=max(dot(N,hv),0.);
       float rim=pow(1.-nv,3.4); outgoingLight+=diffuseColor.rgb*mix(skyCol(vec3(0.,1.,0.)),uSunCol,.35*gSh)*rim*(vC1.a>.25&&vC1.a<.75?.2:.42)*smoothstep(-.35,.5,N.y);
       if(vC1.a<.25){ vec3 R=reflect(V,N); float f=gGloss*(.10+.55*pow(1.-nv,4.)); outgoingLight=mix(outgoingLight,envCol(R),f*.55)+uSunCol*(pow(nh,mix(12.,90.,gGloss))*gGloss*gGloss*.9)*day; }
       else if(vC1.a<.75){ float w=smoothstep(-.42,.10,nl)*(1.-smoothstep(.02,.55,nl)); outgoingLight+=diffuseColor.rgb*vec3(.50,.13,.07)*w*uSunCol*.20*day; outgoingLight+=uSunCol*pow(nh,26.)*.055*day+skyCol(reflect(V,N))*pow(1.-nv,4.)*.05; }
-      else { vec3 T=normalize(vec3(0.,1.,0.)-N*N.y+vec3(.0001)); float th=dot(T,hv), an=pow(max(1.-th*th,0.),42.); outgoingLight+=uSunCol*(diffuseColor.rgb*1.3+.02)*an*max(nl*.7+.3,0.)*day*.85; }`,
+      else { vec3 T=normalize(vec3(0.,1.,0.)-N*N.y+vec3(.0001)); float th=dot(T,hv), an=pow(max(1.-th*th,0.),42.); outgoingLight+=uSunCol*(diffuseColor.rgb*1.3+.02)*an*max(nl*.7+.3,0.)*day*.85; }`),
   });
   // Тень домов и деревьев: проверяем не саму кожу, а точку за пределами тела в сторону солнца — человек не затеняет сам себя рваными пятнами.
   { const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => {

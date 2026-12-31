@@ -3,6 +3,7 @@ import { clamp, clamp01, damp, lerp, smooth } from '../core/math';
 import type { Game } from '../game/game';
 import { SURF } from '../world/ground';
 import { coastZ } from '../world/ground';
+import { NightSound } from './night';
 import { FX, Synth } from './synth';
 import { Radio, STATIONS } from './radio';
 
@@ -10,7 +11,10 @@ interface Loop { g: GainNode; f: BiquadFilterNode; }
 export class Audio {
   g: Game; c: AudioContext | null = null; s!: Synth; radio!: Radio; private master!: GainNode; private mus!: GainNode; private fx!: GainNode; private vm = 0.55; private vs = 0.8; private held = false;
   private eng: { a: OscillatorNode; b: OscillatorNode; n: AudioBufferSourceNode; f: BiquadFilterNode; g: GainNode; ng: GainNode; nf: BiquadFilterNode } | null = null; private sea!: Loop; private wind!: Loop; private tire!: Loop; private rain!: Loop; private city!: Loop; private burnL!: Loop; private jetL!: Loop; /** Пожар: сила и место; напор воды из рукава. */ burn = { k: 0, x: 0, z: 0 }; jet = 0; private crack = 0; private sirO: OscillatorNode | null = null; private sirG!: GainNode; private hornG!: GainNode; private rpm = 0.2; private gear = 1; private t = 0; private birds = 4; private horn: OscillatorNode[] = [];
+  /** Внутри дома город молчит, звучит только он. */
+  night: NightSound | null = null;
   constructor(g: Game) { this.g = g; }
+  indoor(on: boolean) { this.night?.stop(); this.night = on && this.c ? new NightSound(this.s, this.mus) : null; if (on && this.c) { this.radio.stop(); const T = this.c.currentTime; for (const q of [this.sea.g, this.wind.g, this.tire.g, this.rain.g, this.city.g, this.burnL.g, this.jetL.g, this.sirG, this.hornG, this.eng!.g]) q.gain.setTargetAtTime(0, T, 0.25); } }
   /** Браузер разрешает звук только после касания. */
   unlock() {
     if (this.c) { if (this.c.state === 'suspended' && !this.held) void this.c.resume(); return; } const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext; if (!AC) return; let c: AudioContext; try { c = new AC({ latencyHint: 'interactive' }); } catch { return; } this.c = c;
@@ -33,7 +37,7 @@ export class Audio {
   nextStation() { const S = this.g.store.set; S.station = S.station >= STATIONS.length - 1 ? -1 : S.station + 1; this.g.store.saveSettings(); this.sfx('radio'); if (S.station < 0) { this.radio?.stop(); this.g.ui.radio('Радио выключено', ''); } else if (this.c) { this.radio.play(S.station); this.g.ui.radio(STATIONS[S.station].name, this.radio.title); } }
 
   update(dt: number) {
-    const c = this.c; if (!c || this.held) return; this.t += dt; const T = c.currentTime, g = this.g, P = g.player, v = P.car, set = (p: AudioParam, x: number, k = 0.06) => p.setTargetAtTime(x, T, k); this.radio.update();
+    const c = this.c; if (!c || this.held || this.night) return; this.t += dt; const T = c.currentTime, g = this.g, P = g.player, v = P.car, set = (p: AudioParam, x: number, k = 0.06) => p.setTargetAtTime(x, T, k); this.radio.update();
     // двигатель
     const e = this.eng!; if (v && v.fuel > 0 && v.hp > 0) {
       const b = v.body, sp = Math.abs(b.vf), cls = v.spec.cls, el = cls === 'hyper', top = v.spec.top, gears = el ? 1 : 5, band = (top * 1.02) / gears; let gr = clamp(Math.floor(sp / band * 1.12) + 1, 1, gears); if (gr < this.gear && sp > (this.gear - 1) * band * 0.72) gr = this.gear; this.gear = gr; const lo = (gr - 1) * band * 0.62, r = el ? 0.15 + sp / top * 0.85 : clamp(0.24 + ((sp - lo) / (gr * band - lo)) * 0.72, 0.2, 1), thr = g.input.thr; this.rpm = damp(this.rpm, Math.max(r, thr * (sp < 2 ? 0.55 : 0)), thr > 0.1 ? 9 : 6, dt);

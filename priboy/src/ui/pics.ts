@@ -19,7 +19,7 @@ export class Pics {
     this.scene.add(sun, rim, new THREE.HemisphereLight('#dcecff', '#8a8378', 0.35), this.back); this.back.frustumCulled = false; this.back.renderOrder = -1;
   }
   /** Мягкий фон портрета: светлее за головой, темнее к углам. */
-  private back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uC: { value: new THREE.Color() } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,.9999,1.);}', fragmentShader: 'varying vec2 v;uniform vec3 uC;void main(){float d=length((v-vec2(.5,.66))*vec2(1.,.9));gl_FragColor=vec4(mix(uC*1.12+.05,uC*.3,smoothstep(.12,.86,d)),1.);\n#include <colorspace_fragment>\n}' }));
+  private back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uC: { value: new THREE.Color() }, uM: { value: 0 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,.9999,1.);}', fragmentShader: 'varying vec2 v;uniform vec3 uC;uniform float uM;void main(){float d=length((v-vec2(.5,.66))*vec2(1.,.9));vec3 c=mix(uC*1.12+.05,uC*.3,smoothstep(.12,.86,d));if(uM>.5){c=mix(vec3(.62,.67,.66),vec3(.34,.39,.40),smoothstep(.1,.95,d));float y=v.y*9.+.4,f=abs(fract(y)-.5),m=abs(fract(y*2.)-.5);c*=1.-.62*smoothstep(.035,.02,abs(f-.5+.0));c*=1.-.30*smoothstep(.05,.03,abs(m-.5))*step(v.x,.10);c*=1.-.30*smoothstep(.05,.03,abs(m-.5))*step(.90,v.x);}gl_FragColor=vec4(c,1.);\n#include <colorspace_fragment>\n}' }));
 
   face(l: Look, bg = '#25c2b7'): string {
     return this.get('f' + JSON.stringify(l) + bg, () => {
@@ -27,6 +27,12 @@ export class Pics {
       const y = l.sex === 1 ? 1.57 : 1.665;
       this.cam.fov = 17.5; this.cam.position.set(0.5, y + 0.05, 1.7); this.cam.lookAt(0.005, y + 0.005, 0);
       const url = this.shoot(h.root, 168, 168, bg); h.dispose(); return url;
+    });
+  }
+  /** Снимок для отдела: прямо в камеру, за спиной ростомер. */
+  mug(l: Look): string {
+    return this.get('m' + JSON.stringify(l), () => {
+      const h = new Human(l, 2); h.mode = 'free'; for (let i = 0; i < 12; i++) h.update(0.05, 0, i === 0); const y = l.sex === 1 ? 1.5 : 1.6; this.cam.fov = 19; this.cam.position.set(0.02, y + 0.04, 2.35); this.cam.lookAt(0, y - 0.035, 0); const m = this.back.material.uniforms.uM; m.value = 1; try { return this.shoot(h.root, 168, 196, '#9fb0b0'); } finally { m.value = 0; h.dispose(); }
     });
   }
   /** Человек в полный рост: карточка скина. */

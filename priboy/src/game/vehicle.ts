@@ -35,7 +35,7 @@ export class Vehicle {
   group = new THREE.Group();
   fuel = 1; hp = 100; dirt = 0;
   /** Доля урона, которую получает машина: у рабочих меньше. */
-  armor = 1; hidden = false;
+  armor = 1; hidden = false; /** не убирать, даже если игрок далеко */ keep = false; /** угнана: за рулём такой ловят как вора */ hot = false;
   lights = false; siren = false; blink = 0; horn = 0;
   /** Кто за рулём: 0 — никого. */
   driver = 0; locked = false; owned = -1;

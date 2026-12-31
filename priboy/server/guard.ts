@@ -3,7 +3,7 @@
 import { RACES } from '../shared/catalog.ts';
 import type { Action, Save } from '../shared/economy.ts';
 import { badName } from './words.ts';
-import { FISH_AT, POI, RACE_LEN, SHELL_AT } from './world.ts';
+import { FISH_AT, POI, RACE_LEN, SHELL_AT, THIEF_AT } from './world.ts';
 
 const near = (x: number, z: number, p: [number, number] | undefined, r: number) => !!p && Math.hypot(p[0] - x, p[1] - z) <= r;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -24,6 +24,11 @@ export class Guard {
   private driftAt = 0;
   private fishAt = 0;
   private kmAt = 0;
+  /** Путь на момент заказа угонщику и последней сдачи в разборку. */
+  private orderAt = 0;
+  private scrapAt = 0;
+  private stealAt = 0;
+  private stealTrip = -9;
   private hour: { t: number; rub: number }[] = [];
 
   move(x: number, z: number, now: number) {
@@ -103,6 +108,34 @@ export class Guard {
         if (a.km > 0) this.kmAt = this.total;
         return null;
       }
+      // ── Воровская карьера: всё делается на месте ──
+      case 'thief':
+      case 'fence':
+      case 'tool':
+        return near(this.x, this.z, POI.shmelNpc, 30) ? null : 'Шмель далеко';
+      case 'steal':
+        if (now - this.stealAt < 6000 || this.total - this.stealTrip < 1.5) return 'Слишком быстро';
+        this.stealAt = now;
+        this.stealTrip = this.total;
+        return null;
+      case 'burg': {
+        const T = THIEF_AT[num(a.h)];
+        return T && T[2] === a.k && near(this.x, this.z, [T[0], T[1]], 16) ? null : 'Дверь далеко';
+      }
+      case 'order':
+        if (!near(this.x, this.z, POI.chopBoss, 45)) return 'Разборка далеко';
+        this.orderAt = this.total;
+        return null;
+      case 'chop':
+        if (!near(this.x, this.z, POI.chop, 45)) return 'Разборка далеко';
+        return this.total - this.orderAt < 150 ? 'Сервер не подтвердил поездку' : null;
+      case 'scrap':
+        if (!near(this.x, this.z, POI.chop, 45)) return 'Разборка далеко';
+        if (this.total - this.scrapAt < 60) return 'Сервер не подтвердил поездку';
+        this.scrapAt = this.total;
+        return null;
+      case 'lawyer':
+        return near(this.x, this.z, POI.work, 45) ? null : 'Адвокат принимает в центре занятости';
       default:
         return null;
     }

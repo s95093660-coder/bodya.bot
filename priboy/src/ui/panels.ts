@@ -15,6 +15,7 @@ import { bar, clock, count, dist, esc, ic, lap, num, pearls, price, rub } from '
 import { KIND_COLOR } from './icons';
 import { BigMap } from './map';
 import type { UI } from './ui';
+import { chopSheet, thiefSheet } from './thief';
 import { bookSheet, jobSheet, jobsSheet, workSheet } from './work';
 
 export interface Sheet {
@@ -80,7 +81,7 @@ export const panels: Record<string, Make> = {
         const s = g.save, now = g.store.now(), L = levelOf(s.xp), inc = bizIncome(s, now), ready = s.tasks.list.filter((t) => !t.done && t.n >= (TASKS.find((x) => x.id === t.id)?.n ?? 1e9)).length, gift = s.daily.day !== dayOf(now) && s.story > 1;
         return `<div style="display:flex;align-items:center;gap:9px;margin-top:9px;font-size:12.5px;font-weight:600"><span>${L.lvl} уровень, ${rankName(L.lvl).toLowerCase()}</span>${bar(L.cur / L.need, 'var(--sun)')}<span style="color:var(--dim)">${num(L.cur)}/${num(L.need)}</span></div>
           ${gift ? `<button class="call" data-a="open:tasks">${ic('gift')}<span>Подарок дня готов</span><em>Забрать</em></button>` : ''}${ready ? `<button class="call" data-a="open:tasks">${ic('check')}<span>Выполнено: ${count(ready, 'задание', 'задания', 'заданий')}</span><em>Награда</em></button>` : ''}${inc > 5000 ? `<button class="call" data-a="collect">${ic('coins')}<span>Касса бизнеса</span><em>${rub(inc)}</em></button>` : ''}
-          <div class="apps">${APPS.map(([id, n, i, c]) => `<button class="app" data-a="open:${id}">${tile(i, c, 25)}${n}${id === 'sms' && ui.log.length && !seenSms(ui) ? '<span class="dot">1</span>' : ''}</button>`).join('')}</div>`;
+          <div class="apps">${(g.thief.known ? [...APPS.slice(0, 2), ['thief', 'Шмель', 'mask', '#b06cff'], ...APPS.slice(2)] : APPS).map(([id, n, i, c]) => `<button class="app" data-a="open:${id}">${tile(i, c, 25)}${n}${id === 'sms' && ui.log.length && !seenSms(ui) ? '<span class="dot">1</span>' : ''}</button>`).join('')}</div>`;
       },
       foot: () => btn('call', `${ic('car', 18)}Вызвать машину`, 'wide') + btn('mech', `${ic('wrench', 18)}Механик`, 'wide'),
       acts: {
@@ -92,7 +93,7 @@ export const panels: Record<string, Make> = {
   },
 
   map: (ui) => {
-    const g = ui.g, bm = new BigMap(ui.map), F: [string, string][] = [['job', 'Работа'], ['service', 'Сервис'], ['shop', 'Магазины'], ['gas', 'Заправки'], ['home', 'Жильё'], ['business', 'Бизнес'], ['fun', 'Отдых']]; let S: HTMLElement | null = null;
+    const g = ui.g, bm = new BigMap(ui.map), F: [string, string][] = [['job', 'Работа'], ['service', 'Сервис'], ['shop', 'Магазины'], ['gas', 'Заправки'], ['home', 'Жильё'], ['business', 'Бизнес'], ['fun', 'Отдых']]; if (g.thief.known) F.push(['crime', 'Тёмные дела']); let S: HTMLElement | null = null;
     const info = () => { const w = g.way, e = S?.querySelector('.winfo'); if (e) e.innerHTML = w ? `<button class="btn go s" data-a="close">${ic('arrow', 15)}${esc(w.label)}, ${dist(ui.map.routeLen || g.distTo(w.x, w.z))}</button><button class="btn s" data-a="clear" aria-label="Убрать метку">${ic('x', 17)}</button>` : ''; };
     return {
       id: 'map', title: 'Прибойск', big: true, flag: 'X', live: false, back: toPhone(ui),
@@ -104,7 +105,7 @@ export const panels: Record<string, Make> = {
   },
 
   // ── Работа ───────────────────────────────────────────────────────────────
-  jobs: jobsSheet, job: jobSheet, work: workSheet, book: bookSheet,
+  jobs: jobsSheet, job: jobSheet, work: workSheet, book: bookSheet, thief: thiefSheet, chop: chopSheet,
 
   // ── Гараж ────────────────────────────────────────────────────────────────
   garage: (ui) => {

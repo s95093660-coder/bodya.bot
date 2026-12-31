@@ -295,7 +295,7 @@ export class Hub {
     if (!r.ok) return c.send({ t: 'save', n, s, ...(r.err ? { err: r.err } : {}) });
     if (a.t === 'job') c.guard.trip = 0;
     c.dirty = true;
-    if (['job', 'race', 'sellFish', 'shell', 'ad'].includes(a.t) && c.guard.earned(r.rub ?? 0, now)) this.suspect(c, 'Больше миллиона за час');
+    if (['job', 'race', 'sellFish', 'shell', 'ad', 'fence', 'chop', 'scrap', 'steal'].includes(a.t) && c.guard.earned(r.rub ?? 0, now)) this.suspect(c, 'Больше миллиона за час');
     if (a.t === 'look' || a.t === 'name' || a.t === 'cloth' || a.t === 'skin') c.look = s.look;
     if (a.t === 'look' || a.t === 'name' || a.t === 'cloth' || a.t === 'skin' || a.t === 'rename' || s.vip !== vip || levelOf(s.xp).lvl !== lvl) this.show(c);
     if (m.h && m.h !== stateHash(s)) c.send({ t: 'save', n, s });

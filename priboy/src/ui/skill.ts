@@ -60,7 +60,7 @@ export function skill(ui: UI, o: SkillOpts): Promise<number> {
     const place = () => { zc = a + dir * (105 + Math.random() * 150); zn.setAttribute('d', sector(R0, R1, zc - zone / 2, zc + zone / 2)); pf.setAttribute('d', sector(R0, R1, zc - perf / 2, zc + perf / 2)); run.classList.toggle('back', dir < 0); };
     const move = () => { if (turn) { spun += o.kind === 'safe' ? dir * (70 + Math.random() * 120) : 60; turn.style.transform = `rotate(${spun}deg)`; } if (pick && px.length) pick.style.transform = `translate(${px[Math.min(i, px.length - 1)]}px,0)`; if (wal) wal.style.transform = `translate(0,${-i * (46 / n)}px) rotate(${i % 2 ? 2.5 : -2}deg)`; e.querySelectorAll('.pin').forEach((q, j) => q.classList.toggle('set', j < i)); };
     const word = (s: string, c: string) => { dial.querySelector('.sk-w')?.remove(); dial.append(el('b', 'sk-w ' + c, esc(s))); }, buzz = (c: string) => { dial.classList.remove('ok', 'no'); void dial.offsetWidth; dial.classList.add(c); };
-    const end = (v: number, wait: number) => { over = true; setTimeout(() => { e.classList.add('off'); setTimeout(() => e.remove(), 200); ui.tickers.delete(tick); ui.block(false); ui.root.classList.remove('skilling'); res(v); }, wait); };
+    const end = (v: number, wait: number) => { over = true; ui.skillOff = null; setTimeout(() => { e.classList.add('off'); setTimeout(() => e.remove(), 200); ui.tickers.delete(tick); ui.block(false); ui.root.classList.remove('skilling'); res(v); }, wait); };
     const tap = () => {
       if (over || t < 0.3 || hold > 0) return; const d = wrap(a - zc);
       if (Math.abs(d) <= zone / 2 + 2) {
@@ -72,6 +72,6 @@ export function skill(ui: UI, o: SkillOpts): Promise<number> {
     };
     const tick = (dt: number) => { t += dt; if (g.input.raw('use') || g.input.raw('jump') || g.input.raw('hit')) tap(); if (over) return; if (hold > 0) { hold -= dt; if (t > 0.45) return; } a += dir * sp * Math.min(dt, 0.05) * (t < 0.45 ? 0 : 1); run.style.transform = `rotate(${a.toFixed(1)}deg)`; };
     e.addEventListener('pointerdown', (ev) => { ev.preventDefault(); g.audio.unlock(); if ((ev.target as Element).closest('.sk-x')) return; tap(); }); $('.sk-x').addEventListener('click', () => { if (!over) { g.audio.sfx('close'); end(0, 0); } });
-    ui.block(true); ui.root.classList.add('skilling'); ui.root.insertBefore(e, ui.root.querySelector('.fx.black')); place(); move(); run.style.transform = `rotate(${a}deg)`; g.audio.sfx('open'); ui.tickers.add(tick);
+    ui.skillOff = () => { if (!over) end(0, 0); }; ui.block(true); ui.root.classList.add('skilling'); ui.root.insertBefore(e, ui.root.querySelector('.fx.black')); place(); move(); run.style.transform = `rotate(${a}deg)`; g.audio.sfx('open'); ui.tickers.add(tick);
   });
 }

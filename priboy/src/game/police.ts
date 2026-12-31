@@ -36,7 +36,7 @@ export class Police {
     let seen = false;
     for (let i = this.units.length - 1; i >= 0; i--) { const u = this.units[i]; if (this.unit(u, dt, st, px, pz)) seen = true; const d = Math.hypot(u.v.x - px, u.v.z - pz); if ((d > 260 || (st === 0 && (d > 70 || (u.far += dt) > 14))) && !g.visible(u.v.x, u.v.z, 2)) this.drop(u); else if (u.v.hp <= 0 && d > 60) this.drop(u); }
     if (seen) { this.unseen = 0; this.lx = px; this.lz = pz; } else this.unseen += dt;
-    if (st === 0) this.heat = Math.max(0, this.heat - dt * 0.03); else if (this.unseen > 9 + st * 1.5) this.heat = Math.max(0, this.heat - dt * 0.13);
+    if (st === 0) this.heat = Math.max(0, this.heat - dt * 0.03); else { const T = g.thief, k = (T.has('radio') ? 1.35 : 1) * (g.player.car?.hot && T.has('cover') ? 1.5 : 1); if (this.unseen > (9 + st * 1.5) / (T.has('radio') ? 1.33 : 1)) this.heat = Math.max(0, this.heat - dt * 0.13 * k); }
     const want = Math.min(this.max, st); if (this.units.length < want && (this.spawnT -= dt) <= 0) { this.spawnT = 2.2; this.spawn(px, pz); }
     // задержание
     let hold = 0; if (st > 0 && !g.player.busy) { const pv = g.player.car ? g.player.car.body.speed : g.player.speed; for (const u of this.units) { const d = Math.hypot(u.v.x - px, u.v.z - pz); if (u.off && Math.hypot(u.ox - px, u.oz - pz) < 1.9 && !g.player.car) hold = Math.max(hold, 1.7); else if (d < 8.5 && pv < 1.4 && u.v.body.speed < 5) hold = Math.max(hold, 0.85); } if (g.player.down > 0 && this.units.some((u) => Math.hypot(u.v.x - px, u.v.z - pz) < 14)) hold = Math.max(hold, 1); }

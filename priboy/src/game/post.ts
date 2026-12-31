@@ -9,6 +9,8 @@ import { clamp01, lerp, smooth } from '../core/math';
 const VS = 'varying vec2 vP;void main(){vP=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
 const DEPTH = `uniform sampler2D uD;uniform vec2 uNF,uTan;float lin(vec2 u){ float z=texture2D(uD,u).r; return uNF.x*uNF.y/(uNF.y-(uNF.y-uNF.x)*z); }vec3 pos(vec2 u,float z){ return vec3((u*2.-1.)*uTan*z,-z); }`;
 
+/** Своя обработка для закрытых сцен: цвет, тени в углах и блеск пола. */
+export interface Own { grade: Partial<Omit<Grade, 'lift' | 'gain'>> & { lift: [number, number, number]; gain: [number, number, number] }; ao: number; gloss: number }
 export interface Grade { exp: number; sat: number; con: number; lift: THREE.Vector3; gain: THREE.Vector3; vig: number; bloom: number }
 /** Цвет кадра по высоте солнца: днём чисто и сочно, на закате тепло со сливовыми тенями, ночью глубокая синева и янтарь. */
 export function gradeAt(l: Light, g: Grade): Grade {
@@ -46,15 +48,15 @@ export class Post {
       void main(){ float s=step(.99999,texture2D(uD,vP).r); vec3 c=min(texture2D(uC,vP).rgb,vec3(6.)); float d=length((vP-uSun)*vec2(uAsp,1.)); gl_FragColor=vec4(c*s*exp(-d*d*5.5),1.); }`);
     this.mRay = m({ uC: { value: null }, uSun: { value: new THREE.Vector2() }, uLen: { value: 1 } }, `varying vec2 vP;uniform sampler2D uC;uniform vec2 uSun;uniform float uLen;
       void main(){ vec2 d=(uSun-vP)*uLen/8.; vec2 u=vP+d*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); vec3 s=vec3(0.); for(int i=0;i<8;i++){ s+=texture2D(uC,clamp(u,0.,1.)).rgb; u+=d; } gl_FragColor=vec4(s/8.,1.); }`);
-    this.mOut = m({ ...dep, uC: { value: null }, uB: { value: null }, uA: { value: null }, uR: { value: null }, uBloom: { value: 0.06 }, uRayK: { value: new THREE.Vector3() }, uExp: { value: 1 }, uSat: { value: 1 }, uCon: { value: 1 }, uLift: { value: this.grade.lift }, uGain: { value: this.grade.gain }, uVig: { value: 0.2 }, uTime: U.uTime, uUp: { value: new THREE.Vector3(0, 1, 0) }, uAoK: { value: 1 }, uWet: { value: 0 }, uRush: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } }, `varying vec2 vP;uniform sampler2D uC,uB,uA,uR;uniform float uBloom,uExp,uSat,uCon,uVig,uTime,uAoK,uWet,uRush;uniform vec3 uRayK,uLift,uGain,uUp;uniform vec2 uRes;${DEPTH}${FILM}
+    this.mOut = m({ ...dep, uC: { value: null }, uB: { value: null }, uA: { value: null }, uR: { value: null }, uBloom: { value: 0.06 }, uRayK: { value: new THREE.Vector3() }, uExp: { value: 1 }, uSat: { value: 1 }, uCon: { value: 1 }, uLift: { value: this.grade.lift }, uGain: { value: this.grade.gain }, uVig: { value: 0.2 }, uTime: U.uTime, uUp: { value: new THREE.Vector3(0, 1, 0) }, uAoK: { value: 1 }, uWet: { value: 0 }, uSs: { value: new THREE.Vector2(0.5, 0.06) }, uRush: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } }, `varying vec2 vP;uniform sampler2D uC,uB,uA,uR;uniform float uBloom,uExp,uSat,uCon,uVig,uTime,uAoK,uWet,uRush;uniform vec2 uSs;uniform vec3 uRayK,uLift,uGain,uUp;uniform vec2 uRes;${DEPTH}${FILM}
       float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
       void main(){
         vec4 t=texture2D(uC,vP); vec3 c=t.rgb; vec2 e=vP-.5;
         if(uRush>.01){ vec2 d=-e*uRush*.055*smoothstep(.10,.75,length(e)); for(int i=1;i<5;i++) c+=texture2D(uC,vP+d*float(i)).rgb; c*=.2; }
         ${lv >= 2 ? `
         // отражения домов, неона и фар в мокром асфальте
-        if(uWet>.02&&t.a<.985){ float z=lin(vP); vec3 p=pos(vP,z); vec2 px=1.5/vec2(textureSize(uD,0)); vec3 nx=pos(vP+vec2(px.x,0.),lin(vP+vec2(px.x,0.)))-p, ny=pos(vP+vec2(0.,px.y),lin(vP+vec2(0.,px.y)))-p; float rf=1.-t.a; vec3 R=reflect(normalize(p),uUp); float s=.5+.06*z, l=0.; vec3 hit=vec3(0.); float ok=0.; float jt=hash(gl_FragCoord.xy); s*=.75+.5*jt;
-          for(int i=0;i<20;i++){ l+=s; vec3 q=p+R*l; if(q.z>-.2) break; vec2 u=q.xy/(-q.z*uTan)*.5+.5; if(u.x<0.||u.x>1.||u.y>1.||u.y<0.) break; float d=lin(u), k=-q.z-d; if(k>0.&&k<s*2.2+.4){ float a=l-s,b=l; for(int j=0;j<4;j++){ float h=(a+b)*.5; vec3 w=p+R*h; vec2 g=w.xy/(-w.z*uTan)*.5+.5; if(-w.z>lin(g)) b=h; else a=h; } vec3 w=p+R*b; u=w.xy/(-w.z*uTan)*.5+.5; vec2 bl=vec2(.0012,.0045)*min(b,14.)*.35; hit=(texture2D(uC,u).rgb*2.+texture2D(uC,u+bl).rgb+texture2D(uC,u-bl).rgb+texture2D(uC,u+vec2(-bl.x,bl.y)*1.7).rgb+texture2D(uC,u-vec2(-bl.x,bl.y)*1.7).rgb)/6.; ok=smoothstep(0.,.08,1.-u.y)*smoothstep(0.,.06,min(u.x,1.-u.x)); break; } s*=1.24; }
+        if(uWet>.02&&t.a<.985){ float z=lin(vP); vec3 p=pos(vP,z); vec2 px=1.5/vec2(textureSize(uD,0)); vec3 nx=pos(vP+vec2(px.x,0.),lin(vP+vec2(px.x,0.)))-p, ny=pos(vP+vec2(0.,px.y),lin(vP+vec2(0.,px.y)))-p; float rf=1.-t.a; vec3 R=reflect(normalize(p),uUp); float s=uSs.x+uSs.y*z, l=0.; vec3 hit=vec3(0.); float ok=0.; float jt=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))), th=step(.3,uSs.x); s*=mix(.94+.12*jt,.75+.5*jt,th);
+          for(int i=0;i<20;i++){ l+=s; vec3 q=p+R*l; if(q.z>-.2) break; vec2 u=q.xy/(-q.z*uTan)*.5+.5; if(u.x<0.||u.x>1.||u.y>1.||u.y<0.) break; float d=lin(u), k=-q.z-d; if(k>0.&&k<mix(s*1.5+.10,s*2.2+.4,th)){ float a=l-s,b=l; for(int j=0;j<4;j++){ float h=(a+b)*.5; vec3 w=p+R*h; vec2 g=w.xy/(-w.z*uTan)*.5+.5; if(-w.z>lin(g)) b=h; else a=h; } vec3 w=p+R*b; u=w.xy/(-w.z*uTan)*.5+.5; float k2=-w.z-lin(u); vec2 bl=vec2(.0012,.0045)*min(b,14.)*.35; hit=(texture2D(uC,u).rgb*2.+texture2D(uC,u+bl).rgb+texture2D(uC,u-bl).rgb+texture2D(uC,u+vec2(-bl.x,bl.y)*1.7).rgb+texture2D(uC,u-vec2(-bl.x,bl.y)*1.7).rgb)/6.; ok=smoothstep(0.,.08,1.-u.y)*smoothstep(0.,.06,min(u.x,1.-u.x))*(1.-smoothstep(.05+s*.12,.12+s*.30,k2)); break; } s*=1.24; }
           c=mix(c,min(hit,vec3(9.)),ok*clamp(rf*1.15,0.,.9)*smoothstep(.55,.85,dot(normalize(cross(nx,ny)),uUp))); }
         float ao=mix(1.,texture2D(uA,vP).r,uAoK); float lum=dot(c,vec3(.25,.6,.15)); c*=mix(vec3(ao),vec3(1.),smoothstep(.5,2.4,lum)*.75);
         c+=texture2D(uR,vP).rgb*uRayK;` : ''}
@@ -77,23 +79,23 @@ export class Post {
   private pass(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) { this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.scene, this.cam); }
 
   /** Рисует сцену с обработкой. city=false — студия: без затенения углов и лучей. */
-  render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, light: Light | null) {
+  render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, light: Light | null, own: Own | null = null) {
     const r = this.r, b = r.getDrawingBufferSize(new THREE.Vector2()), city = !!light; this.size(b.x, b.y);
     r.setRenderTarget(this.main); r.render(scene, cam);
     const sh = r.shadowMap.autoUpdate, ac = r.autoClear; r.shadowMap.autoUpdate = false; r.autoClear = false;
-    const o = this.mOut.uniforms, g = this.grade; if (light) gradeAt(light, g); else { g.exp = 1.05; g.sat = 1.06; g.con = 1.02; g.vig = 0.12; g.bloom = 0.05; g.lift.set(0, 0, 0.004); g.gain.set(1.01, 1, 0.99); }
+    const o = this.mOut.uniforms, g = this.grade; if (light) gradeAt(light, g); else if (own) { const { lift, gain, ...k } = own.grade; Object.assign(g, k); g.lift.set(...lift); g.gain.set(...gain); } else { g.exp = 1.05; g.sat = 1.06; g.con = 1.02; g.vig = 0.12; g.bloom = 0.05; g.lift.set(0, 0, 0.004); g.gain.set(1.01, 1, 0.99); }
     const t = Math.tan((cam.fov * Math.PI) / 360) / cam.zoom;
     for (const m of [this.mAo, this.mBlur, this.mMask, this.mOut]) { m.uniforms.uD.value = this.main.depthTexture ?? null; m.uniforms.uNF.value.set(cam.near, cam.far); m.uniforms.uTan.value.set(t * cam.aspect, t); }
     o.uAoK.value = 0; (o.uRayK.value as THREE.Vector3).set(0, 0, 0);
-    if (this.lv >= 2 && city) {
-      this.mAo.uniforms.uPx.value.set(1 / this.w, 1 / this.h); this.pass(this.mAo, this.ao[0]); this.mBlur.uniforms.uC.value = this.ao[0].texture; this.mBlur.uniforms.uPx.value.set(2 / this.w, 2 / this.h); this.pass(this.mBlur, this.ao[1]); o.uAoK.value = 1;
+    if (this.lv >= 2 && (city || own?.ao)) {
+      this.mAo.uniforms.uPx.value.set(1 / this.w, 1 / this.h); this.pass(this.mAo, this.ao[0]); this.mBlur.uniforms.uC.value = this.ao[0].texture; this.mBlur.uniforms.uPx.value.set(2 / this.w, 2 / this.h); this.pass(this.mBlur, this.ao[1]); o.uAoK.value = own ? own.ao : 1;
       // лучи: только если солнце перед камерой
-      const s = this.v.copy(light!.sun).multiplyScalar(900).add(cam.position).project(cam), front = light!.sun.dot(cam.getWorldDirection(new THREE.Vector3())), k = smooth(0.35, 0.8, front) * smooth(-0.04, 0.03, light!.el) * (1 - clamp01((light!.cloud - 0.6) * 2.5)) * (1 - light!.storm);
-      if (k > 0.02) { const x = s.x * 0.5 + 0.5, y = s.y * 0.5 + 0.5; this.mMask.uniforms.uC.value = this.main.texture; this.mMask.uniforms.uSun.value.set(x, y); this.mMask.uniforms.uAsp.value = this.w / this.h; this.pass(this.mMask, this.rays[0]); this.mRay.uniforms.uSun.value.set(x, y); this.mRay.uniforms.uC.value = this.rays[0].texture; this.mRay.uniforms.uLen.value = 0.82; this.pass(this.mRay, this.rays[1]); this.mRay.uniforms.uC.value = this.rays[1].texture; this.mRay.uniforms.uLen.value = 0.14; this.pass(this.mRay, this.rays[0]); const q = k * lerp(0.3, 0.12, smooth(0.1, 0.5, light!.el)); (o.uRayK.value as THREE.Vector3).set(q, q, q); }
+      if (light) { const s = this.v.copy(light!.sun).multiplyScalar(900).add(cam.position).project(cam), front = light!.sun.dot(cam.getWorldDirection(new THREE.Vector3())), k = smooth(0.35, 0.8, front) * smooth(-0.04, 0.03, light!.el) * (1 - clamp01((light!.cloud - 0.6) * 2.5)) * (1 - light!.storm);
+      if (k > 0.02) { const x = s.x * 0.5 + 0.5, y = s.y * 0.5 + 0.5; this.mMask.uniforms.uC.value = this.main.texture; this.mMask.uniforms.uSun.value.set(x, y); this.mMask.uniforms.uAsp.value = this.w / this.h; this.pass(this.mMask, this.rays[0]); this.mRay.uniforms.uSun.value.set(x, y); this.mRay.uniforms.uC.value = this.rays[0].texture; this.mRay.uniforms.uLen.value = 0.82; this.pass(this.mRay, this.rays[1]); this.mRay.uniforms.uC.value = this.rays[1].texture; this.mRay.uniforms.uLen.value = 0.14; this.pass(this.mRay, this.rays[0]); const q = k * lerp(0.3, 0.12, smooth(0.1, 0.5, light!.el)); (o.uRayK.value as THREE.Vector3).set(q, q, q); } }
     }
     let src: THREE.Texture = this.main.texture, sw = this.w, shh = this.h; this.mips.forEach((m, i) => { const u = this.mDown.uniforms; u.uC.value = src; u.uPx.value.set(1 / sw, 1 / shh); u.uFirst.value = i ? 0 : 1; this.pass(this.mDown, m); src = m.texture; sw = m.width; shh = m.height; });
     for (let i = this.mips.length - 1; i > 0; i--) { const u = this.mUp.uniforms, m = this.mips[i]; u.uC.value = m.texture; u.uPx.value.set(1 / m.width, 1 / m.height); u.uK.value = 0.95; this.pass(this.mUp, this.mips[i - 1]); }
-    o.uC.value = this.main.texture; o.uB.value = this.mips[0].texture; o.uA.value = this.ao[1]?.texture ?? null; o.uR.value = this.rays[0]?.texture ?? null; o.uBloom.value = g.bloom; o.uExp.value = g.exp; o.uSat.value = g.sat; o.uCon.value = g.con; o.uVig.value = g.vig; o.uWet.value = city ? U.uWet.value : 0; o.uRush.value = city ? this.rush : 0; o.uUp.value.set(0, 1, 0).transformDirection(cam.matrixWorldInverse); o.uRes.value.set(this.w, this.h);
+    o.uC.value = this.main.texture; o.uB.value = this.mips[0].texture; o.uA.value = this.ao[1]?.texture ?? null; o.uR.value = this.rays[0]?.texture ?? null; o.uBloom.value = g.bloom; o.uExp.value = g.exp; o.uSat.value = g.sat; o.uCon.value = g.con; o.uVig.value = g.vig; o.uWet.value = city ? U.uWet.value : own?.gloss ?? 0; if (own) o.uSs.value.set(0.07, 0); else o.uSs.value.set(0.5, 0.06); o.uRush.value = city ? this.rush : 0; o.uUp.value.set(0, 1, 0).transformDirection(cam.matrixWorldInverse); o.uRes.value.set(this.w, this.h);
     this.pass(this.mOut, null); r.shadowMap.autoUpdate = sh; r.autoClear = ac;
   }
 }

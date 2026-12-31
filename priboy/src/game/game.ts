@@ -23,6 +23,7 @@ import { citizen, PARKED } from './fleet';
 import { CarBody, collideCars, IDLE, type Drive, type World } from './carbody';
 import { Fx, Marker } from './fx';
 import { Gfx, type Quality } from './gfx';
+import { Heist } from './heist';
 import { Input } from './input';
 import { Jobs } from './jobs';
 import { Peds, type Ped } from './peds';
@@ -33,6 +34,7 @@ import { Races } from './races';
 import { Story } from './story';
 import { Store } from './store';
 import { Studio } from './studio';
+import { Thief } from './thief';
 import { Traffic, type Blob, type TCar } from './traffic';
 import { Vehicle } from './vehicle';
 
@@ -42,7 +44,7 @@ export interface Goal { x: number; z: number; label: string; icon?: string; r?: 
 
 export class Game {
   gfx: Gfx; city!: City; W!: World; input = new Input(); cam: CamRig; fx = new Fx(); player!: Player; store: Store; ui: UI; audio: Audio; net!: Net;
-  traffic!: Traffic; peds!: Peds; police!: Police; jobs!: Jobs; story!: Story; races!: Races; places!: Places; crew = new Crew(); private crewCars: Vehicle[] = [];
+  traffic!: Traffic; peds!: Peds; police!: Police; jobs!: Jobs; story!: Story; races!: Races; places!: Places; heist!: Heist; thief!: Thief; crew = new Crew(); private crewCars: Vehicle[] = [];
   /** Все машины вне трафика: своя, рабочая, припаркованные, брошенные. */
   vehicles: Vehicle[] = []; own: Vehicle | null = null;
   time = 0; paused = false; immune = false; inRace = false; running = false; started = false;
@@ -63,7 +65,7 @@ export class Game {
   async init(step: (k: number, l: string) => void) {
     await this.gfx.init(step); const c = (this.city = this.gfx.city); this.W = { ground: c.ground, col: c.col, wet: 0 }; const S = this.gfx.scene;
     S.add(this.fx.root, this.marker.mesh); this.studio = new Studio(this); this.player = new Player(this.save.look); S.add(this.player.h.root);
-    this.traffic = new Traffic(S, c, this.W); this.peds = new Peds(S, c, this.W); this.police = new Police(this); this.places = new Places(this); this.jobs = new Jobs(this); this.races = new Races(this); this.story = new Story(this); this.net = new Net(this);
+    this.traffic = new Traffic(S, c, this.W); this.peds = new Peds(S, c, this.W); this.police = new Police(this); this.places = new Places(this); this.jobs = new Jobs(this); this.races = new Races(this); this.story = new Story(this); this.net = new Net(this); this.heist = new Heist(this); this.thief = new Thief(this);
     this.traffic.onHonk = (x, z) => this.audio.at('honk', x, z);
     this.applySettings(); this.input.attach(this.gfx.r.domElement); this.input.onGesture = () => this.audio.unlock();
     this.player.place(c.spawn.x, c.spawn.z, c.spawn.yaw, this.W); this.cam.yaw = c.spawn.yaw; this.cam.snap();
@@ -88,13 +90,14 @@ export class Game {
 
   // ── Кадр ──────────────────────────────────────────────────────────────────
   tick(dt: number) {
+    if (this.heist.on) { this.time += dt; this.hitCool = Math.max(0, this.hitCool - dt); this.heist.tick(dt); this.audio.update(dt); return; }
     this.time += dt; const I = this.input, P = this.player; I.enabled = !this.ui.modal && !this.fadeP && (!this.cam.cine || this.places.riding); I.update(dt); this.hitCool = Math.max(0, this.hitCool - dt); this.crashSnd = Math.max(0, this.crashSnd - dt);
     this.actions(); this.gather();
     if (P.car) this.drive(dt); else this.walk(dt);
     this.others(dt); const cy = this.cam.yaw, cx = this.cam.cam.position.x, cz = this.cam.cam.position.z, H = this.gfx.env.hour;
     { const S = this.traffic.sirens; S.length = 0; for (const v of this.vehicles) if (v.siren) S.push({ x: v.x, z: v.z, yaw: v.body.yaw, v: v.body.speed }); for (const u of this.police.units) if (u.v.siren) S.push({ x: u.v.x, z: u.v.z, yaw: u.v.body.yaw, v: u.v.body.speed }); }
     if (!this.races.closed) this.traffic.update(dt, this.px, this.pz, cx, cz, cy, this.blobs, H); this.peds.stay = this.races.closed; this.peds.update(dt, cx, cz, cy, this.carBlobs, H, this.gfx.env.wet); this.police.update(dt); this.contacts();
-    this.jobs.update(dt); this.races.update(dt); this.story.update(dt); this.places.update(dt); this.net.update(dt); this.progress(dt); this.interact(); this.parked(dt); this.world(dt);
+    this.jobs.update(dt); this.races.update(dt); this.story.update(dt); this.places.update(dt); this.thief.update(dt); this.net.update(dt); this.progress(dt); this.interact(); this.parked(dt); this.world(dt);
     const c = P.car, T = this.camT; T.x = this.px; T.y = this.py; T.z = this.pz; T.moving = P.speed > 0.5; if (c) { T.yaw = c.body.yaw; T.speed = c.body.speed; T.car = { L: c.spec.L, H: c.spec.H, vyaw: c.body.speed > 3 ? Math.atan2(c.body.vx, c.body.vz) : c.body.yaw, rev: c.body.vf < -1 }; } else { T.yaw = P.yaw; T.speed = P.speed; T.car = null; }
     this.cam.tall.length = 0; if (!c) for (const v of this.allCars()) if (v.spec.H > 2.2 && Math.abs(v.x - this.px) < 13 && Math.abs(v.z - this.pz) < 13) this.cam.tall.push({ x: v.x, y: v.y, z: v.z, yaw: v.body.yaw, W: v.spec.W, L: v.spec.L, H: v.spec.H }); this.cam.update(dt, T, I.enabled ? I.lookX : 0, I.enabled ? I.lookY : 0, I.enabled ? I.zoom : 0, this.city.col, this.city.ground);
     this.sync(dt); this.fx.update(dt); this.audio.update(dt); this.ui.frame(dt); I.end();
@@ -157,9 +160,9 @@ export class Game {
     const P = this.player; if (P.car || P.busy || P.down > 0 || P.swim || this.doing) return; if (P.prop) { this.ui.toast('Сначала отнеси груз', 'info', 'box'); return; } if (v.locked) { this.ui.toast(v.role === 'job' ? 'Это служебная машина' : 'Машина закрыта', 'info', 'lock'); this.audio.sfx('locked'); return; }
     const t = this.traffic.cars.find((c) => c.v === v);
     if (t) {
-      if (v.body.speed > 3.2) { this.ui.toast('Слишком быстро едет', 'info', 'car'); return; } this.traffic.release(t); v.role = 'parked'; v.lights = false; this.vehicles.push(v); const d = v.door(1), p = this.peds.add(d.x + Math.cos(v.body.yaw) * 0.7, d.z - Math.sin(v.body.yaw) * 0.7, { st: 'flee', t: 8, look: this.crew.out(v) }); const n = this.city.roads.nearest(p.x, p.z, (e) => e.swR > 1); p.e = n.e; this.audio.at('scream', p.x, p.z); this.police.add(1, 'Угон! Водитель вызвал полицию'); this.enter(v); return;
+      if (v.body.speed > 3.2) { this.ui.toast('Слишком быстро едет', 'info', 'car'); return; } this.traffic.release(t); v.role = 'parked'; v.lights = false; this.vehicles.push(v); const d = v.door(1), p = this.peds.add(d.x + Math.cos(v.body.yaw) * 0.7, d.z - Math.sin(v.body.yaw) * 0.7, { st: 'flee', t: 8, look: this.crew.out(v) }); const n = this.city.roads.nearest(p.x, p.z, (e) => e.swR > 1); p.e = n.e; this.audio.at('scream', p.x, p.z); v.hot = true; this.thief.heat(1, 'Угон! Водитель вызвал полицию'); this.enter(v); return;
     }
-    if (v.role === 'parked' && v.owned < 0) { void this.busyFor('Вскрываешь замок', 1.8, 'work').then((ok) => { if (!ok || this.player.car) return; const w = this.peds.nearest(v.x, v.z, 26); this.police.add(w ? 1 : 0.5, 'Кто-то заметил угон'); if (w) this.audio.at('alarm', v.x, v.z); this.enter(v); }); return; }
+    if (v.role === 'parked' && v.owned < 0 && !v.hot) { void this.thief.hotwire(v); return; }
     this.enter(v);
   }
   enter(v: Vehicle) {
@@ -207,7 +210,7 @@ export class Game {
   }
   private others(dt: number) {
     const me = this.player.car; for (let i = this.vehicles.length - 1; i >= 0; i--) { const v = this.vehicles[i]; if (v === me || v.driver === -9) continue; const b = v.body, d = Math.hypot(v.x - this.px, v.z - this.pz); if (b.speed > 0.03 || b.impact > 0 || !b.grounded || Math.abs(b.w) > 0.02) { b.step(dt, { ...IDLE, hand: b.speed < 2, brk: b.speed > 0.4 ? 0.35 : 0 }, this.W); const q = b.takeImpact(); if (q > 5) v.damage(q * 0.5); }
-      if (v.role === 'parked' && v.owned < 0 && d > 190 && !this.visible(v.x, v.z, 3)) this.dropVehicle(v); }
+      if (v.role === 'parked' && v.owned < 0 && !v.keep && d > 190 && !this.visible(v.x, v.z, 3)) this.dropVehicle(v); }
   }
   private contacts() {
     const P = this.player, me = P.car, tr = this.traffic.cars; const bump = (c: TCar, f: number) => { if (f > 0.6) { this.traffic.shove(c, f); if (f > 7) { c.v.damage(f * 0.6); this.peds.scare(c.v.x, c.v.z, 12); } } };
@@ -220,7 +223,7 @@ export class Game {
   }
   private runOver(p: Ped, b: CarBody) { this.peds.knock(p, b.vx, b.vz); this.audio.at('body', p.x, p.z); this.cam.shake = Math.max(this.cam.shake, 0.4); platform.vibrate(35); b.vx *= 0.93; b.vz *= 0.93; this.peds.scare(p.x, p.z, 16); this.jobs.impact(5); this.police.add(b.speed > 9 ? 1 : 0.6, 'Сбит пешеход: полиция выехала'); if (this.police.stars === 0) this.ui.toast('Осторожнее! Пешеход цел, но злой', 'bad', 'alert'); }
   async arrested(st: number) {
-    if (this.fadeP) return; this.player.busy = 'arrest'; if (!this.player.car) this.player.h.mode = 'handsup'; this.audio.sfx('arrest'); const sum = Math.min(this.save.rub, Math.round((900 * Math.pow(st, 1.55)) / 50) * 50); this.jobs.stop('Смена окончена: задержание'); this.races.abort(); this.ui.banner('Задержан', `Штраф ${this.ui.rub(sum)}`, 'shield', true); await new Promise((r) => setTimeout(r, 1500));
+    if (this.fadeP) return; this.ui.skillOff?.(); const guilty = this.thief.guilty; this.player.busy = 'arrest'; if (!this.player.car) this.player.h.mode = 'handsup'; this.audio.sfx('arrest'); if (guilty) { const car = !!this.player.car?.hot; this.races.abort(); this.ui.banner('Задержан', 'С поличным', 'shield', true); await new Promise((r) => setTimeout(r, 1500)); await this.thief.busted(st, car ? 'Взяли за рулём чужой машины' : this.save.thief.bag.length ? 'Взяли с краденым в сумке' : 'Взяли на заказе'); return; } const sum = Math.min(this.save.rub, Math.round((900 * Math.pow(st, 1.55)) / 50) * 50); this.jobs.stop('Смена окончена: задержание'); this.races.abort(); this.ui.banner('Задержан', `Штраф ${this.ui.rub(sum)}`, 'shield', true); await new Promise((r) => setTimeout(r, 1500));
     await this.fade(() => { const v = this.player.car; this.forceOut(); if (v && v !== this.own) this.dropVehicle(v); this.police.clear(); this.act({ t: 'fine', sum, why: 'arrest' }, true); const p = this.city.poi.police; this.teleport(p.x, p.z, p.yaw); this.player.busy = null; this.player.h.mode = 'free'; }); this.ui.toast('Отпустили под честное слово. Машина на месте — вызови её с телефона', 'info', 'shield'); void this.ad();
   }
   /** Полноэкранная реклама — только в паузах, где игрок ничем не управляет. */
@@ -228,7 +231,8 @@ export class Game {
 
   private interact() {
     const P = this.player; let best: Interact | null = null, bs = 1e9; const inCar = !!P.car; if (!P.busy && !this.doing && !this.fadeP && P.down <= 0 && !this.races.active) for (const L of [this.extra, this.places.list]) for (const i of L) { if (inCar ? !i.car : i.foot === false) continue; const d = Math.hypot(i.x - this.px, i.z - this.pz); if (d > i.r || Math.abs(i.y - this.py) > 4 || (inCar && P.car!.body.speed > 4) || (i.on && !i.on())) continue; const s = d - (i.pr ?? 0) * 10 - (L === this.extra ? 5 : 0); if (s < bs) { bs = s; best = i; } }
-    if (!inCar && !best && !P.busy && !this.doing && !P.swim) { const v = this.nearCar(2.1); if (v && !v.locked && v.driver !== -9) best = { x: v.x, z: v.z, y: v.y, r: 3, label: v === this.own || v.role === 'job' ? 'Сесть' : v.role === 'parked' && v.owned < 0 ? 'Угнать' : v.role === 'traffic' ? 'Высадить' : 'Сесть', icon: 'car', run: () => this.enterAny(v) }; }
+    if (!inCar && !best && !P.busy && !this.doing && !this.fadeP && P.down <= 0 && !P.swim) best = this.thief.pocket();
+    if (!inCar && !best && !P.busy && !this.doing && !P.swim) { const v = this.nearCar(2.1); if (v && !v.locked && v.driver !== -9) best = { x: v.x, z: v.z, y: v.y, r: 3, label: v === this.own || v.role === 'job' || v.hot ? 'Сесть' : v.role === 'parked' && v.owned < 0 ? 'Угнать' : v.role === 'traffic' ? 'Высадить' : 'Сесть', icon: 'car', run: () => this.enterAny(v) }; }
     this.prompt = best;
   }
   /** Действие с полоской прогресса. */

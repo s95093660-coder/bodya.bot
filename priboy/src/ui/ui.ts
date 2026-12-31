@@ -33,6 +33,8 @@ export class UI {
   gripped = false; private gripEl: HTMLElement | null = null;
   /** Для автопроверок: мини-игра сама возвращает это число. */
   autoSkill: number | null = null;
+  /** Прервать идущую мини-игру: хозяин проснулся, патруль приехал. */
+  skillOff: (() => void) | null = null;
   /** Экран, который сейчас полностью перекрывает управление (титр, создание персонажа, ролик). */
   hold = 0;
   log: Sms[] = [];

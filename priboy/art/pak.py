@@ -1,7 +1,7 @@
 """Сжатие сеток для игры: разницы между соседними вершинами, байты по плоскостям, потом deflate.
 Игра восстанавливает исходный файл байт в байт (src/core/bin.ts), поэтому формат сеток остаётся прежним.
 
-    python pak.py cars|people <исходный.bin> <итог.pak>
+    python pak.py cars|people|rooms <исходный.bin> <итог.pak>
 """
 import json, sys, zlib
 import numpy as np
@@ -18,7 +18,12 @@ def layout(kind, head, base):
         for c in (3, 3, 4, 4, 1, 1): o.append((D8, c, n, p, 0, 0)); p += pad(n * c)
         o.append((IDX, 1, r['i'], p, 0, 0)); p += pad(r['i'] * 2)
         if r.get('a'): k = len(head['alt']); o.append((D8, 6 * k, n, p, 0, 0))
-    if kind == 'cars':
+    if kind == 'rooms':
+        for r in head['parts']:
+            n, p = r['n'], base + r['o']
+            for t, c, b in ((D16, 4, 8), (D16, 2, 4), (D16, 2, 4), (D8, 4, 4), (D8, 4, 4)): o.append((t, c, n, p, 0, 0)); p += n * b
+            o.append((IDX, 1, r['i'], p, 0, 0))
+    elif kind == 'cars':
         for c in head['cars'].values(): [cars(r) for k in ('half', 'full', 'turn') for r in c.get(k) or []]; [cars(r) for q in (c.get('parts') or {}).values() for r in q]
         [cars(r) for k in ('rims', 'kit') for q in head[k].values() for r in q]
     else: [folk(r) for q in head['parts'].values() for r in q.values()]

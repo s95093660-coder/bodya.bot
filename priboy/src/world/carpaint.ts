@@ -77,6 +77,8 @@ const VERTN = `
 
 /** Плёнки поверх краски: рисунок считается по координатам кузова, поэтому ложится на любую машину. */
 const WRAP = `
+  /** Граница свежей краски: меньше нуля — уже покрашено. */
+  float gEdge(vec3 p){ return p.z/uBody.z-((uFinish.w-9.)/.48*2.4-1.2)+.045*sin(p.y*11.+p.x*4.)+.02*sin(p.y*27.-p.x*9.); }
   float gWrap(vec3 p,vec3 n){ int w=int(uFinish.w+.5); if(w==0) return 0.; float t=p.z/uBody.z, y=(p.y-uBody.w)/.5, x=abs(p.x)/uBody.y, a=0.;
     if(w==1){ a=step(abs(x-.24),.10)*step(.35,n.y+.55*step(.9,abs(n.z))); }
     else if(w==2){ float d=p.y-uBody.w-.10*p.z/uBody.z; a=smoothstep(.055,.045,abs(d+.20))+smoothstep(.018,.010,abs(d+.29)); a*=step(.74,x)*step(.25,abs(n.x)+abs(n.z)); }
@@ -86,6 +88,7 @@ const WRAP = `
     else if(w==6){ float k=.5+.5*sin(p.z*9.+sin(p.y*7.+p.z*2.)*2.4+p.x*4.); a=smoothstep(.62,.68,k); }
     else if(w==7){ vec2 c=vec2(p.z,p.y)*6.; a=mod(floor(c.x)+floor(c.y),2.)*smoothstep(.15,-.75,t+.25*h21(floor(c))); a*=step(.3,abs(n.x)+n.y); }
     else if(w==8){ a=smoothstep(.75,-.55,t); }
+    else if(w==9){ a=smoothstep(.02,-.02,gEdge(p)); }
     return clamp(a,0.,1.); }`;
 
 function make(cu: CarUniforms, glass: boolean): THREE.MeshLambertMaterial {
@@ -118,6 +121,7 @@ vec3 steerTurn(vec3 p,float a,float k){ vec3 u=normalize(vec3(0.,1.,-k)); float 
         if(uFinish.z>.001){ vec3 h=.5+.5*cos(6.283*(vec3(.0,.33,.67)+nv*1.1+vLocal.y*.12)); outgoingLight=mix(outgoingLight,outgoingLight*(.35+1.3*h)+h*.05,uFinish.z*(1.-gC)); }
         outgoingLight=mix(outgoingLight,ec,clamp(fr+gC*.7,0.,.95));
         outgoingLight+=uSunCol*(pow(sp,240.)*3.2+pow(sp,26.)*(.10+.16*fl))*gl*day*rx;
+        if(uFinish.w>8.5){ float e=gEdge(vLocal); outgoingLight+=(uWrapCol*1.6+.35)*exp(-e*e*900.)*1.5+uWrapCol*exp(-max(-e,0.)*9.)*step(e,0.)*.55; }
       } else if(gK<2.5){
         float fr=.16+.74*pow(1.-nv,3.2); vec3 ec=envCar(R); ec=mix(vec3(dot(ec,vec3(.33))),ec,.7); outgoingLight=mix(outgoingLight*.6,ec,fr*rx)+uSunCol*pow(sp,240.)*3.*day;
       } else if(gK<3.5){ outgoingLight=mix(outgoingLight*.35,envCar(R)*vCol.rgb,.86*rx)+uSunCol*pow(sp,60.)*1.2*day*rx; }

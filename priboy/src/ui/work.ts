@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { hireBonus, JOB, JOBS, levelOf, postOf, promoBonus, rankOf, UNIFORM_POST, type JobId } from '../../shared/catalog';
 import { DAY, isVip } from '../../shared/economy';
-import { lawyerCost } from '../../shared/thief';
+import { lawyerCost, thiefTitle } from '../../shared/thief';
 import type { Look } from '../../shared/wardrobe';
 import { SPEC, type Livery } from '../entities/carspec';
 import { CarVisual } from '../entities/carvisual';
@@ -103,9 +103,11 @@ const place = (ui: UI) => {
   const j = JOB[s.work], xp = s.jobs[j.id]?.xp ?? 0, r = rankOf(xp), a = 60 * (r - 1) ** 2, b = 60 * r * r, c = bossOf(j.id), look = inUniform(ui, j.id), bg = '#17414e';
   return `<div class="wcard" style="--c:${j.color}"><img alt="" src="${ui.pics.face(look, bg)}"><div><small>${esc(c.role)}</small><b>${j.titles[postOf(r)]}</b><small>Разряд ${r} из 10</small>${bar(r < 10 ? (xp - a) / (b - a) : 1, 'var(--c)')}</div>${g.jobs.id === j.id ? btn('stop', 'Закончить', 's') : btn('go:' + j.poi, 'Маршрут', 'go s')}</div>`;
 };
+/** Работа, про которую не пишут в книжке. */
+const night = (ui: UI) => { const T = ui.g.thief; return T.known ? `<div class="sec">Ночная смена</div><button class="row" data-a="open:thief">${tile('mask', '#b06cff')}<div style="text-align:left"><b>${T.on ? thiefTitle(T.r) : 'Шмель ищет людей'}</b><small>${T.on ? 'Карманы, дачи, машины по заказу' : 'Работа, про которую не пишут в книжке'}</small></div>${ic('right', 18)}</button>` : ''; };
 export const jobsSheet = (ui: UI): Sheet => ({
   id: 'jobs', title: 'Работа', flag: 'K', back: () => ui.open('phone'),
-  html: () => `${place(ui)}<div style="display:flex;gap:8px;margin-top:9px">${btn('open:book', `${ic('book', 17)}Трудовая книжка`, 's wide')}</div>${lists(ui)}`,
+  html: () => `${place(ui)}<div style="display:flex;gap:8px;margin-top:9px">${btn('open:book', `${ic('book', 17)}Трудовая книжка`, 's wide')}</div>${lists(ui)}${night(ui)}`,
   acts: { go: (p) => ui.goTo(p), stop: () => { ui.close(); ui.g.jobs.stop(); } },
 });
 /** Центр занятости: те же вакансии и юрист для тех, кто оступился. */
