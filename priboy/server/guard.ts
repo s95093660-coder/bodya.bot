@@ -29,6 +29,8 @@ export class Guard {
   private scrapAt = 0;
   private stealAt = 0;
   private stealTrip = -9;
+  /** Место в гонке с командой: его присуждает сервер. 0 — обычная гонка с соперниками игры. */
+  place = 0;
   private hour: { t: number; rub: number }[] = [];
 
   move(x: number, z: number, now: number) {
@@ -61,6 +63,7 @@ export class Guard {
     switch (a.t) {
       case 'iap':
       case 'giveCar':
+      case 'share':
         return 'Недоступно';
       case 'promo':
         return 'Введи код в телефоне, в разделе «Промокод»';
@@ -74,15 +77,14 @@ export class Guard {
         return null;
       case 'raceFee':
         this.race = { id: String(a.id), at: now, from: this.total };
+        this.place = 0;
         return null;
       case 'race': {
-        const r = this.race;
-        const R = RACES.find((q) => q.id === a.id);
-        if (!r || !R || r.id !== a.id) return 'Сначала внеси взнос';
-        if (a.place !== 1 && a.place !== 2 && a.place !== 3) return null;
-        const sec = (now - r.at) / 1000;
-        if (R.kind === 'drift') return sec < 80 ? 'Слишком быстро' : null;
-        return this.total - r.from < RACE_LEN[R.id] * 0.75 || sec < RACE_LEN[R.id] / 62 ? 'Сервер не подтвердил заезд' : null;
+        const place = this.place;
+        this.place = 0;
+        if (place && a.place !== place) return 'Место присуждает сервер';
+        if (this.race?.id === a.id && a.place !== 1 && a.place !== 2 && a.place !== 3) return null;
+        return this.raceDone(a.id, now);
       }
       case 'shell':
         return near(this.x, this.z, SHELL_AT[num(a.i)], 14) ? null : 'Ракушка далеко';
@@ -139,6 +141,15 @@ export class Guard {
       default:
         return null;
     }
+  }
+  /** Проехал ли игрок трассу по-настоящему. null — да. */
+  raceDone(id: string, now: number): string | null {
+    const r = this.race;
+    const R = RACES.find((q) => q.id === id);
+    if (!r || !R || r.id !== id) return 'Сначала внеси взнос';
+    const sec = (now - r.at) / 1000;
+    if (R.kind === 'drift') return sec < 80 ? 'Слишком быстро' : null;
+    return this.total - r.from < RACE_LEN[R.id] * 0.75 || sec < RACE_LEN[R.id] / 62 ? 'Сервер не подтвердил заезд' : null;
   }
   /** Доход за последний час. Больше миллиона в час честно не заработать: такой профиль попадёт в список на проверку. */
   earned(rub: number, now: number): boolean {

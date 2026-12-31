@@ -2,38 +2,20 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import WebSocket from 'ws';
 import { JOB, PACKS } from '../shared/catalog';
-import { apply, type Action, type Save } from '../shared/economy';
-import { packPose, PROTO, readSnap, stateHash, type Pose, type ServerMsg } from '../shared/proto';
+import type { Action } from '../shared/economy';
+import { Bot as Client, wait } from './bot';
 import { start } from '../server/index';
 import { POI, SHELL_AT } from '../server/world';
 
 const KEY = 'test-key-test-key-1234';
 let dir = '', S: Awaited<ReturnType<typeof start>>;
 
-beforeAll(async () => { dir = mkdtempSync(join(tmpdir(), 'priboy-')); S = await start({ PORT: '18099', HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_KEY: KEY, PAY_TEST: '1' }); });
+beforeAll(async () => { dir = mkdtempSync(join(tmpdir(), 'priboy-')); S = await start({ PORT: '18099', HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_KEY: KEY, PAY_TEST: '1', SERVERS: 'Бриз' }); });
 afterAll(async () => { await S.close(); rmSync(dir, { recursive: true, force: true }); });
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const admin = async (what: string, o = {}, key = KEY) => { const r = await fetch(`http://127.0.0.1:${S.port}/admin/api`, { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: JSON.stringify({ do: what, ...o }) }); return { code: r.status, ...((await r.json()) as { ok?: any; err?: string }) }; };
 
-/** Настоящий клиент в миниатюре: считает у себя и сверяется с сервером. */
-class Bot {
-  ws!: WebSocket; all: ServerMsg[] = []; snaps: { id: number; p: Pose }[][] = []; save!: Save; id = 0; token = ''; n = 0; at = { x: 0, z: 0 }; skew = 0; open = false; fresh = false;
-  async in(hello: Record<string, unknown> = {}) {
-    this.ws = new WebSocket(`ws://127.0.0.1:${S.port}/ws`); this.ws.binaryType = 'arraybuffer'; this.ws.on('close', () => { this.open = false; });
-    this.ws.on('message', (d, bin) => { if (bin) { this.snaps.push(readSnap(d as ArrayBuffer)!.list); return; } const m = JSON.parse(Buffer.from(d as ArrayBuffer).toString()) as ServerMsg; this.all.push(m); if (m.t === 'welcome' || m.t === 'save') this.save = m.t === 'welcome' ? m.save : m.s; });
-    await new Promise((r) => this.ws.once('open', r)); this.open = true; this.ws.send(JSON.stringify({ t: 'hello', v: PROTO, name: 'Бот', story: 0, ...hello }));
-    while (!this.all.some((m) => m.t === 'welcome' || m.t === 'kick')) await wait(3); const w = this.all.some((m) => m.t === 'welcome') ? ((await this.wait('welcome')) as Extract<ServerMsg, { t: 'welcome' }>) : null; if (w) { this.id = w.id; this.token = w.token; this.n = w.n; this.fresh = w.fresh; } return this;
-  }
-  async wait(t: ServerMsg['t'], ms = 1500): Promise<any> { const T = Date.now() + ms; for (;;) { const i = this.all.findIndex((m) => m.t === t); if (i >= 0) return this.all.splice(i, 1)[0]; if (Date.now() > T) return null; await wait(4); } }
-  raw(m: unknown) { this.ws.send(JSON.stringify(m)); }
-  async act(a: Action, local = true): Promise<{ ok: boolean; err?: string }> { if (local) apply(this.save, a, Date.now()); const n = ++this.n; this.raw({ t: 'act', n, a, h: stateHash(this.save) }); for (;;) { await wait(3); const i = this.all.findIndex((m) => (m.t === 'ok' || m.t === 'save') && m.n === n); if (i >= 0) { const m = this.all.splice(i, 1)[0] as any; return { ok: m.t === 'ok', err: m.err }; } } }
-  pose(x: number, z: number, o: Partial<Pose> = {}) { this.at = { x, z }; this.ws.send(packPose({ x, y: 1, z, yaw: 0, vx: 0, vz: 0, car: 0, mode: 0, steer: 0, flags: 0, ...o })); }
-  /** Проезжает путь с разрешённой частотой кадров. */
-  async ride(m: number, step = 6) { for (let d = 0; d < m; d += step) { this.pose(this.at.x + step, this.at.z); await wait(56); } }
-  out() { this.ws.close(); }
-}
+class Bot extends Client { constructor() { super(18099); } }
 
 describe.concurrent('сервер', () => {
   it('новый профиль: имя свободное, сюжет засчитан честными наградами, ключ открывает его снова', async () => {

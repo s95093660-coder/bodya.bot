@@ -48,7 +48,7 @@ export class Admin {
     };
   }
   private near(c: Client) {
-    return { id: c.player, name: c.save!.name, lvl: levelOf(c.save!.xp).lvl, x: Math.round(c.pose?.x ?? 0), z: Math.round(c.pose?.z ?? 0), car: c.skin?.id ?? '', job: c.guard.job ?? '', min: Math.round((Date.now() - c.since) / 60000) };
+    return { id: c.player, name: c.save!.name, room: c.room?.name ?? '', lvl: levelOf(c.save!.xp).lvl, x: Math.round(c.pose?.x ?? 0), z: Math.round(c.pose?.z ?? 0), car: c.skin?.id ?? '', job: c.guard.job ?? '', min: Math.round((Date.now() - c.since) / 60000) };
   }
 
   /** Возвращает данные для панели или бросает ошибку с понятным текстом. */
@@ -59,7 +59,7 @@ export class Admin {
     const id = int(m.id);
     switch (m.do) {
       case 'stats':
-        return { ...db.stats(now), online: hub.live.size, peak: hub.peak, up: now - hub.started, max: hub.cfg.max, desk: hub.cfg.shop ? 'yoo' : hub.cfg.payTest ? 'test' : '', ads: hub.cfg.ads, need: missing(hub.cfg), reports: db.reports().length, mem: Math.round(process.memoryUsage().rss / 1048576) };
+        return { ...db.stats(now), rooms: [...hub.rooms.values()].map((r) => ({ id: r.id, name: r.name, n: r.live.size, max: r.max, own: r.owner, host: r.host })), online: hub.live.size, peak: hub.peak, up: now - hub.started, max: hub.cfg.max, desk: hub.cfg.shop ? 'yoo' : hub.cfg.payTest ? 'test' : '', ads: hub.cfg.ads, need: missing(hub.cfg), reports: db.reports().length, mem: Math.round(process.memoryUsage().rss / 1048576) };
       case 'online':
         return [...hub.live.values()].map((c) => this.near(c)).sort((a, b) => b.lvl - a.lvl);
       case 'find':
@@ -108,8 +108,8 @@ export class Admin {
         return true;
       case 'say':
         if (!str(m.text)) throw new Error('Пустое объявление');
-        hub.say(str(m.text, 160), !!m.big);
-        return hub.live.size;
+        hub.say(str(m.text, 160), !!m.big, str(m.room, 40));
+        return str(m.room, 40) ? (hub.rooms.get(str(m.room, 40))?.live.size ?? 0) : hub.live.size;
       case 'promos':
         return db.promos();
       case 'promo': {

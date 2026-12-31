@@ -20,7 +20,7 @@ export interface Save {
   thief: ThiefSave;
 }
 export type Action =
-  | { t: 'job'; job: JobId; dist: number; q: number } | { t: 'hire'; job: JobId } | { t: 'quit' } | { t: 'fish'; id: string; w: number } | { t: 'sellFish' }
+  | { t: 'job'; job: JobId; dist: number; q: number; /** сколько друзей из команды помогало */ crew?: number } | /** доля помощника, начисляет только сервер */ { t: 'share'; rub: number; xp: number } | { t: 'hire'; job: JobId } | { t: 'quit' } | { t: 'fish'; id: string; w: number } | { t: 'sellFish' }
   | { t: 'buyCar'; id: string; paint: string; plate: string } | { t: 'giveCar'; id: string; paint: string; plate: string } | { t: 'sellCar'; i: number } | { t: 'active'; i: number } | { t: 'carState'; i: number; fuel: number; hp: number; km: number }
   | { t: 'paint'; i: number; c: string } | { t: 'neon'; i: number; c: string } | { t: 'rim'; i: number; n: number } | { t: 'spoiler'; i: number; n: number } | { t: 'finish'; i: number; n: number } | { t: 'wrap'; i: number; n: number; c: string } | { t: 'tint'; i: number; n: number } | { t: 'part'; i: number; p: Part } | { t: 'plate'; i: number; plate: string } | { t: 'fuel'; i: number; l: number } | { t: 'repair'; i: number }
   | { t: 'cloth'; id: string } | { t: 'skin'; id: string } | { t: 'look'; look: Look } | { t: 'name'; name: string; look: Look } | { t: 'rename'; name: string }
@@ -60,6 +60,8 @@ const int = (v: unknown) => (Number.isInteger(v) ? (v as number) : -1);
 /** Поиск по таблице только среди собственных ключей: иначе «constructor» от подделанного клиента портит счёт. */
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k); // Object.hasOwn нет в старых WebView
 const own = <T>(o: Record<string, T>, k: unknown): T | undefined => (typeof k === 'string' && has(o, k) ? o[k] : undefined);
+/** Работа вместе: прибавка водителю за каждого друга рядом, доля самого друга и предел такой помощи за сутки. */
+export const CREW = 0.15, SHARE = 0.6, SHARE_DAY = 50000;
 /** Полных призов в день на каждой трассе; дальше платят пятую часть. */
 export const RACE_DAILY = 3;
 export const racesLeft = (s: Save, id: string, now: number) => { const o = s.races[id]; return RACE_DAILY - (o && o.day === dayOf(now) ? Math.min(RACE_DAILY, o.n ?? 0) : 0); };
@@ -89,8 +91,12 @@ export function apply(s: Save, a: Action, now: number): Result {
     case 'job': {
       const j = own(JOB, a.job); if (!j || a.job === 'fisher') return no('Нет такой работы'); if (s.work !== a.job) return no('Сначала устройся на эту работу'); if (lvl0 < j.lvl) return no(`Нужен ${j.lvl} уровень`); if (!gap('job', j.gap)) return no('Слишком быстро');
       const o = (s.jobs[a.job] ??= { xp: 0, n: 0 }), r0 = rankOf(o.xp), d = fin(a.dist, 0, j.maxDist), q = fin(a.q, 0, 1);
-      add((j.base + (j.per100 * d) / 100) * (1 + j.bonus * q) * (1 + 0.05 * (r0 - 1)) * (vip ? 1.25 : 1)); xp(j.xp * (0.7 + 0.5 * q)); o.xp += Math.round(j.xp * (0.6 + 0.6 * q)); o.n++; const r1 = rankOf(o.xp), rec = s.book[s.book.length - 1]; if (rec) rec.n++;
+      add((j.base + (j.per100 * d) / 100) * (1 + j.bonus * q) * (1 + 0.05 * (r0 - 1)) * (vip ? 1.25 : 1) * (1 + CREW * Math.trunc(fin(a.crew, 0, 3)))); xp(j.xp * (0.7 + 0.5 * q)); o.xp += Math.round(j.xp * (0.6 + 0.6 * q)); o.n++; const r1 = rankOf(o.xp), rec = s.book[s.book.length - 1]; if (rec) rec.n++;
       if (r1 > r0) { out.rank = r1; const p1 = postOf(r1); if (p1 > postOf(r0)) { out.post = p1; out.prize = promoBonus(j, p1); add(out.prize); if (p1 === UNIFORM_POST && a.job !== 'police') for (const id of Object.values(j.uni)) if (CLOTH[id]?.work && !s.cloth.includes(id)) s.cloth.push(id); } } prog(a.job, 1); prog('job', 1); break;
+    }
+    case 'share': {
+      const day = dayOf(now); if (s.stat.helpDay !== day) { s.stat.helpDay = day; s.stat.helpSum = 0; } const left = Math.max(0, SHARE_DAY - (s.stat.helpSum ?? 0)), rub = Math.min(left, fin(a.rub, 0, 20000)); if (rub < 1) return no('Дневной лимит помощи');
+      s.stat.helpSum = (s.stat.helpSum ?? 0) + rub; add(rub); xp(fin(a.xp, 0, 200)); prog('help', 1); break;
     }
     case 'hire': {
       const j = own(JOB, a.job); if (!j || a.job === 'fisher') return no('Нет такой вакансии'); if (s.work === a.job) return no('Ты здесь уже работаешь'); if (lvl0 < j.lvl) return no(`Нужен ${j.lvl} уровень`); if (a.job === 'police' && s.thief.rec) return no('С судимостью в полицию не берут');

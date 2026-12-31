@@ -15,7 +15,12 @@ export interface Config {
   url: string;
   /** Сервер стоит за nginx, Caddy или хостингом: настоящий адрес игрока берём из заголовка. */
   proxy: boolean;
+  /** Мест на всей машине. */
   max: number;
+  /** Общие серверы, которые видят все: имя и число мест. */
+  rooms: { name: string; max: number }[];
+  /** Сколько личных серверов может быть открыто разом. 0 — выключить. */
+  own: number;
   adminKey: string;
   /** Засчитывать ли рекламу в онлайне. Включать, когда рекламная сеть подключена. */
   ads: boolean;
@@ -35,6 +40,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const root = existsSync(join(here, '../package.json')) ? join(here, '..') : join(here, '../..');
   const data = env.DATA_DIR || join(root, 'server/data');
   mkdirSync(data, { recursive: true });
+  const max = Number(env.MAX_PLAYERS) || 400;
   return {
     port: Number(env.PORT) || 8080,
     host: env.HOST || '0.0.0.0',
@@ -42,7 +48,9 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     web: env.WEB_DIR || join(root, 'dist/web'),
     url: (env.PUBLIC_URL || '').replace(/\/+$/, ''),
     proxy: env.TRUST_PROXY === '1',
-    max: Number(env.MAX_PLAYERS) || 300,
+    max,
+    rooms: roomList(env.SERVERS || 'Бриз, Маяк, Шторм, Коралл', max),
+    own: env.OWN_SERVERS === undefined || env.OWN_SERVERS === '' ? 60 : Math.max(0, Number(env.OWN_SERVERS) || 0),
     adminKey: env.ADMIN_KEY || keyFile(join(data, 'admin-key.txt')),
     ads: env.ADS === '1',
     shop: env.YOOKASSA_SHOP_ID && env.YOOKASSA_KEY ? { id: env.YOOKASSA_SHOP_ID, key: env.YOOKASSA_KEY } : null,
@@ -51,6 +59,23 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     payTest: env.PAY_TEST === '1',
     owner: { name: env.OWNER_NAME || '', inn: env.OWNER_INN || '', mail: env.OWNER_MAIL || '', address: env.OWNER_ADDRESS || '' },
   };
+}
+
+/** «Бриз:150, Маяк» → имена и места. Без числа места делятся поровну. */
+export function roomList(raw: string, total: number): { name: string; max: number }[] {
+  const parts = raw
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => {
+      const m = /^(.*?)(?::\s*(\d+))?$/.exec(p)!;
+      return { name: m[1].trim().slice(0, 18), max: Number(m[2]) || 0 };
+    })
+    .filter((p, i, all) => p.name && all.findIndex((q) => q.name.toLowerCase() === p.name.toLowerCase()) === i)
+    .slice(0, 12);
+  const list = parts.length ? parts : [{ name: 'Бриз', max: 0 }];
+  const each = Math.max(10, Math.floor(total / list.length));
+  return list.map((p) => ({ name: p.name, max: p.max || each }));
 }
 
 /** Ключ панели создаётся при первом запуске и лежит рядом с базой. */

@@ -50,6 +50,14 @@ export interface ReportRow {
   done: number;
 }
 
+export interface OwnRow {
+  player: number;
+  code: string;
+  name: string;
+  world: string;
+  created: number;
+}
+
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 /** Ники сравниваем без регистра и без похожих букв, чтобы под чужим именем нельзя было писать. */
 export const nameKey = (n: string) =>
@@ -85,6 +93,12 @@ export class Db {
       CREATE TABLE IF NOT EXISTS visits (day INTEGER NOT NULL, player INTEGER NOT NULL, sec INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, player)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS journal (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, player INTEGER NOT NULL, text TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS links (code TEXT PRIMARY KEY, player INTEGER NOT NULL, until INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS friends (a INTEGER NOT NULL, b INTEGER NOT NULL, st TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (a, b)) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS friends_b ON friends (b);
+      CREATE TABLE IF NOT EXISTS phones (player INTEGER PRIMARY KEY, num TEXT NOT NULL UNIQUE);
+      CREATE TABLE IF NOT EXISTS own (player INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, world TEXT NOT NULL, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS invited (guest INTEGER PRIMARY KEY, host INTEGER NOT NULL, at INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0);
+      CREATE INDEX IF NOT EXISTS invited_host ON invited (host);
       CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);`);
     const s = this.d.prepare("SELECT v FROM meta WHERE k = 'salt'").get() as { v: string } | undefined;
     this.salt = s?.v ?? randomBytes(16).toString('hex');
@@ -157,7 +171,7 @@ export class Db {
     this.d.prepare('UPDATE players SET flags = flags + 1 WHERE id = ?').run(id);
   }
   remove(id: number) {
-    for (const t of ['players WHERE id', 'visits WHERE player', 'promo_used WHERE player', 'links WHERE player', 'journal WHERE player', 'reports WHERE player'])
+    for (const t of ['players WHERE id', 'visits WHERE player', 'promo_used WHERE player', 'links WHERE player', 'journal WHERE player', 'reports WHERE player', 'friends WHERE a', 'friends WHERE b', 'phones WHERE player', 'own WHERE player', 'invited WHERE guest', 'invited WHERE host'])
       this.d.prepare(`DELETE FROM ${t} = ?`).run(id);
   }
   top(n: number) {
@@ -185,6 +199,75 @@ export class Db {
     if (!r) return undefined;
     this.d.prepare('DELETE FROM links WHERE code = ?').run(code);
     return this.byId(r.player);
+  }
+
+  // ── Друзья ────────────────────────────────────────────────────────────────
+  // ok — друзья (строка лежит в обе стороны), ask — a просится к b, no — b отказал, block — a не хочет видеть b
+  byName(name: string) {
+    return this.d.prepare('SELECT * FROM players WHERE name_key = ?').get(nameKey(name)) as PlayerRow | undefined;
+  }
+  tie(a: number, b: number) {
+    return this.d.prepare('SELECT st, at FROM friends WHERE a = ? AND b = ?').get(a, b) as { st: string; at: number } | undefined;
+  }
+  tieSet(a: number, b: number, st: 'ok' | 'ask' | 'no' | 'block', now: number) {
+    this.d.prepare('INSERT INTO friends (a, b, st, at) VALUES (?, ?, ?, ?) ON CONFLICT (a, b) DO UPDATE SET st = excluded.st, at = excluded.at').run(a, b, st, now);
+  }
+  tieDel(a: number, b: number) {
+    this.d.prepare('DELETE FROM friends WHERE a = ? AND b = ?').run(a, b);
+  }
+  /** Все связи игрока: свои строки и чужие заявки к нему. */
+  ties(id: number) {
+    return this.d.prepare("SELECT b AS id, st, at, 1 AS mine FROM friends WHERE a = ? UNION ALL SELECT a AS id, st, at, 0 AS mine FROM friends WHERE b = ? AND st = 'ask'").all(id, id) as unknown as { id: number; st: string; at: number; mine: number }[];
+  }
+
+  // ── Номер телефона, личный сервер, приглашения ────────────────────────────
+  /** Семь цифр: по ним игрока находят друзья. */
+  phone(id: number): string {
+    const r = this.d.prepare('SELECT num FROM phones WHERE player = ?').get(id) as { num: string } | undefined;
+    if (r) return r.num;
+    for (;;) {
+      const num = String(2000000 + (randomBytes(4).readUInt32BE(0) % 8000000));
+      if (this.d.prepare('INSERT OR IGNORE INTO phones (player, num) VALUES (?, ?)').run(id, num).changes) return num;
+    }
+  }
+  byPhone(num: string): number {
+    return (this.d.prepare('SELECT player FROM phones WHERE num = ?').get(num) as { player: number } | undefined)?.player ?? 0;
+  }
+  /** Подпись ссылки-приглашения: доказывает, что ссылку дал сам владелец номера. */
+  sign(num: string) {
+    return hash(`${this.salt}|invite|${num}`).slice(0, 6);
+  }
+  own(id: number) {
+    return this.d.prepare('SELECT * FROM own WHERE player = ?').get(id) as OwnRow | undefined;
+  }
+  ownByCode(code: string) {
+    return this.d.prepare('SELECT * FROM own WHERE code = ?').get(code) as OwnRow | undefined;
+  }
+  ownSave(r: { player: number; name: string; world: string }, now: number): OwnRow {
+    if (!this.own(r.player)) this.ownCode(r.player, now, r.name, r.world);
+    else this.d.prepare('UPDATE own SET name = ?, world = ? WHERE player = ?').run(r.name, r.world, r.player);
+    return this.own(r.player)!;
+  }
+  /** Новый код личного сервера: старый перестаёт работать. */
+  ownCode(id: number, now: number, name = '', world = '{}'): string {
+    for (;;) {
+      const code = String(100000 + (randomBytes(4).readUInt32BE(0) % 900000));
+      if (this.ownByCode(code)) continue;
+      this.d.prepare('INSERT INTO own (player, code, name, world, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT (player) DO UPDATE SET code = excluded.code').run(id, code, name, world, now);
+      return code;
+    }
+  }
+  invite(guest: number, host: number, now: number) {
+    this.d.prepare('INSERT OR IGNORE INTO invited (guest, host, at) VALUES (?, ?, ?)').run(guest, host, now);
+  }
+  /** Кто привёл этого игрока и ждёт ли он награды. */
+  inviter(guest: number): number {
+    return (this.d.prepare('SELECT host FROM invited WHERE guest = ? AND paid = 0').get(guest) as { host: number } | undefined)?.host ?? 0;
+  }
+  /** Отмечает награду за приглашение. Возвращает, сколько друзей этот игрок уже привёл. */
+  invitePaid(guest: number, host: number): number {
+    this.d.prepare('UPDATE invited SET paid = 1 WHERE guest = ?').run(guest);
+    return (this.d.prepare('SELECT COUNT(*) AS n FROM invited WHERE host = ? AND paid = 1').get(host) as { n: number }).n;
   }
 
   // ── Платежи ───────────────────────────────────────────────────────────────
@@ -301,6 +384,7 @@ export class Db {
   /** Уборка раз в час: старые коды переноса, незавершённые оплаты, журнал старше трёх месяцев. */
   tidy(now: number) {
     this.d.prepare('DELETE FROM links WHERE until < ?').run(now);
+    this.d.prepare("DELETE FROM friends WHERE (st = 'ask' AND at < ?) OR (st = 'no' AND at < ?)").run(now - 30 * 86400000, now - 7 * 86400000);
     this.d.prepare("UPDATE payments SET status = 'expired' WHERE status = 'new' AND created < ?").run(now - 2 * 86400000);
     this.d.prepare('DELETE FROM journal WHERE at < ?').run(now - 90 * 86400000);
     this.d.prepare('DELETE FROM reports WHERE at < ?').run(now - 90 * 86400000);

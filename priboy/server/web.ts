@@ -9,6 +9,7 @@ import { brotliCompress, constants, gzip } from 'node:zlib';
 import { Admin } from './admin.ts';
 import type { Config } from './config.ts';
 import type { Hub } from './hub.ts';
+import { PROTO } from '../shared/proto.ts';
 import { privacy, rules } from './legal.ts';
 import type { Desk } from './pay.ts';
 
@@ -88,6 +89,12 @@ export class Web {
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return this.send(res, 405, 'text/plain', 'method not allowed');
     if (path === '/health') return this.send(res, 200, MIME['.json'], JSON.stringify({ ok: true, online: this.hub.live.size, max: this.cfg.max, up: Math.round((Date.now() - this.hub.started) / 1000) }));
+    if (path === '/servers') {
+      // список серверов спрашивает титр: приложение Android открыто с другого адреса, поэтому ответ доступен всем
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cache-Control', 'no-store');
+      return this.send(res, 200, MIME['.json'], JSON.stringify({ v: PROTO, own: this.cfg.own > 0, l: this.hub.list(), best: this.hub.best().id }));
+    }
     if (path === '/paid') return this.send(res, 200, MIME['.html'], page('Оплата', '<h1>Спасибо!</h1><p>Как только банк подтвердит платёж, товар появится в игре. Обычно это несколько секунд.</p><a href="/">Вернуться в игру</a>'));
     if (path === '/pay-test' && this.cfg.payTest && !this.cfg.shop) {
       const id = (url.searchParams.get('id') ?? '').replace(/[^\w.-]/g, '');
