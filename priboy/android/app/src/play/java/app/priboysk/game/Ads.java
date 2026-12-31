@@ -80,6 +80,8 @@ final class Ads {
         AgeRestrictedTreatment age = "child".equals(BuildConfig.ADMOB_AGE) ? AgeRestrictedTreatment.CHILD : minor() ? AgeRestrictedTreatment.TEEN : AgeRestrictedTreatment.UNSPECIFIED;
         MobileAds.setRequestConfiguration(new RequestConfiguration.Builder()
                 .setAgeRestrictedTreatment(age)
+                // подросткам рекламу по интересам не подбирают: так обещано в политике конфиденциальности
+                .setPublisherPrivacyPersonalizationState(minor() ? RequestConfiguration.PublisherPrivacyPersonalizationState.DISABLED : RequestConfiguration.PublisherPrivacyPersonalizationState.DEFAULT)
                 .setMaxAdContentRating("child".equals(BuildConfig.ADMOB_AGE) ? RequestConfiguration.MAX_AD_CONTENT_RATING_G : RequestConfiguration.MAX_AD_CONTENT_RATING_T)
                 .build());
         new Thread(() -> MobileAds.initialize(app.getApplicationContext(), s -> main.post(() -> {

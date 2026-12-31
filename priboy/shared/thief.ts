@@ -28,9 +28,9 @@ export const thiefTitle = (rank: number) => THIEF_TITLES[Math.min(9, rank - 1)];
 /** Виды мест: сколько вещей видно, с какого ранга, сколько секунд до возвращения хозяев. */
 export interface PlaceDef { name: string; rank: number; n: number; time: number; pool: string[]; safe: boolean; about: string }
 export const PLACES: PlaceDef[] = [
-  { name: 'Дача', rank: 2, n: 7, time: 110, safe: false, about: 'Хозяин дома, но спит. Главное — не шуметь.', pool: ['tv', 'laptop', 'tablet', 'speaker', 'coffee', 'painting', 'vase', 'clock', 'guitar', 'silver', 'camera', 'console'] },
+  { name: 'Дача', rank: 2, n: 7, time: 110, safe: false, about: 'Ночью хозяин спит, днём чутко дремлет. Главное — не шуметь.', pool: ['tv', 'laptop', 'tablet', 'speaker', 'coffee', 'painting', 'vase', 'clock', 'guitar', 'silver', 'camera', 'console'] },
   { name: 'Магазин', rank: 4, n: 8, time: 90, safe: true, about: 'Ночью тут только сигнализация. Касса и сейф ждут.', pool: ['till', 'perfume', 'shoes', 'phones', 'tablet', 'speaker', 'perfume', 'shoes', 'camera', 'console'] },
-  { name: 'Коттедж', rank: 6, n: 10, time: 130, safe: true, about: 'Богатый дом у моря: сейф, картины и чуткий сон хозяина.', pool: ['tv', 'laptop', 'tablet', 'camera', 'painting', 'vase', 'clock', 'whale', 'guitar', 'jewel', 'watch', 'coins', 'silver', 'coffee', 'console'] },
+  { name: 'Коттедж', rank: 6, n: 10, time: 130, safe: true, about: 'Богатый дом у моря: сейф, картины, охранник на обходе и чуткий сон хозяина.', pool: ['tv', 'laptop', 'tablet', 'camera', 'painting', 'vase', 'clock', 'whale', 'guitar', 'jewel', 'watch', 'coins', 'silver', 'coffee', 'console'] },
 ];
 /** С какого ранга что открывается. */
 export const NEED = { pocket: 1, house: PLACES[0].rank, order: 3, shop: PLACES[1].rank, cottage: PLACES[2].rank };

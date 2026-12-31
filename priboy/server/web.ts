@@ -10,7 +10,7 @@ import { Admin } from './admin.ts';
 import type { Config } from './config.ts';
 import type { Hub } from './hub.ts';
 import { PROTO } from '../shared/proto.ts';
-import { privacy, rules } from './legal.ts';
+import { erasing, privacy, rules } from './legal.ts';
 import type { Desk } from './pay.ts';
 
 const br = promisify(brotliCompress);
@@ -102,6 +102,7 @@ export class Web {
     }
     if (path === '/privacy') return this.send(res, 200, MIME['.html'], privacy(this.cfg));
     if (path === '/rules') return this.send(res, 200, MIME['.html'], rules(this.cfg));
+    if (path === '/delete') return this.send(res, 200, MIME['.html'], erasing(this.cfg));
     if (path === '/admin' || path === '/admin/') {
       res.setHeader('X-Frame-Options', 'DENY');
       res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'");

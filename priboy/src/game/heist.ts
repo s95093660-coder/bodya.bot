@@ -47,7 +47,7 @@ export class Heist {
     if (s.owner) { const o = (this.owner = new Actor(I, { ...DEFAULT_LOOK, ...NIGHTY[Math.abs(In.seed) % NIGHTY.length], shoes: 'sneak_white' } as Look)); o.h.mode = 'sleep'; } if (s.guard) { this.guard = new Actor(I, { ...DEFAULT_LOOK, ...GUARD } as Look); this.gLamp = this.hold(this.guard); }
     if (s.cat) for (const id of ['x_cat0', 'x_cat1']) { const c = house.item(id); c.mesh.position.set(s.cat.x, s.cat.y, s.cat.z); c.mesh.rotation.y = s.cat.yaw; house.light(s.cat.x, s.cat.z, c.amb); I.scene.add(c.mesh); this.cats.push(c); }
     for (const b of s.L.beams) this.rays.push(new Laser(I, b[0], b[1], b[2], b[3])); for (const _ of s.cams) { void _; this.fans.push(new Fan(I)); }
-    this.hud = new HeistHud(g.ui, { name: P.name, ear: k !== 1, coins: this.coins, day: this.day }); g.audio.indoor(true); g.gfx.studio = I; this.on = true; I.snap(s.me.x, s.me.z - 1); this.draw(0.016); this.hud.shout([`Хозяин спит. Тихий шаг — половина стика`, 'Дождись, пока луч погаснет', 'Держись за спиной охранника'][k], false);
+    this.hud = new HeistHud(g.ui, { name: P.name, ear: k !== 1, coins: this.coins, day: this.day }); g.audio.indoor(true); g.gfx.studio = I; this.on = true; I.snap(s.me.x, s.me.z - 1); this.draw(0.016); this.hud.shout([`Хозяин ${this.day ? 'дремлет' : 'спит'}. Тихий шаг — половина стика`, 'Дождись, пока луч погаснет', 'Держись за спиной охранника'][k], false);
   }
   /** Фонарик в правой руке. */
   private hold(a: Actor) { const it = this.I.house.item('x_torch'); a.h.torch = true; it.mesh.position.set(0, -0.09, 0.02); it.mesh.rotation.set(Math.PI / 2, 0, 0); a.h.attach(B.handR, it.mesh); return it; }
