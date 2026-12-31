@@ -12,7 +12,7 @@ export class CamRig {
   sens = 1; shake = 0; invert = false; autoAlign = true;
   /** Заданный сценой ракурс — перекрывает обычную логику. */
   cine: { p: THREE.Vector3; t: THREE.Vector3; fov: number } | null = null;
-  private idle = 9; private cur = 4.4; private ty = 0; private fov = 60; private first = true; private t = 0;
+  private idle = 9; private cur = 4.4; private ty = 0; private fov = 60; private first = true; private t = 0; private lift = 0;
   private look = new THREE.Vector3();
   constructor(aspect: number) { this.cam = new THREE.PerspectiveCamera(60, aspect, 0.25, 4200); }
   snap() { this.first = true; }
@@ -42,7 +42,10 @@ export class CamRig {
     if (T.car && this.mode === 2) { // вид с капота
       const f = T.car.L * 0.16; this.cam.position.set(T.x + Math.sin(T.yaw) * f, this.ty + T.car.H * 0.98, T.z + Math.cos(T.yaw) * f); const vy = this.idle > 1.1 ? T.yaw : this.yaw; this.look.set(this.cam.position.x + Math.sin(vy) * 10, this.cam.position.y - 0.9, this.cam.position.z + Math.cos(vy) * 10); this.cam.lookAt(this.look); this.setFov(fov + 6); this.first = false; return;
     }
-    const bx = ax - sx * cp * dist, by = ay + Math.sin(this.pitch) * dist, bz = az - cz * cp * dist;
+    let bx = ax - sx * cp * dist, by = ay + Math.sin(this.pitch) * dist, bz = az - cz * cp * dist;
+    // забор по грудь закрывает героя: приподнимаем камеру, чтобы смотреть поверх
+    let up = 0; if (!T.car) { const hip = this.ty + 0.9, over = (k: number) => col.ray(ax, ay, az, bx, by + k, bz) >= 1, full = (k: number) => over(k) && col.ray(T.x, hip, T.z, bx, by + k, bz) >= 1; if (!full(0)) { const L = [0.4, 0.8, 1.2, 1.6, 2]; up = L.find(full) ?? (over(0) ? 0 : L.find(over) ?? 0); } }
+    this.lift = this.first ? up : damp(this.lift, up, up > this.lift ? 7 : 2.4, dt); if (this.lift > 0.01) { by += this.lift; const n = dist / Math.hypot(bx - ax, by - ay, bz - az); bx = ax + (bx - ax) * n; by = ay + (by - ay) * n; bz = az + (bz - az) * n; }
     let f = 1;
     let hit = col.ray(ax, ay, az, bx, by, bz); for (const o of this.tall) hit = Math.min(hit, slab(o, ax, ay, az, bx, by, bz)); if (hit < 1) f = Math.max(0.12, hit - 0.35 / dist);
     for (let i = 1; i <= 6; i++) { const t = (i / 6) * f, x = lerp(ax, bx, t), z = lerp(az, bz, t), y = lerp(ay, by, t), gy = g.height(x, z) + 0.28; if (gy > y && gy - y > 1.2) { f = Math.max(0.12, t - 1 / 6); break; } }

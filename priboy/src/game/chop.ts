@@ -26,7 +26,9 @@ async function show(g: Game, v: Vehicle, T: number, step: (t: number, dt: number
     g.forceOut(); v.driver = -9; v.locked = true; v.lights = false; v.siren = false; v.blink = 0; v.body.place(C.x, C.z, F + 0.82, g.city.ground); const s = Math.sin(B.yaw), c = Math.cos(B.yaw); P.place(B.x + c * 0.95 + s * 0.2, B.z - s * 0.95 + c * 0.2, Math.atan2(C.x - B.x, C.z - B.z), g.W); P.busy = 'scene'; P.h.mode = 'talk'; for (const q of g.vehicles) if (q !== v && Math.hypot(q.x - C.x, q.z - C.z) < 6 && q.owned < 0 && q.role === 'parked') q.hidden = true;
     g.ui.tickers.add(tick); g.glows.add(lit); g.ui.root.classList.add('scene'); addEventListener('pointerdown', skip); addEventListener('keydown', skip);
   });
-  await end; await g.fade(() => { g.ui.tickers.delete(tick); g.glows.delete(lit); g.ui.root.classList.remove('scene'); removeEventListener('pointerdown', skip); removeEventListener('keydown', skip); g.dropVehicle(v); for (const q of [...g.vehicles]) if (q.hidden && q.role === 'parked') g.dropVehicle(q); P.busy = null; P.h.mode = 'free'; g.cam.yaw = P.yaw; });
+  await end; await g.fade(() => { g.ui.tickers.delete(tick); g.glows.delete(lit); g.ui.root.classList.remove('scene'); removeEventListener('pointerdown', skip); removeEventListener('keydown', skip); g.dropVehicle(v); for (const q of [...g.vehicles]) if (q.hidden && q.role === 'parked') g.dropVehicle(q); P.busy = null; P.h.mode = 'free';
+    // камера встаёт с той стороны, где за спиной героя свободно
+    const y = g.city.ground.height(P.x, P.z) + 1.5; let bf = -9; for (const o of [0, 0.7, -0.7, 1.3, -1.3, 2, -2, 3.1]) { const a = P.yaw + o, f = Math.min(...[-0.25, 0, 0.25].map((e) => g.city.col.ray(P.x, y, P.z, P.x - Math.sin(a + e) * 4.4, y + 0.8, P.z - Math.cos(a + e) * 4.4))) - Math.abs(o) * 0.05; if (f > bf) { bf = f; g.cam.yaw = a; } } g.cam.pitch = 0.2; g.cam.snap(); });
 }
 
 /** Заказ: волна свежей краски от багажника к капоту, искры, новые номера. */

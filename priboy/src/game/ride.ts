@@ -43,7 +43,7 @@ export class Ride {
   set(id: number, seat: number, why = '') {
     const g = this.g, P = g.player; if (!id) { if (this.on) this.out(why); else if (why) { g.ui.toast(why, 'info', 'car'); g.audio.sfx('locked'); } return; }
     if (P.car) { g.net.social.send({ t: 'ride', id: 0 }); return; } this.on = { id, seat }; this.lost = 0; g.cancel(); P.hold(null); P.busy = null; P.vx = P.vz = 0; P.down = 0; g.ui.closeAll(); const p = g.net.peers.get(id); if (p?.car) this.seat(p.car);
-    void g.fade(() => { if (!this.on) return; g.traffic.clear(); g.police.clear(); g.ui.mode('ride'); g.audio.radioOn(true); if (p) g.cam.yaw = p.yaw; }).then(() => { if (this.on && p) g.ui.toast(`Ты в машине: ${p.name}`, 'good', 'car'); });
+    void g.fade(() => { if (!this.on) return; g.traffic.clear(); g.police.clear(true); g.ui.mode('ride'); g.audio.radioOn(true); if (p) g.cam.yaw = p.yaw; }).then(() => { if (this.on && p) g.ui.toast(`Ты в машине: ${p.name}`, 'good', 'car'); });
   }
   private seat(v: Vehicle) { const h = this.g.player.h, s = seatAt(v.spec, v.vis.model, this.on!.seat); h.sit(v.group, s, s.mode); h.update(0.05, 0, true); }
   /** Просьба выйти. На ходу — со второго нажатия, и приземление будет жёстким. */

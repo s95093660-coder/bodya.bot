@@ -23,10 +23,10 @@ export interface HeistTag { id: string; x: number; y: number; k: number; note: s
 
 export class HeistHud {
   private ui: UI; private el: HTMLElement; private $: Record<string, HTMLElement> = {}; private cv: CanvasRenderingContext2D; private bars = new Float32Array(34); private head = 0; private acc = 0; private lv = 0; private money = 0; private marksEl = new Map<string, HTMLElement>(); private tagKey = ''; private ear: boolean; private w = 0; private low = 0; private lowT = 0; private tw = 200;
-  constructor(ui: UI, o: { name: string; ear: boolean; coins: number }) {
+  constructor(ui: UI, o: { name: string; ear: boolean; coins: number; day: boolean }) {
     this.ui = ui; this.ear = o.ear; this.el = el('div', 'hst', `
       <div class="hs-red" data-r="red"></div>
-      <div class="hs-l"><div class="hs-name">${ic('moon', 17)}<b>${esc(o.name)}</b></div><div class="hs-time"><b data-r="time"></b><i class="bar"><i data-r="tbar"></i></i></div></div>
+      <div class="hs-l"><div class="hs-name">${ic(o.day ? 'sun' : 'moon', 17)}<b>${esc(o.name)}</b></div><div class="hs-time"><b data-r="time"></b><i class="bar"><i data-r="tbar"></i></i></div></div>
       <div class="hs-c" data-r="c"><div class="hs-m">${ic(o.ear ? 'ear' : 'look', 20)}<canvas data-r="cv"></canvas><i class="hs-dot" data-r="hid" title="Укрытие">${ic('shield', 16)}</i></div><div class="hs-s" data-r="state"></div><div class="hs-al" data-r="al" hidden><span>Патруль у дверей через</span><b data-r="alT"></b></div></div>
       <div class="hs-r" data-r="bag"><div class="hs-sum"><b data-r="rub"></b><small data-r="kg"></small></div><div class="hs-sack">${ic('bag', 25)}<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19.500"/><circle data-r="ring" class="on" cx="22" cy="22" r="19.500" pathLength="100" stroke-dasharray="0 100"/></svg></div></div>
       <div class="hs-tag" data-r="tag" hidden></div>`);

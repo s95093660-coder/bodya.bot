@@ -277,7 +277,7 @@ export function house(k: Kit, x: number, z: number, yaw: number, lotW: number, l
   b.set({ layer: sl, kind: KIND.matte, color }); const gy = ry + rh * (1 - 0) - 0.05;
   b.triangle(G.v(hw, y + H - 0.02, hd), G.v(hw, y + H - 0.02, -hd), G.v(hw, gy, 0), [0, 0], [2, 0], [1, 1]); b.triangle(G.v(-hw, y + H - 0.02, -hd), G.v(-hw, y + H - 0.02, hd), G.v(-hw, gy, 0), [0, 0], [2, 0], [1, 1]);
   n.set({ layer: 'brick', kind: KIND.matte, color: '#d8a88e' }); k.lbox(n, G, hw * 0.5, ry + rh * 0.35, -hd * 0.35, 0.7, rh, 0.6);
-  n.set({ layer: 'wood', kind: KIND.matte, color: '#d9a066' }); k.lbox(n, G, 0, lo - 0.1, hd + 0.9, 3, y - lo + 0.1, 1.8); for (const q of [-1.35, 1.35]) n.beam(G.v(q, y, hd + 1.65), G.v(q, y + 2.35, hd + 1.65), 0.12);
+  n.set({ layer: 'wood', kind: KIND.matte, color: '#b39a80' }); k.lbox(n, G, 0, lo - 0.1, hd + 0.9, 3, y - lo + 0.1, 1.8); for (const q of [-1.35, 1.35]) n.beam(G.v(q, y, hd + 1.65), G.v(q, y + 2.35, hd + 1.65), 0.12);
   n.set({ layer: 'roofMetal', kind: KIND.matte, color: '#a8543a' }); n.quad(G.v(-1.7, y + 2.3, hd + 1.95), G.v(1.7, y + 2.3, hd + 1.95), G.v(1.7, y + 2.85, hd), G.v(-1.7, y + 2.85, hd)); n.quad(G.v(1.7, y + 2.27, hd + 1.95), G.v(-1.7, y + 2.27, hd + 1.95), G.v(-1.7, y + 2.82, hd), G.v(1.7, y + 2.82, hd), 0, 0, 1, 1, 0.5);
   k.solid(G, 0, 0, w + 0.2, d + 0.2, lo - 1, y + H + rh); k.footprint(G, w, d);
   // забор с проёмом под ворота

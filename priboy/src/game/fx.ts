@@ -84,19 +84,30 @@ export class Fx {
 }
 
 // ── Метки в мире ────────────────────────────────────────────────────────────
-const cylGeo = (() => { const p: number[] = [], q: number[] = [], ix: number[] = [], N = 28; for (let i = 0; i <= N; i++) { const a = (i / N) * TAU; for (const y of [0, 1]) { p.push(Math.cos(a), y, Math.sin(a)); q.push(i / N, y); } } for (let i = 0; i < N; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } const b = p.length / 3; p.push(-1, 0.03, -1, 1, 0.03, -1, 1, 0.03, 1, -1, 0.03, 1); q.push(-2, -2, 2, -2, 2, 2, -2, 2); ix.push(b, b + 2, b + 1, b, b + 3, b + 2); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aQ', new THREE.Float32BufferAttribute(q, 2)); g.setIndex(ix); return g; })();
+/** Форма метки: стенка (kind 0) и круг на земле (kind 1) из нескольких колец, чтобы ложиться по рельефу. */
+const RN = 36, RK = 6;
+const markShape = (() => {
+  const p: number[] = [], q: number[] = [], ix: number[] = []; for (let i = 0; i <= RN; i++) { const a = (i / RN) * TAU; for (const y of [0, 1]) { p.push(Math.cos(a), y, Math.sin(a)); q.push(i / RN, y, 0); } } for (let i = 0; i < RN; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+  const b = p.length / 3; for (let k = 0; k <= RK; k++) for (let i = 0; i <= RN; i++) { const a = (i / RN) * TAU, r = k / RK, x = Math.cos(a) * r, z = Math.sin(a) * r; p.push(x, 0, z); q.push(x, z, 1); } for (let k = 0; k < RK; k++) for (let i = 0; i < RN; i++) { const c = b + k * (RN + 1) + i, d = c + RN + 1; ix.push(c, c + 1, d, c + 1, d + 1, d); }
+  return { p: new Float32Array(p), q: new Float32Array(q), ix };
+})();
 /** Светящийся столб с кольцом на земле. */
 export class Marker {
-  mesh: THREE.Mesh; private u: { uCol: { value: THREE.Color }; uT: { value: number }; uA: { value: number } };
+  mesh: THREE.Mesh; private u: { uCol: { value: THREE.Color }; uT: { value: number }; uA: { value: number }; uH: { value: number }; uN: { value: number } }; private off: THREE.BufferAttribute; private key = '';
   x = 0; y = 0; z = 0; r = 1.5;
+  /** Высота земли: задаёт игра при запуске, общая для всех меток. */
+  static ground: ((x: number, z: number) => number) | null = null;
   constructor(color: string, r = 1.5, h = 1.6) {
-    this.u = { uCol: { value: new THREE.Color(color) }, uT: U.uTime, uA: { value: 1 } }; this.r = r;
-    this.mesh = new THREE.Mesh(cylGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: this.u,
-      vertexShader: 'attribute vec2 aQ;varying vec2 vQ;void main(){vQ=aQ;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'varying vec2 vQ;uniform vec3 uCol;uniform float uT,uA;void main(){float a;if(vQ.x<-1.5||vQ.y<-.01||vQ.x>1.01||vQ.y>1.01||abs(vQ.x)+abs(vQ.y)>2.02){vec2 q=vQ*.5;float d=length(q);a=smoothstep(.06,.0,abs(d-.93))*.9+smoothstep(1.,.2,d)*.10+smoothstep(.05,0.,abs(d-fract(uT*.6)))*.3*step(d,.93);if(d>1.)discard;}else{float y=vQ.y;a=pow(1.-y,2.2)*.62*(.8+.2*sin(uT*3.+vQ.x*37.7));}gl_FragColor=vec4(uCol*1.5,a*uA);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
+    this.u = { uCol: { value: new THREE.Color(color) }, uT: U.uTime, uA: { value: 1 }, uH: { value: h }, uN: U.uNight }; this.r = r; const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(markShape.p, 3)); geo.setAttribute('aQ', new THREE.BufferAttribute(markShape.q, 3)); this.off = new THREE.BufferAttribute(new Float32Array(markShape.p.length / 3), 1); geo.setAttribute('aY', this.off); geo.setIndex(markShape.ix);
+    this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: this.u, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8,
+      vertexShader: 'attribute vec3 aQ;attribute float aY;uniform float uH;varying vec3 vQ;void main(){vQ=aQ;gl_Position=projectionMatrix*modelViewMatrix*vec4(position.x,position.y+aY/uH,position.z,1.);}',
+      fragmentShader: 'varying vec3 vQ;uniform vec3 uCol;uniform float uT,uA,uN;void main(){float a;if(vQ.z>.5){float d=length(vQ.xy);a=smoothstep(.06,.0,abs(d-.93))*.9+smoothstep(1.,.2,d)*.10+smoothstep(.05,0.,abs(d-fract(uT*.6)))*.3*step(d,.93);}else a=pow(1.-vQ.y,2.2)*.62*(.8+.2*sin(uT*3.+vQ.x*37.7));gl_FragColor=vec4(uCol*(1.5-.75*uN),a*uA);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
     this.mesh.scale.set(r, h, r); this.mesh.renderOrder = 4; this.mesh.visible = false;
   }
-  set(x: number, y: number, z: number, r = this.r, h?: number) { this.x = x; this.y = y; this.z = z; this.r = r; this.mesh.position.set(x, y + 0.03, z); this.mesh.scale.set(r, h ?? this.mesh.scale.y, r); this.mesh.visible = true; }
+  set(x: number, y: number, z: number, r = this.r, h?: number) {
+    this.x = x; this.y = y; this.z = z; this.r = r; const H = h ?? this.mesh.scale.y; this.u.uH.value = H; this.mesh.position.set(x, y + 0.04, z); this.mesh.scale.set(r, H, r); this.mesh.visible = true;
+    const key = `${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)},${r.toFixed(2)}`, G = Marker.ground; if (key === this.key || !G) return; this.key = key; const a = this.off.array as Float32Array, p = markShape.p; for (let i = 0; i < a.length; i++) { const d = G(x + p[i * 3] * r, z + p[i * 3 + 2] * r) - y; a[i] = Math.abs(d) < 0.9 ? d : 0; } this.off.needsUpdate = true;
+  }
   color(c: string) { this.u.uCol.value.set(c); }
   hide() { this.mesh.visible = false; }
 }

@@ -27,12 +27,13 @@ export class Police {
   }
   get stars() { return this.heat < 0.9 ? 0 : Math.min(5, Math.floor(this.heat + 0.1)); }
   add(n: number, why: string) { if (this.g.immune || this.g.inRace) return; const s0 = this.stars; this.heat = Math.min(5, this.heat + n); if (this.stars > s0) { this.g.ui.toast(why, 'bad', 'siren'); this.g.audio.sfx('wanted'); this.unseen = 0; this.lx = this.g.px; this.lz = this.g.pz; } }
-  clear() { this.heat = 0; this.arrest = 0; while (this.units.length) this.drop(this.units[0]); }
+  /** silent: розыск закончился задержанием, а не побегом. */
+  clear(silent = false) { if (silent && this.shown) { this.shown = 0; this.g.ui.wanted(0); } this.heat = 0; this.arrest = 0; while (this.units.length) this.drop(this.units[0]); }
   private drop(u: Unit) { u.off?.dispose(); u.v.dispose(); const i = this.units.indexOf(u); if (i >= 0) this.units.splice(i, 1); }
 
   update(dt: number) {
     const g = this.g, px = g.px, pz = g.pz, st = this.stars; this.flash = Math.max(0, this.flash - dt * 4); this.speedCams(dt);
-    if (st !== this.shown) { this.shown = st; g.ui.wanted(st); if (!st) { g.ui.toast('Ты оторвался. Розыск снят', 'good', 'check'); g.audio.sfx('ok'); } }
+    if (st !== this.shown) { this.shown = st; g.ui.wanted(st); if (!st) { g.ui.toast('Хвост сброшен, розыск снят', 'good', 'check'); g.audio.sfx('ok'); } }
     let seen = false;
     for (let i = this.units.length - 1; i >= 0; i--) { const u = this.units[i]; if (this.unit(u, dt, st, px, pz)) seen = true; const d = Math.hypot(u.v.x - px, u.v.z - pz); if ((d > 260 || (st === 0 && (d > 70 || (u.far += dt) > 14))) && !g.visible(u.v.x, u.v.z, 2)) this.drop(u); else if (u.v.hp <= 0 && d > 60) this.drop(u); }
     if (seen) { this.unseen = 0; this.lx = px; this.lz = pz; } else this.unseen += dt;

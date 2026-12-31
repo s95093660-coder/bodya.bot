@@ -4,7 +4,8 @@ import { BIZ, CAR_PRICE, HOMES, JOBS, SHELLS } from '../../shared/catalog';
 import type { Look } from '../../shared/wardrobe';
 import { Human, type Mode } from '../entities/rig';
 import { KIND_COLOR, type IconName } from '../ui/icons';
-import { dampAngle, wrapPi } from '../core/math';
+import { dampAngle, smooth, wrapPi } from '../core/math';
+import { U } from '../world/materials';
 import { CAST, LINES } from './cast';
 import { Marker, PoiSign } from './fx';
 import type { Game, Interact } from './game';
@@ -30,6 +31,8 @@ export class Places {
       const n: Npc = { id, name: c.name, h: null, look: c.look, x: q.x, z: q.z, y, yaw, home: yaw, mode: c.mode ?? 'free', said: 0, talk: () => (c.job ? ui.openJob(c.job) : id === 'nadya' ? ui.open('work') : this.chat(n)) };
       this.npcs.push(n); this.list.push({ x: q.x, z: q.z, y, r: 2.3, label: c.name, icon: 'chat', run: () => n.talk(), pr: 0.05, on: () => n.on?.() ?? true });
     }
+    // ночью у каждого, с кем можно поговорить, горит свой огонёк: иначе в тёмном дворе человека не найти
+    g.glows.add((L) => { const k = smooth(0.25, 0.7, U.uNight.value); if (k > 0.05) for (const n of this.npcs) if (n.h?.root.visible && Math.hypot(n.x - g.px, n.z - g.pz) < 45) L.add(n.x + Math.sin(n.yaw) * 0.8, n.z + Math.cos(n.yaw) * 0.8, 4.4, [1, 0.84, 0.6], 0.6 * k, 2.6); });
     // ракушки
     const pos: number[] = [], nor: number[] = [], col: number[] = [], N = 9, R = 0.3; for (let i = 0; i < N; i++) for (const back of [0, 1]) { const a = (i / N) * Math.PI, b = ((i + 1) / N) * Math.PI, rr = (q: number) => R * (0.92 + 0.08 * Math.cos(q * N * 2)); const V = [[0, 0.02, 0], [Math.cos(a) * rr(a), Math.sin(a) * rr(a), 0.07], [Math.cos(b) * rr(b), Math.sin(b) * rr(b), 0.07]]; if (back) V.reverse(); for (const v of V) { pos.push(v[0], v[1], v[2] * (back ? 0.3 : 1)); nor.push(0, 0.3, back ? -1 : 1); const t = i % 2 ? 1 : 0.82; col.push(1.0 * t, 0.62 * t, 0.5 * t); } }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); this.shells = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#5a2a1c' }), SHELLS); this.shells.frustumCulled = false; g.gfx.scene.add(this.shells);

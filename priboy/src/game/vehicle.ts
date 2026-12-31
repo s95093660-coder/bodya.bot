@@ -47,7 +47,7 @@ export class Vehicle {
     this.vis = new CarVisual(this.spec, { paint: style.paint ?? this.spec.color, plate: style.plate ?? randomPlate(), ...style, look: { livery, ...style.look } });
     this.group.rotation.order = 'YXZ'; this.group.add(this.vis.mesh);
     beams(); this.beam = new THREE.Mesh(beamGeo!, beamMat!); this.beam.position.z = this.spec.L / 2; this.beam.renderOrder = 3; this.beam.visible = false; if (this.spec.cls === 'moto') this.beam.scale.x = 0.5;
-    let h = haloCache.get(id); if (!h) { h = halos(this.spec, this.vis.model); haloCache.set(id, h); } sprMat ??= makeGlowMaterial('sprite'); this.halo = new THREE.Mesh(h, sprMat); this.halo.renderOrder = 6; this.halo.visible = false;
+    let h = haloCache.get(id); if (!h) { h = halos(this.spec, this.vis.model); haloCache.set(id, h); } sprMat ??= makeGlowMaterial('lamp'); this.halo = new THREE.Mesh(h, sprMat); this.halo.renderOrder = 6; this.halo.visible = false;
     this.group.add(this.beam, this.halo);
   }
   get x() { return this.body.x; } get z() { return this.body.z; } get y() { return this.body.y; }

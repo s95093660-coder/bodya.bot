@@ -130,7 +130,7 @@ export class Thief {
   /** Задержали с поличным: штраф, конфискация, судимость и снимок на память. */
   async busted(st: number, why: string, inFade?: () => void) {
     const g = this.g, P = g.player, T = g.save.thief, had = [...T.bag], ord = !!T.ord, look = g.save.look; g.jobs.stop(); let r = { rub: 0 } as { rub?: number };
-    await g.fade(() => { inFade?.(); const v = P.car; g.forceOut(); if (v && v !== g.own) { if (v === this.mark) this.mark = null; g.dropVehicle(v); } g.police.clear(); r = g.act({ t: 'bust', st }, true); const p = g.city.poi.police; g.teleport(p.x, p.z, p.yaw); P.busy = null; P.h.mode = 'free'; });
+    await g.fade(() => { inFade?.(); const v = P.car; g.forceOut(); if (v && v !== g.own) { if (v === this.mark) this.mark = null; g.dropVehicle(v); } g.police.clear(true); r = g.act({ t: 'bust', st }, true); const p = g.city.poi.police; g.teleport(p.x, p.z, p.yaw); P.busy = null; P.h.mode = 'free'; });
     if (this.mark && ord) { this.mark.keep = false; if (!this.mark.hot) g.dropVehicle(this.mark); this.mark = null; } g.goal = null; g.ui.objective(null); const i = await mugshot(g.ui, { look, why, fine: -(r.rub ?? 0), had, ord, rec: g.save.thief.rec }); if (i === 1) { const p = g.city.poi.work; g.waypoint(p.x, p.z, 'Адвокат в центре занятости', 'doc'); } void g.ad();
   }
   /** Есть ли с чем взять: сумка с добычей, заказ или чужая машина под нами. */

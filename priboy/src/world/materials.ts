@@ -462,7 +462,7 @@ export function makeCharMaterial(tex: { color: { value: THREE.Texture | null }; 
 }
 
 /** Аддитивные пятна света от фонарей и фар: дешёвая замена десяткам настоящих источников. */
-export function makeGlowMaterial(kind: 'pool' | 'sprite' | 'beam'): THREE.ShaderMaterial {
+export function makeGlowMaterial(kind: 'pool' | 'sprite' | 'beam' | 'lamp'): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -478,6 +478,11 @@ export function makeGlowMaterial(kind: 'pool' | 'sprite' | 'beam'): THREE.Shader
            uniform float uNight,uGain,uFogDen;
            void main(){ vQ=aQ; vec4 mv=viewMatrix*modelMatrix*vec4(position,1.); float d=length(mv.xyz);
              mv.xy+=aQ*aSize*(1.+d*.004)*(.35+.65*uNight); mv.z+=.35; vC=aCol*uNight*uGain; vF=exp(-pow(d*uFogDen,1.22)*1.2); gl_Position=projectionMatrix*mv; }`
+        : kind === 'lamp' // фары и стоп-сигналы: светят вперёд, сбоку ореол слабее, вблизи почти не виден
+        ? `attribute vec3 aCol;attribute float aSize;attribute vec2 aQ;varying vec2 vQ;varying vec3 vC;varying float vF;
+           uniform float uNight,uGain,uFogDen;
+           void main(){ vQ=aQ; vec4 wp=modelMatrix*vec4(position,1.),mv=viewMatrix*wp; float d=length(mv.xyz),f=smoothstep(-.1,.9,dot(normalize(mat3(modelMatrix)*vec3(0.,0.,sign(position.z))),normalize(cameraPosition-wp.xyz))),n=smoothstep(4.,24.,d);
+             mv.xy+=aQ*aSize*(1.+d*.004)*(.35+.65*uNight)*(.5+.5*n)*(.55+.45*f); mv.z+=.2+.15*n; vC=aCol*uNight*uGain*(.16+.84*f)*(.6+.4*n); vF=exp(-pow(d*uFogDen,1.22)*1.2); gl_Position=projectionMatrix*mv; }`
         : `attribute vec3 aCol;attribute vec2 aQ;varying vec2 vQ;varying vec3 vC;varying float vF;uniform float uNight,uGain,uFogDen;
            void main(){ vQ=aQ; vec4 mv=viewMatrix*modelMatrix*vec4(position,1.); float d=length(mv.xyz); vC=aCol*uNight*uGain${kind === 'pool' && GFX.level > 0 ? '*smoothstep(70.,105.,d)*.55' : ''}; vF=exp(-pow(d*uFogDen,1.22)*1.2); gl_Position=projectionMatrix*mv; }`,
     fragmentShader:
