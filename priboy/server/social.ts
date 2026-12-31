@@ -120,7 +120,7 @@ export class Social {
     this.presence(c, 'off');
     const t = this.team.get(c.player);
     if (!t) return;
-    this.raceOut(t, c.player, 'потерял связь');
+    this.raceOut(t, c.player, 'связь пропала');
     this.sendTeam(t);
   }
   /** Сервер перестал ждать игрока. */
@@ -395,7 +395,7 @@ export class Social {
     const o = this.on(c.host);
     c.host = 0;
     if (!o) return;
-    this.tip(o, `${c.save!.name} пришёл по твоей ссылке`, 'good', 'gift');
+    this.tip(o, `${c.save!.name} уже здесь: ссылка сработала`, 'good', 'gift');
     if (o.room === c.room && this.size(o.player) < TEAM_MAX && !this.team.has(c.player)) this.enlist(o.player, c, now);
   }
   /** Приведённый друг освоился — награда обоим. */
@@ -407,7 +407,7 @@ export class Social {
     const n = hub.db.invitePaid(c.player, host);
     const name = c.save!.name;
     const row = hub.db.byId(host);
-    hub.gift(c.player, GUEST_GIFT.rub, GUEST_GIFT.pearl, 'Пришёл по приглашению друга');
+    hub.gift(c.player, GUEST_GIFT.rub, GUEST_GIFT.pearl, 'Приглашение друга');
     this.tip(c, `Подарок за приход по приглашению: ${GUEST_GIFT.rub} ₽ и ${GUEST_GIFT.pearl} жемчужин`, 'good', 'gift');
     if (!row || n > INVITES) return;
     hub.gift(host, HOST_GIFT.rub, HOST_GIFT.pearl, `Привёл друга: ${name}`);
@@ -497,7 +497,7 @@ export class Social {
   private quit(player: number) {
     const t = this.team.get(player);
     if (!t) return;
-    this.raceOut(t, player, 'вышел из команды');
+    this.raceOut(t, player, 'выход из команды');
     t.l = t.l.filter((id) => id !== player);
     this.team.delete(player);
     this.on(player)?.send({ t: 'team', lead: 0, l: [] });
@@ -512,7 +512,7 @@ export class Social {
       return;
     }
     if (t.lead === player) t.lead = t.l.find((id) => this.on(id)) ?? t.l[0];
-    for (const id of t.l) if (name) this.tip(this.on(id), `${name} вышел из команды`, 'info');
+    for (const id of t.l) if (name) this.tip(this.on(id), `${name} больше не в команде`, 'info');
     this.sendTeam(t);
   }
   /** Метка на карте, которую видит вся команда. */
@@ -642,12 +642,12 @@ export class Social {
       for (const id of r.run) if (id !== c.player) this.on(id)?.send({ t: 'trace', do: 'at', id: c.player, k: Math.round(num(m.k) * 10) / 10 });
     } else if (m.do === 'fin' && r.run.delete(c.player)) {
       const R = RACES.find((q) => q.id === r.id)!;
-      if (c.guard.raceDone(R.id, now)) return all({ t: 'trace', do: 'off', id: c.player, why: 'не прошёл трассу' });
+      if (c.guard.raceDone(R.id, now)) return all({ t: 'trace', do: 'off', id: c.player, why: 'трасса не пройдена' });
       r.fin.push(c.player);
       c.guard.place = r.fin.length;
       all({ t: 'trace', do: 'fin', id: c.player, place: r.fin.length, ms: Math.max(0, now - r.at) });
       if (!r.run.size) t.race = null;
-    } else if (m.do === 'off') this.raceOut(t, c.player, 'сошёл с дистанции');
+    } else if (m.do === 'off') this.raceOut(t, c.player, 'сход с дистанции');
   }
   private raceGo(t: Team, now: number) {
     const r = t.race!;

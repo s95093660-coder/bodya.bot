@@ -2,12 +2,13 @@
 import * as THREE from 'three';
 import type { LampField } from '../world/fields';
 import { dressEngine } from './engine';
-import { clamp, damp, smooth, wrapPi } from '../core/math';
+import { clamp, damp, rng, smooth, wrapPi } from '../core/math';
 import { B } from '../entities/human';
 import { Human } from '../entities/rig';
 import { SPEC, type Livery } from '../entities/carspec';
 import type { CarStyle } from '../entities/carvisual';
 import { CAR_PRICE, repairCost } from '../../shared/catalog';
+import { hourAt } from '../../shared/climate';
 import type { Action, OwnedCar, Result } from '../../shared/economy';
 import type { Look } from '../../shared/wardrobe';
 import { Audio } from '../audio/audio';
@@ -31,6 +32,7 @@ import { Places } from './places';
 import { Player } from './player';
 import { Police } from './police';
 import { Races } from './races';
+import { Ride } from './ride';
 import { Story } from './story';
 import { Store } from './store';
 import { Studio } from './studio';
@@ -44,13 +46,13 @@ export interface Goal { x: number; z: number; label: string; icon?: string; r?: 
 
 export class Game {
   gfx: Gfx; city!: City; W!: World; input = new Input(); cam: CamRig; fx = new Fx(); player!: Player; store: Store; ui: UI; audio: Audio; net!: Net;
-  traffic!: Traffic; peds!: Peds; police!: Police; jobs!: Jobs; story!: Story; races!: Races; places!: Places; heist!: Heist; thief!: Thief; crew = new Crew(); private crewCars: Vehicle[] = [];
+  traffic!: Traffic; peds!: Peds; police!: Police; jobs!: Jobs; story!: Story; races!: Races; places!: Places; heist!: Heist; thief!: Thief; /** поездки пассажиром */ ride!: Ride; crew = new Crew(); private crewCars: Vehicle[] = [];
   /** Все машины вне трафика: своя, рабочая, припаркованные, брошенные. */
   vehicles: Vehicle[] = []; own: Vehicle | null = null;
   time = 0; paused = false; immune = false; inRace = false; running = false; started = false;
   /** Временные точки взаимодействия (работы, сюжет). */
   extra: Interact[] = []; goal: Goal | null = null; way: Goal | null = null; marker = new Marker('#ff5a3c', 2); studio!: Studio; private lastT = 0; private raf = 0; private skip = false;
-  prompt: Interact | null = null; blobs: Blob[] = []; /** Подвижный свет сцен: огонь, лампы бокса. Вызывается каждый кадр. */ glows = new Set<(L: LampField) => void>(); private carBlobs: Blob[] = []; private saveT = 0; private kmAcc = 0; private weatherT = 200; private parkT = 0; private parkUsed = new Map<number, Vehicle>(); private stealT = 0;
+  prompt: Interact | null = null; blobs: Blob[] = []; /** Подвижный свет сцен: огонь, лампы бокса. Вызывается каждый кадр. */ glows = new Set<(L: LampField) => void>(); private carBlobs: Blob[] = []; private saveT = 0; private kmAcc = 0; private parkT = 0; private parkUsed = new Map<number, Vehicle>(); /** места, откуда машину угнали: до следующей смены стоянки пусты */ private parkGone = new Map<number, number>(); private stealT = 0;
   doingK = 0; private doing: { t: number; T: number; label: string; ok: (v: boolean) => void; move: boolean; x: number; z: number } | null = null;
   private fadeP: Promise<void> | null = null; hitCool = 0; private crashSnd = 0; private lastDrive: Drive = { ...IDLE }; private camT: CamTarget = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, car: null, moving: false }; private stallT = 0; hour0 = 0;
 
@@ -65,7 +67,7 @@ export class Game {
   async init(step: (k: number, l: string) => void) {
     await this.gfx.init(step); const c = (this.city = this.gfx.city); this.W = { ground: c.ground, col: c.col, wet: 0 }; const S = this.gfx.scene;
     S.add(this.fx.root, this.marker.mesh); this.studio = new Studio(this); this.player = new Player(this.save.look); S.add(this.player.h.root);
-    this.traffic = new Traffic(S, c, this.W); this.peds = new Peds(S, c, this.W); this.police = new Police(this); this.places = new Places(this); this.jobs = new Jobs(this); this.races = new Races(this); this.story = new Story(this); this.net = new Net(this); this.heist = new Heist(this); this.thief = new Thief(this);
+    this.traffic = new Traffic(S, c, this.W); this.peds = new Peds(S, c, this.W); this.police = new Police(this); this.places = new Places(this); this.jobs = new Jobs(this); this.races = new Races(this); this.ride = new Ride(this); this.story = new Story(this); this.net = new Net(this); this.heist = new Heist(this); this.thief = new Thief(this);
     this.traffic.onHonk = (x, z) => this.audio.at('honk', x, z);
     this.applySettings(); this.input.attach(this.gfx.r.domElement); this.input.onGesture = () => this.audio.unlock();
     this.player.place(c.spawn.x, c.spawn.z, c.spawn.yaw, this.W); this.cam.yaw = c.spawn.yaw; this.cam.snap();
@@ -75,8 +77,12 @@ export class Game {
     addEventListener('resize', () => this.gfx.resize()); document.addEventListener('visibilitychange', () => { if (document.hidden) { this.audio.suspend(true); this.store.save(true); } else { this.lastT = 0; this.audio.suspend(this.ui.adOpen); } });
     addEventListener('pagehide', () => this.syncCar(true)); this.gfx.onSlow = () => { if (this.store.set.auto && this.gfx.quality !== 'low') { const n = this.gfx.quality === 'ultra' ? 'high' : this.gfx.quality === 'high' ? 'medium' : 'low'; this.setQuality(n); } };
   }
-  /** Игровое время одинаково у всех: сутки = 26 минут. */
-  clockHour() { return ((this.store.now() / 1560000) * 24) % 24; }
+  /** Игровое время одинаково у всех на сервере: сутки = 26 минут. */
+  clockHour() { const now = this.store.now(); return this.net ? this.net.social.hour(now) : hourAt(now, 0); }
+  /** Часы, погода и поток машин нынешнего сервера. hard — сразу, под затемнением. */
+  climate(hard: boolean) {
+    const E = this.gfx.env, s = this.net.social; this.traffic.density = s.cars; if (s.cars === 0) this.traffic.clear(); if (this.save.made && this.save.story > 3) { E.setWeather(s.sky(this.store.now()), hard); if (hard) E.hour = this.clockHour(); }
+  }
   applySettings() { const s = this.store.set; this.cam.sens = s.sens; this.cam.invert = s.invert; this.cam.autoAlign = s.autoAlign; this.audio.volumes(s.music, s.sfx); this.ui.applySettings(); }
   setQuality(q: Quality) { this.gfx.setQuality(q); this.store.set.quality = q; this.store.saveSettings(); this.peds.target = this.gfx.q.peds; this.traffic.target = this.gfx.q.cars; this.fx.density = this.gfx.q.fx; this.police.max = q === 'low' ? 3 : 5; this.crew.max = q === 'low' ? 3 : q === 'medium' ? 5 : 8; }
 
@@ -93,12 +99,12 @@ export class Game {
     if (this.heist.on) { this.time += dt; this.hitCool = Math.max(0, this.hitCool - dt); this.heist.tick(dt); this.audio.update(dt); return; }
     this.time += dt; const I = this.input, P = this.player; I.enabled = !this.ui.modal && !this.fadeP && (!this.cam.cine || this.places.riding); I.update(dt); this.hitCool = Math.max(0, this.hitCool - dt); this.crashSnd = Math.max(0, this.crashSnd - dt);
     this.actions(); this.gather();
-    if (P.car) this.drive(dt); else this.walk(dt);
+    if (!this.ride.on) { if (P.car) this.drive(dt); else this.walk(dt); }
     this.others(dt); const cy = this.cam.yaw, cx = this.cam.cam.position.x, cz = this.cam.cam.position.z, H = this.gfx.env.hour;
     { const S = this.traffic.sirens; S.length = 0; for (const v of this.vehicles) if (v.siren) S.push({ x: v.x, z: v.z, yaw: v.body.yaw, v: v.body.speed }); for (const u of this.police.units) if (u.v.siren) S.push({ x: u.v.x, z: u.v.z, yaw: u.v.body.yaw, v: u.v.body.speed }); }
-    if (!this.races.closed) this.traffic.update(dt, this.px, this.pz, cx, cz, cy, this.blobs, H); this.peds.stay = this.races.closed; this.peds.update(dt, cx, cz, cy, this.carBlobs, H, this.gfx.env.wet); this.police.update(dt); this.contacts();
-    this.jobs.update(dt); this.races.update(dt); this.story.update(dt); this.places.update(dt); this.thief.update(dt); this.net.update(dt); this.progress(dt); this.interact(); this.parked(dt); this.world(dt);
-    const c = P.car, T = this.camT; T.x = this.px; T.y = this.py; T.z = this.pz; T.moving = P.speed > 0.5; if (c) { T.yaw = c.body.yaw; T.speed = c.body.speed; T.car = { L: c.spec.L, H: c.spec.H, vyaw: c.body.speed > 3 ? Math.atan2(c.body.vx, c.body.vz) : c.body.yaw, rev: c.body.vf < -1 }; } else { T.yaw = P.yaw; T.speed = P.speed; T.car = null; }
+    const rode = !!this.ride.on; if (!this.races.closed && !rode) this.traffic.update(dt, this.px, this.pz, cx, cz, cy, this.blobs, H); this.peds.stay = this.races.closed || rode; this.peds.update(dt, cx, cz, cy, this.carBlobs, H, this.gfx.env.wet); if (!rode) { this.police.update(dt); this.contacts(); }
+    this.jobs.update(dt); this.races.update(dt); this.story.update(dt); this.places.update(dt); this.thief.update(dt); this.net.update(dt); this.ride.update(dt); this.progress(dt); this.interact(); this.parked(dt); this.world(dt);
+    const c = P.car ?? this.ride.car, T = this.camT; T.x = this.px; T.y = this.py; T.z = this.pz; T.moving = P.speed > 0.5; if (c) { T.yaw = c.body.yaw; T.speed = c.body.speed; T.car = { L: c.spec.L, H: c.spec.H, vyaw: c.body.speed > 3 ? Math.atan2(c.body.vx, c.body.vz) : c.body.yaw, rev: c.body.vf < -1 }; } else { T.yaw = P.yaw; T.speed = P.speed; T.car = null; }
     this.cam.tall.length = 0; if (!c) for (const v of this.allCars()) if (v.spec.H > 2.2 && Math.abs(v.x - this.px) < 13 && Math.abs(v.z - this.pz) < 13) this.cam.tall.push({ x: v.x, y: v.y, z: v.z, yaw: v.body.yaw, W: v.spec.W, L: v.spec.L, H: v.spec.H }); this.cam.update(dt, T, I.enabled ? I.lookX : 0, I.enabled ? I.lookY : 0, I.enabled ? I.zoom : 0, this.city.col, this.city.ground);
     this.sync(dt); this.fx.update(dt); this.audio.update(dt); this.ui.frame(dt); I.end();
   }
@@ -106,7 +112,8 @@ export class Game {
 
   private actions() {
     const I = this.input, P = this.player, U0 = this.ui; if (I.raw('pause')) U0.back(); if (I.hit('map')) U0.open('map'); if (I.hit('phone')) U0.open('phone'); if (I.hit('chat')) U0.openChat();
-    if (I.hit('camera')) { this.cam.mode = (this.cam.mode + 1) % (P.car ? 3 : 2); this.cam.snap(); }
+    if (I.hit('camera')) { this.cam.mode = (this.cam.mode + 1) % (P.car || this.ride.on ? 3 : 2); this.cam.snap(); }
+    if (this.ride.on) { if (I.hit('use') || I.hit('exit')) this.ride.leave(); if (I.hit('radio')) this.audio.nextStation(); I.hit('hit'); return; }
     if (I.hit('use')) { if (P.busy === 'fish') this.jobs.use(); else if (this.prompt) this.prompt.run(); else if (P.car) this.leaveCar(); }
     if (I.hit('exit')) { if (P.car) this.leaveCar(); else { const v = this.nearCar(3.4); if (v) this.enterAny(v); } }
     if (P.car) { if (I.hit('radio')) this.audio.nextStation(); if (I.hit('lights')) { P.car.lights = !P.car.lights; this.audio.sfx('click'); } if (I.hit('siren') && P.car.vis.style.look?.livery && ['police', 'ambulance', 'fire'].includes(P.car.vis.style.look.livery)) P.car.siren = !P.car.siren; P.car.horn = I.down('horn') ? 1 : 0; }
@@ -166,7 +173,7 @@ export class Game {
     this.enter(v);
   }
   enter(v: Vehicle) {
-    const P = this.player; P.car = v; v.driver = 1; v.body.hand = false; if (v.role === 'parked' && v.owned >= 0) v.role = 'player'; this.audio.sfx('door'); this.cam.snapSoft(); P.vx = P.vz = 0; for (const [k, q] of this.parkUsed) if (q === v) this.parkUsed.delete(k);
+    if (this.ride.on) this.ride.leave(true); const P = this.player; P.car = v; v.driver = 1; v.body.hand = false; if (v.role === 'parked' && v.owned >= 0) v.role = 'player'; this.audio.sfx('door'); this.cam.snapSoft(); P.vx = P.vz = 0; for (const [k, q] of this.parkUsed) if (q === v) { this.parkUsed.delete(k); this.parkGone.set(k, this.parkSlot()); }
     P.h.sit(v.group, v.vis.model, v.spec.cls === 'moto' ? 'moto' : 'seat'); this.crew.out(v);
     this.ui.mode('car'); if (v.fuel < 0.12) this.ui.toast('Бак почти пуст. Заправка отмечена на карте', 'info', 'fuel'); this.audio.radioOn(true); this.story.on('enter', v.spec.id);
   }
@@ -176,7 +183,7 @@ export class Game {
     let p = x === undefined ? null : { x, z: z! }; if (!p) for (const s of [1, -1]) { const d = v.door(s); if (this.city.col.free(d.x, d.z, 0.32) && Math.abs(this.city.ground.height(d.x, d.z) - v.y) < 1) { p = d; break; } } if (!p) { const b = v.body, L = v.spec.L / 2 + 0.7; p = { x: b.x - Math.sin(b.yaw) * L, z: b.z - Math.cos(b.yaw) * L }; }
     P.place(p.x, p.z, v.body.yaw, this.W); this.cam.snapSoft(); this.ui.mode('foot'); if (v === this.own) this.syncCar(); this.jobs.left(v); this.story.on('leave', v.spec.id);
   }
-  forceOut() { if (this.player.car) this.exitTo(); this.player.busy = null; if (this.doing) this.endDoing(false); }
+  forceOut() { if (this.ride?.on) this.ride.leave(true); if (this.player.car) this.exitTo(); this.player.busy = null; if (this.doing) this.endDoing(false); }
 
   // ── Своя машина ───────────────────────────────────────────────────────────
   styleOf(c: OwnedCar): Partial<CarStyle> { return { paint: c.paint, plate: c.plate, neon: c.neon || undefined, finish: c.fin, wrap: c.wrap, wrapCol: c.wrapC || undefined, look: { rim: c.rim, spoiler: c.spoiler, tint: c.tint / 2, livery: 'none' } }; }
@@ -206,7 +213,7 @@ export class Game {
   private gather() {
     const B0 = this.blobs, C0 = this.carBlobs, P = this.player; B0.length = 0; C0.length = 0; const push = (v: Vehicle, tr: boolean) => { const b = v.body, q = b.circles(), s = Math.sin(b.yaw), c = Math.cos(b.yaw), sp = b.speed; for (const o of q.o) B0.push({ x: b.x + s * o, z: b.z + c * o, r: q.r, id: v.id, v: sp, vx: b.vx, vz: b.vz, tr }); C0.push({ x: b.x, z: b.z, r: 1, id: v.id, v: sp, vx: b.vx, vz: b.vz, tr }); };
     for (const v of this.vehicles) push(v, false); for (const u of this.police.units) push(u.v, false); for (const r of this.races.rivals) push(r.v, false); for (const c of this.traffic.cars) push(c.v, true);
-    if (!P.car && this.city.ground.surf(P.x, P.z) === SURF.asphalt) B0.push({ x: P.x, z: P.z, r: 0.5, id: -1, v: P.speed, vx: P.vx, vz: P.vz, ped: true }); for (const p of this.peds.list) if (p.crossing || p.st === 'down' || this.city.ground.surf(p.x, p.z) === SURF.asphalt) B0.push({ x: p.x, z: p.z, r: 0.5, id: p.id, v: p.v, vx: 0, vz: 0, ped: true }); this.net.blobs(B0, C0);
+    if (!P.car && !this.ride.on && this.city.ground.surf(P.x, P.z) === SURF.asphalt) B0.push({ x: P.x, z: P.z, r: 0.5, id: -1, v: P.speed, vx: P.vx, vz: P.vz, ped: true }); for (const p of this.peds.list) if (p.crossing || p.st === 'down' || this.city.ground.surf(p.x, p.z) === SURF.asphalt) B0.push({ x: p.x, z: p.z, r: 0.5, id: p.id, v: p.v, vx: 0, vz: 0, ped: true }); this.net.blobs(B0, C0);
   }
   private others(dt: number) {
     const me = this.player.car; for (let i = this.vehicles.length - 1; i >= 0; i--) { const v = this.vehicles[i]; if (v === me || v.driver === -9) continue; const b = v.body, d = Math.hypot(v.x - this.px, v.z - this.pz); if (b.speed > 0.03 || b.impact > 0 || !b.grounded || Math.abs(b.w) > 0.02) { b.step(dt, { ...IDLE, hand: b.speed < 2, brk: b.speed > 0.4 ? 0.35 : 0 }, this.W); const q = b.takeImpact(); if (q > 5) v.damage(q * 0.5); }
@@ -230,23 +237,30 @@ export class Game {
   async ad() { if (!platform.realAds || this.save.vip > this.store.now() || this.save.story < 4) return; this.audio.suspend(true); this.paused = true; try { await platform.interstitial(); } finally { this.paused = false; this.lastT = 0; this.audio.suspend(false); } }
 
   private interact() {
-    const P = this.player; let best: Interact | null = null, bs = 1e9; const inCar = !!P.car; if (!P.busy && !this.doing && !this.fadeP && P.down <= 0 && !this.races.active) for (const L of [this.extra, this.places.list]) for (const i of L) { if (inCar ? !i.car : i.foot === false) continue; const d = Math.hypot(i.x - this.px, i.z - this.pz); if (d > i.r || Math.abs(i.y - this.py) > 4 || (inCar && P.car!.body.speed > 4) || (i.on && !i.on())) continue; const s = d - (i.pr ?? 0) * 10 - (L === this.extra ? 5 : 0); if (s < bs) { bs = s; best = i; } }
+    if (this.ride.on) { this.prompt = null; return; } const P = this.player; let best: Interact | null = null, bs = 1e9; const inCar = !!P.car; if (!P.busy && !this.doing && !this.fadeP && P.down <= 0 && !this.races.active) for (const L of [this.extra, this.places.list]) for (const i of L) { if (inCar ? !i.car : i.foot === false) continue; const d = Math.hypot(i.x - this.px, i.z - this.pz); if (d > i.r || Math.abs(i.y - this.py) > 4 || (inCar && P.car!.body.speed > 4) || (i.on && !i.on())) continue; const s = d - (i.pr ?? 0) * 10 - (L === this.extra ? 5 : 0); if (s < bs) { bs = s; best = i; } }
     if (!inCar && !best && !P.busy && !this.doing && !this.fadeP && P.down <= 0 && !P.swim) best = this.thief.pocket();
     if (!inCar && !best && !P.busy && !this.doing && !P.swim) { const v = this.nearCar(2.1); if (v && !v.locked && v.driver !== -9) best = { x: v.x, z: v.z, y: v.y, r: 3, label: v === this.own || v.role === 'job' || v.hot ? 'Сесть' : v.role === 'parked' && v.owned < 0 ? 'Угнать' : v.role === 'traffic' ? 'Высадить' : 'Сесть', icon: 'car', run: () => this.enterAny(v) }; }
+    if (!inCar && !best && !P.busy && !this.doing && !this.fadeP && P.down <= 0 && !P.swim && this.net.online) best = this.ride.near() ?? this.ride.meet();
     this.prompt = best;
   }
   /** Действие с полоской прогресса. */
   busyFor(label: string, T: number, mode: Human['mode'] = 'work', move = false): Promise<boolean> { if (this.doing) this.endDoing(false); const P = this.player; if (!P.car && mode !== 'free') P.h.mode = mode; if (!move) P.busy = 'do'; return new Promise((ok) => { this.doing = { t: 0, T, label, ok, move, x: this.px, z: this.pz }; }); }
+  /** Прерывает начатое действие. */
+  cancel() { if (this.doing) this.endDoing(false); }
   private endDoing(v: boolean) { const d = this.doing; if (!d) return; this.doing = null; this.doingK = 0; const P = this.player; if (P.busy === 'do') P.busy = null; if (!P.car && P.h.mode === 'work') P.h.mode = P.prop ? 'carry' : 'free'; this.ui.progress(0, ''); d.ok(v); }
   private progress(dt: number) { const d = this.doing; if (!d) return; d.t += dt; this.ui.progress(clamp(d.t / d.T, 0.001, 1), d.label); if (this.player.down > 0) { this.endDoing(false); return; } if (d.t >= d.T) this.endDoing(true); }
 
   private parked(dt: number, first = false) {
     if ((this.parkT -= dt) > 0 && !first) return; this.parkT = 0.35; const n = this.vehicles.filter((v) => v.role === 'parked').length, max = { low: 5, medium: 11, high: 16, ultra: 22 }[this.gfx.quality]; if (n >= max) return;
-    const L = this.city.parking; for (let k = 0; k < 8; k++) { const i = (Math.random() * L.length) | 0, s = L[i]; if (this.parkUsed.has(i)) continue; const d = Math.hypot(s.x - this.px, s.z - this.pz); if (d < (first ? 9 : 40) || d > 150 || (!first && this.visible(s.x, s.z, 3) && d < 110) || this.vehiclesNear(s.x, s.z, 4) || (i * 7919) % 10 > 5) continue; const id = PARKED[(i * 31 + ((this.time / 60) | 0)) % PARKED.length], v = this.addVehicle(id, citizen(id), 'parked', s.x, s.z, s.yaw + ((i * 3) % 2 ? Math.PI : 0)); v.fuel = 0.3 + Math.random() * 0.6; v.dirt = Math.random() * 0.6; this.parkUsed.set(i, v); return; }
+    // место, модель и цвет зависят только от часов сервера, поэтому друзья видят на стоянке одни и те же машины
+    const L = this.city.parking, slot = this.parkSlot(); let at = -1, bd = 150; for (let i = 0; i < L.length; i++) { const s = L[i], dx = s.x - this.px, dz = s.z - this.pz; if (Math.abs(dx) > bd || Math.abs(dz) > bd || this.parkUsed.has(i) || this.parkGone.get(i) === slot) continue; const d = Math.hypot(dx, dz); if (d >= bd || d < (first ? 9 : 40) || this.parkSeed(i, slot) % 10 > 5 || (!first && d < 110 && this.visible(s.x, s.z, 3)) || this.vehiclesNear(s.x, s.z, 4)) continue; bd = d; at = i; }
+    if (at < 0) return; const s = L[at], h = this.parkSeed(at, slot), r = rng(h), id = PARKED[(h >>> 5) % PARKED.length], v = this.addVehicle(id, citizen(id, 'none', r), 'parked', s.x, s.z, s.yaw + ((at * 3) % 2 ? Math.PI : 0)); v.fuel = 0.3 + r() * 0.6; v.dirt = r() * 0.6; this.parkUsed.set(at, v);
   }
+  private parkSlot() { return Math.floor(this.store.now() / 1200000); }
+  private parkSeed(i: number, slot: number) { let h = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(slot, 0x85ebca6b); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return (h ^ (h >>> 15)) >>> 0; }
   private world(dt: number) {
     const E = this.gfx.env, d = wrapPi(((this.clockHour() + this.hour0 - E.hour) / 24) * Math.PI * 2); if (this.save.made && this.save.story > 3) E.hour = (E.hour + clamp((d / (Math.PI * 2)) * 24, -1, 1) * dt * 0.4 + 24) % 24;
-    if ((this.weatherT -= dt) <= 0) { this.weatherT = 200 + Math.random() * 260; const r = Math.random(); E.setWeather(r < 0.52 ? 'clear' : r < 0.78 ? 'clouds' : r < 0.93 ? 'rain' : 'fog', false); }
+    if (this.save.made && this.save.story > 3) { const w = this.net.social.sky(this.store.now()); if (w !== E.weather) E.setWeather(w, false); }
     E.update(dt, this.cam.cam, false); this.W.wet = E.wet; this.gfx.animate(dt, this.time, this.fx, this.cam.cam.position.x, this.cam.cam.position.z);
     // метка цели
     const G = this.goal, m = this.marker; if (G && !G.far) { const y = this.city.ground.height(G.x, G.z); m.set(G.x, y, G.z, G.r ?? 2.2, 1.9); m.color(G.color ?? '#ff5a3c'); } else m.hide(); if (this.way && Math.hypot(this.way.x - this.px, this.way.z - this.pz) < (this.way.r ?? 14)) this.way = null;
@@ -259,8 +273,8 @@ export class Game {
     };
     for (const v of this.vehicles) show(v, v === me ? v.body.braking || this.lastDrive.hand : v.role === 'remote' && v.body.braking); for (const c of this.traffic.cars) { show(c.v, c.v.body.braking || c.sp < 0.3); if (c.rider) { c.rider.lean = -c.v.body.bodyRoll; c.rider.update(dt, 0); } } for (const u of this.police.units) show(u.v, u.v.body.braking); for (const r of this.races.rivals) show(r.v, r.v.body.braking);
     if (me) { const h = this.player.h; h.lean = me.spec.cls === 'moto' ? -me.body.bodyRoll * 0.3 : 0; h.headYaw = damp(h.headYaw, clamp(me.body.steer * 0.9, -0.5, 0.5), 6, dt); h.root.visible = this.cam.mode !== 2 || !!this.cam.cine; h.update(dt, 0); } else this.player.h.headYaw = 0;
-    this.crewCars.length = 0; for (const c of this.traffic.cars) this.crewCars.push(c.v); for (const u of this.police.units) if (!u.off) this.crewCars.push(u.v); for (const r of this.races.rivals) this.crewCars.push(r.v); for (const v of this.vehicles) if (v.driver === -9 && v.role === 'job') this.crewCars.push(v); this.crew.update(dt, this.crewCars, C.x, C.z);
-    if (!me) { const P = this.player, gy = this.city.ground.height(P.x, P.z); if (!P.swim && P.h.root.visible) fx.shadow(P.x, gy, P.z, 0.38, 0.38); } for (const p of this.peds.list) { const d = Math.hypot(p.x - C.x, p.z - C.z); p.h.root.visible = d < 12 || this.visible(p.x, p.z, 1.5); if (d < 45 && p.h.root.visible) fx.shadow(p.x, p.y, p.z, 0.36, 0.36); } fx.endBlobs(S ? 0.76 : 0.74);
+    this.crewCars.length = 0; for (const c of this.traffic.cars) this.crewCars.push(c.v); for (const u of this.police.units) if (!u.off) this.crewCars.push(u.v); for (const r of this.races.rivals) this.crewCars.push(r.v); for (const v of this.vehicles) if (v.driver === -9 && (v.role === 'job' || v.manned)) this.crewCars.push(v); this.crew.update(dt, this.crewCars, C.x, C.z);
+    if (!me && !this.ride.on) { const P = this.player, gy = this.city.ground.height(P.x, P.z); if (!P.swim && P.h.root.visible) fx.shadow(P.x, gy, P.z, 0.38, 0.38); } for (const p of this.peds.list) { const d = Math.hypot(p.x - C.x, p.z - C.z); p.h.root.visible = d < 12 || this.visible(p.x, p.z, 1.5); if (d < 45 && p.h.root.visible) fx.shadow(p.x, p.y, p.z, 0.36, 0.36); } fx.endBlobs(S ? 0.76 : 0.74);
   }
   // ── Помощники ─────────────────────────────────────────────────────────────
   visible(x: number, z: number, r: number) { const p = this.cam.cam.position, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < r + 3) return true; const f = this.cam.cam.getWorldDirection(TV), a = Math.atan2(f.x, f.z), h = Math.atan(Math.tan((this.cam.cam.fov * Math.PI) / 360) * this.cam.cam.aspect) + r / d + 0.06; return Math.abs(wrapPi(Math.atan2(dx, dz) - a)) < h; }
@@ -269,8 +283,8 @@ export class Game {
   get fading() { return !!this.fadeP; }
   teleport(x: number, z: number, yaw = 0) { const P = this.player; this.forceOut(); P.hold(null); P.place(x, z, yaw, this.W); this.cam.yaw = yaw; this.cam.pitch = 0.18; this.cam.snap(); this.cam.cam.position.set(x - Math.sin(yaw) * 5, this.py + 2.4, z - Math.cos(yaw) * 5); this.settle(yaw); }
   /** Населяет улицу вокруг игрока сразу: прохожие, поток машин и стоянки. */
-  private settle(yaw: number) {
-    const h = this.gfx.env.hour; this.peds.clear(); this.peds.fill(this.px, this.pz, yaw, h, this.gfx.env.wet); this.traffic.fill(this.px, this.pz, h); for (let i = 0; i < 24; i++) this.parked(0, true);
+  settle(yaw: number) {
+    const h = this.gfx.env.hour; this.peds.clear(); this.peds.fill(this.px, this.pz, yaw, h, this.gfx.env.wet); if (!this.ride.on) this.traffic.fill(this.px, this.pz, h); for (let i = 0; i < 24; i++) this.parked(0, true);
   }
   setLook(l: Look) { this.player.h.setLook(l); }
   /** Попутная точка на карте. */

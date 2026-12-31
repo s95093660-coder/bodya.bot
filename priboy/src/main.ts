@@ -54,6 +54,7 @@ async function main() {
   (window as unknown as { __priboyBack: () => boolean }).__priboyBack = () => g.ui.back();
   if (store.s.made) home(g); g.start(); platform.ready(); boot.classList.add('out'); setTimeout(() => boot.remove(), 600);
   // на сервер входим, пока на экране титр: к нажатию «Играть» профиль уже загружен
+  const join = ONLINE ? new URLSearchParams(location.search).get('join') : ''; if (join && /^\d{6,7}(-\w{4,12})?$/.test(join)) { g.net.social.join = join; history.replaceState(null, '', location.pathname); }
   const net = !ONLINE ? '' : new URLSearchParams(location.search).get('server') || store.set.server || HOME, mine = !!net && g.net.knows(net); let link = net && (store.s.made || mine) ? enter(g, net) : null;
   await title(g, TITLE); await g.ui.fade(1);
   if (link) { if (g.net.busy) await Promise.race([link, wait(5000)]); while (!g.net.online && mine && !(await alone(g))) await (link = enter(g, net)); }

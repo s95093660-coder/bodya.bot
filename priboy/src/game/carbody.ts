@@ -29,7 +29,7 @@ export class CarBody {
   /** 1 — исправна, 0 — не едет. */
   power = 1;
   spec: CarSpec;
-  private aLong = 0; private gy = 0; private kP = 0; private kR = 0;
+  private aLong = 0; private gy = 0; private kP = 0; private kR = 0; /** насколько мотор тянет, 0…1: по нему звучит чужая машина */ get pull() { return clamp(0.25 - this.kP * 9, 0, 1); }
   private off: number;
   constructor(spec: CarSpec) { this.spec = spec; this.off = spec.cls === 'buggy' ? 0.85 : spec.cls === 'suv' ? 0.6 : spec.cls === 'moto' || spec.cls === 'truck' ? 0.25 : 0; }
 

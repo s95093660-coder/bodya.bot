@@ -6,10 +6,10 @@ export const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Настоящий клиент в миниатюре: считает у себя и сверяется с сервером. */
 export class Bot {
-  port: number; ws!: WebSocket; all: ServerMsg[] = []; snaps: { id: number; p: Pose }[][] = []; roads: Uint8Array[] = []; save!: Save; id = 0; pid = 0; token = ''; n = 0; at = { x: 0, z: 0 }; skew = 0; open = false; fresh = false; room!: RoomInfo; num = ''; key = '';
+  port: number; ws!: WebSocket; all: ServerMsg[] = []; snaps: { id: number; p: Pose }[][] = []; roads: Uint8Array[] = []; save!: Save; id = 0; pid = 0; token = ''; n = 0; at = { x: 0, z: 0 }; skew = 0; open = false; fresh = false; room!: RoomInfo; num = ''; key = ''; /** Чужой адрес: сервер за прокси считает подключения по нему. */ ip = '';
   constructor(port: number) { this.port = port; }
   async in(hello: Record<string, unknown> = {}) {
-    this.ws = new WebSocket(`ws://127.0.0.1:${this.port}/ws`); this.ws.binaryType = 'arraybuffer'; this.ws.on('close', () => { this.open = false; });
+    this.ws = new WebSocket(`ws://127.0.0.1:${this.port}/ws`, this.ip ? { headers: { 'x-forwarded-for': this.ip } } : undefined); this.ws.binaryType = 'arraybuffer'; this.ws.on('close', () => { this.open = false; });
     this.ws.on('message', (d, bin) => {
       if (bin) { const b = new Uint8Array(d as ArrayBuffer); if (b[0] === MSG_ROAD) this.roads.push(b); else this.snaps.push(readSnap(d as ArrayBuffer)!.list); return; }
       const m = JSON.parse(Buffer.from(d as ArrayBuffer).toString()) as ServerMsg; this.all.push(m); if (m.t === 'welcome' || m.t === 'save') this.save = m.t === 'welcome' ? m.save : m.s; if (m.t === 'room' || m.t === 'welcome') this.room = m.room;

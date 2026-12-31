@@ -43,6 +43,14 @@ export class Traffic {
     this.cars.push(c); return c;
   }
   remove(c: TCar) { this.leave(c); const i = this.cars.indexOf(c); if (i >= 0) this.cars.splice(i, 1); if (c.rider) { c.rider.dispose(); c.rider = null; } c.v.group.removeFromParent(); const k = c.v.spec.id + (c.v.vis.style.look?.livery ?? 'none'), l = this.pool.get(k) ?? []; if (l.length < 4) { l.push(c.v); this.pool.set(k, l); } else c.v.dispose(); }
+  /** Берёт в поток уже стоящую на улице машину: после поездки с другом его дорога не пропадает, а едет дальше сама. */
+  adopt(v: Vehicle, sp: number): boolean {
+    const near = this.city.roads.nearest(v.x, v.z), e = near.e, M = LANES[e.type].length; let best: { w: Way; s: number } | null = null, bd = 3.2; if (near.d > 16) return false;
+    for (const dir of [1, -1] as const) for (let lane = 0; lane < M; lane++) { const w: Way = { e, dir, lane }, s = dir > 0 ? near.s : e.len - near.s; if (s < trimIn(w) + 2 || s > stopAt(w) - 2) continue; lanePose(w, s, tmp); const d = Math.hypot(tmp.x - v.x, tmp.z - v.z); if (d < bd && Math.cos(tmp.yaw - v.body.yaw) > 0.75) { bd = d; best = { w, s }; } }
+    if (!best) return false; for (const c of this.cars) if (Math.hypot(c.v.x - v.x, c.v.z - v.z) < 6) return false;
+    v.role = 'traffic'; v.driver = -1; v.locked = false; const c: TCar = { v, w: best.w, s: best.s, sp: Math.max(0, sp), st: 'lane', mv: null, cv: null, wait: 0, t: 0, ghost: 1, k: 0.86 + Math.random() * 0.26, honk: 0, rider: null, blocked: 0, hold: 0, side: 0 };
+    if (v.spec.cls === 'moto') { const h = new Human(rider(v.spec.id), 1); h.sit(v.group, v.vis.model, 'moto'); h.update(0.05, 0, true); c.rider = h; } this.cars.push(c); return true;
+  }
   /** Забирает машину из трафика (игрок пересел за руль). */
   release(c: TCar): Vehicle { this.leave(c); const i = this.cars.indexOf(c); if (i >= 0) this.cars.splice(i, 1); if (c.rider) { c.rider.dispose(); c.rider = null; } c.v.driver = 0; c.v.blink = 0; return c.v; }
   clear() { while (this.cars.length) this.remove(this.cars[0]); }

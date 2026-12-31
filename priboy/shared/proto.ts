@@ -24,7 +24,23 @@ export function getPose(d: DataView, o: number): Pose {
   return { x: d.getInt16(o) / 32, y: d.getInt16(o + 2) / 64, z: d.getInt16(o + 4) / 32, yaw: (d.getUint16(o + 6) / 65535) * Math.PI * 2, vx: d.getInt8(o + 8), vz: d.getInt8(o + 9), car: d.getUint8(o + 10), mode: d.getUint8(o + 11), steer: d.getInt8(o + 12) / 127, flags: d.getUint8(o + 13) };
 }
 /** 3 — «дорога водителя»: машины вокруг него, которые видит и пассажир. Сервер её не разбирает, а передаёт едущим в той же машине. */
-export const MSG_POSE = 1, MSG_SNAP = 2, MSG_ROAD = 3, ROAD_MAX = 18, ROAD_BYTES = 2 + 18 * 20;
+export const MSG_POSE = 1, MSG_SNAP = 2, MSG_ROAD = 3, ROAD_MAX = 24, ROAD_CAR = 15, ROAD_BYTES = 6 + ROAD_MAX * ROAD_CAR;
+/** Машина из потока водителя: её видят и пассажиры. flags: 1 фары, 2 мигалка, 4 тормоз, 8 поворотник или аварийка. */
+export interface RoadCar { id: number; car: number; livery: number; paint: number; flags: number; x: number; z: number; yaw: number; v: number }
+const i16 = (v: number) => cl(Math.round(v), -32768, 32767);
+export function packRoad(t: number, l: RoadCar[]): ArrayBuffer {
+  const n = Math.min(l.length, ROAD_MAX), b = new ArrayBuffer(6 + n * ROAD_CAR), d = new DataView(b); d.setUint8(0, MSG_ROAD); d.setUint8(1, n); d.setUint32(2, t >>> 0);
+  for (let i = 0, o = 6; i < n; i++, o += ROAD_CAR) {
+    const c = l[i]; d.setUint16(o, c.id & 65535); d.setUint8(o + 2, c.car); d.setUint8(o + 3, (c.livery << 4) | (c.flags & 15)); d.setUint8(o + 4, (c.paint >> 16) & 255); d.setUint16(o + 5, c.paint & 65535);
+    d.setInt16(o + 7, i16(c.x * 16)); d.setInt16(o + 9, i16(c.z * 16)); d.setInt16(o + 11, i16(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw)) * 10000)); d.setInt16(o + 13, i16(c.v * 256));
+  }
+  return b;
+}
+export function readRoad(b: ArrayBuffer): { t: number; l: RoadCar[] } | null {
+  const d = new DataView(b); if (d.byteLength < 6 || d.getUint8(0) !== MSG_ROAD) return null; const n = d.getUint8(1), l: RoadCar[] = []; if (n > ROAD_MAX || d.byteLength < 6 + n * ROAD_CAR) return null;
+  for (let i = 0, o = 6; i < n; i++, o += ROAD_CAR) { const f = d.getUint8(o + 3); l.push({ id: d.getUint16(o), car: d.getUint8(o + 2), livery: f >> 4, flags: f & 15, paint: (d.getUint8(o + 4) << 16) | d.getUint16(o + 5), x: d.getInt16(o + 7) / 16, z: d.getInt16(o + 9) / 16, yaw: d.getInt16(o + 11) / 10000, v: d.getInt16(o + 13) / 256 }); }
+  return { t: d.getUint32(2), l };
+}
 /** Кадр клиента: тип + положение. */
 export function packPose(p: Pose): ArrayBuffer { const b = new ArrayBuffer(1 + POSE_BYTES), d = new DataView(b); d.setUint8(0, MSG_POSE); putPose(d, 1, p); return b; }
 /** Кадр сервера: тип, время (мс, 32 бита), число игроков, затем номер и положение каждого. */

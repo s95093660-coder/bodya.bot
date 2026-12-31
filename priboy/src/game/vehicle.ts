@@ -38,7 +38,7 @@ export class Vehicle {
   armor = 1; hidden = false; /** не убирать, даже если игрок далеко */ keep = false; /** угнана: за рулём такой ловят как вора */ hot = false;
   lights = false; siren = false; blink = 0; horn = 0;
   /** Кто за рулём: 0 — никого. */
-  driver = 0; locked = false; owned = -1;
+  driver = 0; locked = false; owned = -1; /** чужая машина, за рулём которой нужна фигура водителя */ manned = false;
   /** Максималка с учётом тюнинга, км/ч. */
   get topKmh() { return perf(this.spec, this.body.mAcc, this.body.mTop).top; }
   private beam: THREE.Mesh; private halo: THREE.Mesh;

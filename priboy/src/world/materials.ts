@@ -403,9 +403,9 @@ export function makeTerrainMaterial(): THREE.MeshLambertMaterial {
         { float mx=smoothstep(.36,.64,vnoise(p*.13+5.)); if(mx>.01){ vec2 q2=vec2(-q.y,q.x)*.81+.41; A=mix(A,texture(uPhoto,vec3(q2,TL[a])),mx); vec2 s2=slope(texture(uPhotoN,vec3(q2,TL[a]))); g=mix(g,vec2(s2.y,-s2.x),mx); } }
         #endif
         vec3 c=A.rgb*PH; gH=A.a; float steep=1.-smoothstep(.62,.84,an.y); vec3 base=diffuseColor.rgb*c*(.72+.56*n2);
-        if(steep>.01){ vec3 b3=normalize(vec3(0.,1.,0.)-an*an.y),t3=cross(b3,an); vec2 rq=vec2(dot(vWPos,t3),dot(vWPos,b3))*.16; vec3 rock=texture(uPhoto,vec3(rq,22.)).rgb*PH*vec3(.27,.235,.195); base=mix(base,rock,steep);
+        if(steep>.01){ /* две неподвижные плоскости: от поворота нормали рисунок не ползёт */ vec2 bw=an.xz*an.xz; bw*=bw; bw/=max(bw.x+bw.y,1e-5); vec2 rx=vWPos.zy*.16,rz=vWPos.xy*.16; vec3 rock=(texture(uPhoto,vec3(rx,22.)).rgb*bw.x+texture(uPhoto,vec3(rz,22.)).rgb*bw.y)*PH*vec3(.27,.235,.195); base=mix(base,rock,steep);
           #if GL >= 1
-          g=mix(g,slope(texture(uPhotoN,vec3(rq,22.)))*1.3,steep);
+          g=mix(g,(slope(texture(uPhotoN,vec3(rx,22.)))*bw.x+slope(texture(uPhotoN,vec3(rz,22.)))*bw.y)*1.3,steep);
           #endif
         }
         diffuseColor.rgb=base; gGl=vW.z*.14;

@@ -274,6 +274,21 @@ public final class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(t, VibrationEffect.DEFAULT_AMPLITUDE));
             else v.vibrate(t);
         }
+
+        /** Системное окно «Поделиться»: приглашение другу в любой мессенджер. */
+        @JavascriptInterface
+        public void share(String id, String text) {
+            String t = text == null ? "" : text.length() > 600 ? text.substring(0, 600) : text;
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t);
+                try {
+                    startActivity(Intent.createChooser(i, null));
+                    reply(id, true);
+                } catch (ActivityNotFoundException e) {
+                    reply(id, false);
+                }
+            });
+        }
     }
 
     /** WebView, в котором клавиатура не закрывает альбомный экран своим полем ввода. */

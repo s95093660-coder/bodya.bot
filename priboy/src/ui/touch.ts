@@ -14,7 +14,7 @@ export class Touch {
       <div class="steer car s-buttons">${B('L', 'left', 'st', '')}${B('R', 'right', 'st', '')}</div><div class="wheel car s-wheel"><div class="wh">${icon('steer', 150)}</div></div>
       <div class="pedals car"><button class="tb brake" data-t="brk" aria-label="Тормоз"><i></i><span>Тормоз</span></button><button class="tb gas" data-t="thr" aria-label="Газ"><i></i><span>Газ</span></button></div>
       <div class="caraux car">${B('hand', 'parking', 'sm', '')}${B('horn', 'horn', 'sm', '')}${B('siren', 'siren', 'sm sirenb', '')}${B('exit', 'door', 'sm', '')}</div>
-      <button class="tb use" data-t="use" hidden></button>`;
+      ${B('exit', 'door', 'ridein', 'Выйти')}<button class="tb use" data-t="use" hidden></button>`;
     this.knob = this.el.querySelector('.jknob')!; this.base = this.el.querySelector('.jbase')!; this.wheel = this.el.querySelector('.wh')!; this.useB = this.el.querySelector('.use')!; this.sirenB = this.el.querySelector('.sirenb')!; this.joystick(); this.steering();
     for (const b of this.el.querySelectorAll<HTMLElement>('[data-t]')) { const a = b.dataset.t!, set = (on: boolean) => { b.classList.toggle('on', on); this.press(a, on); }; b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.g.audio.unlock(); this.g.input.touch = e.pointerType !== 'mouse'; try { b.setPointerCapture(e.pointerId); } catch { /* уже отпущен */ } set(true); }); const up = () => set(false); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up); b.addEventListener('contextmenu', (e) => e.preventDefault()); }
   }

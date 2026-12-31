@@ -4,6 +4,7 @@ import { clamp, damp } from '../core/math';
 import { BIZ, CAR_PRICE, HOMES, JOB, JOBS, levelOf, RACES, rankName, type JobDef, type JobId, type RaceDef } from '../../shared/catalog';
 import { bizIncome, dayOf, type Action, type Result } from '../../shared/economy';
 import { CLOTH, type Look } from '../../shared/wardrobe';
+import type { Racer } from '../game/races';
 import { SPEC } from '../entities/carspec';
 import { CAST, QUIZ } from '../game/cast';
 import type { Game } from '../game/game';
@@ -16,6 +17,7 @@ import { Pics } from './pics';
 import { Touch } from './touch';
 import { WORLD_LIMIT } from './limits';
 import { bossOf, hired } from './work';
+import { ava, PHRASES } from './social';
 import { skill, type SkillOpts } from './skill';
 
 export interface Objective { icon: string; title: string; sub?: string; timer?: number; clock?: number; meter?: { k: number; label: string }; stars?: number; big?: string; story?: boolean }
@@ -47,7 +49,7 @@ export class UI {
   private sh: Sheet | null = null; private shEl: HTMLElement | null = null; private scrim: HTMLElement | null = null;
   private $: Record<string, HTMLElement> = {}; private nPic = 0;
   private ob: Objective | null = null; private obKey = ''; private money = -1; private t = 0; private tMini = 0; private tSlow = 0; private hurtK = 0; private v3 = new THREE.Vector3();
-  private mode0: 'foot' | 'car' | 'race' = 'foot'; private hot: { e: HTMLElement; until: number }[] = []; private subUntil = 0; private radUntil = 0; private chatEl: HTMLElement | null = null; private feed: { e: HTMLElement; until: number }[] = []; private nicks: HTMLElement[] = []; private banQ: (() => void)[] = []; private banOn = false; private dlg = false; private modals = 0; private fishEl: HTMLElement | null = null; private moved = 0; private hints: HTMLElement[] = [];
+  private mode0: 'foot' | 'car' | 'race' | 'ride' = 'foot'; private chatTeam = false; private cards: Ask[] = []; private cardOn: Ask | null = null; private stale = false; private hot: { e: HTMLElement; until: number }[] = []; private subUntil = 0; private radUntil = 0; private chatEl: HTMLElement | null = null; private feed: { e: HTMLElement; until: number }[] = []; private nicks: HTMLElement[] = []; private banQ: (() => void)[] = []; private banOn = false; private dlg = false; private modals = 0; private fishEl: HTMLElement | null = null; private moved = 0; private hints: HTMLElement[] = [];
   private touchSeen = matchMedia('(pointer: coarse)').matches;
 
   constructor(root: HTMLElement, g: Game) {
@@ -67,7 +69,7 @@ export class UI {
       <div class="subt sh" data-r="sub" hidden></div>
       <div class="prog" data-r="prog" hidden><span data-r="prL"></span><i class="bar"><i data-r="prB"></i></i></div>
       <div class="prog arr" data-r="arr" hidden><span>Тебя задерживают</span><i class="bar"><i data-r="arB"></i></i></div>
-      <div class="rad" data-r="rad" hidden></div><div class="feed sh" data-r="feed"></div>
+      <button class="crew" data-h="team" data-r="crew" aria-label="Команда" hidden></button><div class="rad" data-r="rad" hidden></div><div class="feed sh" data-r="feed"></div>
       <div class="keys sh"><span><kbd>WASD</kbd>идти</span><span><kbd>Shift</kbd>бежать</span><span><kbd>F</kbd>сесть в машину</span><span><kbd>M</kbd>карта</span><span><kbd>P</kbd>телефон</span></div>
       <div class="kuse" data-r="kuse" hidden></div>`);
     const fx = (c: string) => { const e = el('div', 'fx ' + c); return e; }; this.fx = { hurt: fx('hurt'), flash: fx('flash'), black: fx('black') };
@@ -76,6 +78,7 @@ export class UI {
     this.hud.addEventListener('click', (e) => { const a = (e.target as HTMLElement).closest<HTMLElement>('[data-h]')?.dataset.h; if (!a) return; g.audio.unlock(); if (a === 'cam') g.input.tap('camera'); else if (a === 'radio') g.audio.nextStation(); else if (a === 'chat') this.openChat(); else if (a === 'giveup') void this.ask('Сойти с дистанции?', 'Взнос не вернётся.', 'Сдаться', 'Продолжить').then((y) => { if (y) g.races.abort(); }); else this.open(a); });
     addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && !this.touchSeen) { this.touchSeen = true; root.classList.remove('no-touch'); } }, true);
     this.pics = new Pics(g); setDemoUi({ ad: () => this.demoAd(), pay: (sku) => this.demoPay(sku) });
+    addEventListener('keydown', (e) => { if (!this.cardOn || (e.code !== 'KeyY' && e.code !== 'KeyN') || document.activeElement instanceof HTMLInputElement) return; e.preventDefault(); this.cardEnd(e.code === 'KeyY'); });
     addEventListener('resize', () => { this.obKey = ''; this.busyT = -1; this.fit(); });
   }
   /** Размер кнопок: настройка игрока, поправленная на экран — на маленьком телефоне чуть мельче, на планшете крупнее. */
@@ -87,7 +90,7 @@ export class UI {
   applySettings() {
     const s = this.g.store.set; this.fit(); this.root.classList.toggle('left', s.left); this.touch.scheme(s.steer); if (!this.map && this.g.city) this.map = new CityMap(this.g);
   }
-  mode(m: 'car' | 'foot' | 'race') { this.mode0 = m; for (const k of ['car', 'foot', 'race']) this.root.classList.toggle('m-' + k, k === m || (k === 'car' && m === 'race')); show(this.$.give, m === 'race' || this.g.races?.active); show(this.$.speed, m !== 'foot'); show(this.$.bRadio, m !== 'foot'); show(this.$.bEmo, m === 'foot'); }
+  mode(m: 'car' | 'foot' | 'race' | 'ride') { this.mode0 = m; for (const k of ['car', 'foot', 'race', 'ride']) this.root.classList.toggle('m-' + k, k === m || (k === 'car' && m === 'race')); show(this.$.give, m === 'race' || this.g.races?.active); show(this.$.speed, m !== 'foot'); show(this.$.bRadio, m !== 'foot'); show(this.$.bEmo, m === 'foot'); }
   hideHud(on: boolean) { this.root.classList.toggle('hide-hud', on); }
 
   // ── Кадр ──────────────────────────────────────────────────────────────
@@ -98,28 +101,29 @@ export class UI {
     if ((this.tSlow += dt) > 0.12) { this.slow(this.tSlow); this.tSlow = 0; }
     this.map.gps(dt); if ((this.tMini += dt) > (g.gfx.quality === 'low' ? 0.1 : 0.05) && !this.root.classList.contains('hide-hud')) { this.tMini = 0; this.mini(); }
     this.drawObjective(); this.pin(); this.names(); this.touch.frame();
-    if (P.car) { const v = P.car, k = Math.round(v.kmh); text($.spV, String(k)); const q = clamp(v.kmh / (v.topKmh * 1.02), 0, 1); css($.arc, 'stroke-dasharray', `${(q * 100).toFixed(1)} 200`); css($.arc, 'stroke', q > 0.8 ? '#ff5a3c' : q > 0.55 ? '#ffc44d' : '#25c2b7'); const dp = Math.round(g.driftPts); show($.drift, dp > 40); if (dp > 40) text($.drift, `Дрифт ${num(dp)}`); } else show($.drift, false);
+    const car = P.car ?? g.ride.car; if (car) { const v = car, k = Math.round(v.kmh); text($.spV, String(k)); const q = clamp(v.kmh / (v.topKmh * 1.02), 0, 1); css($.arc, 'stroke-dasharray', `${(q * 100).toFixed(1)} 200`); css($.arc, 'stroke', q > 0.8 ? '#ff5a3c' : q > 0.55 ? '#ffc44d' : '#25c2b7'); const dp = Math.round(g.driftPts); show($.drift, dp > 40); if (dp > 40) text($.drift, `Дрифт ${num(dp)}`); } else show($.drift, false);
     this.hurtK = Math.max(0, this.hurtK - dt * 1.6); const low = P.hp < 25 ? 0.35 + 0.2 * Math.sin(this.t * 5) : 0; css(this.fx.hurt, 'opacity', Math.max(this.hurtK, low).toFixed(2)); css(this.fx.flash, 'opacity', (g.police.flash * 0.75).toFixed(2));
-    const p = g.prompt; if (!this.touchSeen) { show($.kuse, !!p && !this.modal); if (p) text2($.kuse, `<kbd>E</kbd>${esc(p.label)}`); }
+    const p = g.prompt ?? (g.ride.on ? GET_OFF : null); if (!this.touchSeen) { show($.kuse, !!p && !this.modal); if (p) text2($.kuse, `<kbd>E</kbd>${esc(p.label)}`); }
     if (this.subUntil && this.t > this.subUntil) { this.subUntil = 0; show($.sub, false); } if (this.radUntil && this.t > this.radUntil) { this.radUntil = 0; show($.rad, false); }
     for (let i = this.hot.length - 1; i >= 0; i--) { const h = this.hot[i]; if (this.t > h.until) { this.hot.splice(i, 1); h.e.classList.add('out'); setTimeout(() => h.e.remove(), 260); } } for (let i = this.feed.length - 1; i >= 0; i--) if (this.t > this.feed[i].until) { this.feed[i].e.remove(); this.feed.splice(i, 1); }
     if (this.hints.length && ((this.moved += P.speed * dt) > 7 || P.car)) { for (const h of this.hints) h.remove(); this.hints = []; }
-    this.sh?.frame?.(dt); if (this.sh && this.shEl && ++this.nPic % 2 === 0) this.pics.fill(this.shEl); for (const f of this.tickers) f(dt);
+    this.sh?.frame?.(dt); if (++this.nPic % 2 === 0) { if (this.sh && this.shEl) this.pics.fill(this.shEl); else if (this.nPic % 8 === 0 && !$.crew.hidden) this.pics.fill($.crew); } this.ask1(dt); for (const f of this.tickers) f(dt);
     if (this.playing !== (this.g.started && !this.modal)) { this.playing = this.g.started && !this.modal; platform.gameplay(this.playing); }
   }
   private slow(dt: number) {
     const g = this.g, P = g.player, s = g.save, $ = this.$, L = levelOf(s.xp); void dt; css($.hp, 'transform', `scaleX(${clamp(P.hp / 100, 0, 1).toFixed(3)})`); css($.sta, 'transform', `scaleX(${P.stamina.toFixed(3)})`);
     text2($.pearl, `${ic('pearl', 15)}${num(s.pearl)}`); text2($.clk, `${ic(g.gfx.env.weather === 'rain' ? 'cloud' : 'clock', 14)}${hm(g.gfx.env.hour)}`); text($.lvlN, String(L.lvl)); css($.lvl, '--xp', `${Math.round((L.cur / L.need) * 100)}%`);
-    const n = g.city.roads.nearest(g.px, g.pz), near = n.d < 26, lim = WORLD_LIMIT[n.e.type]; text($.street, near ? n.e.name : this.district()); show($.lim, near && !!P.car); if (near && P.car) { text($.lim, String(lim)); $.lim.classList.toggle('over', P.car.kmh > lim + 19); }
+    const n = g.city.roads.nearest(g.px, g.pz), near = n.d < 26, lim = WORLD_LIMIT[n.e.type]; text($.street, near ? n.e.name : this.district()); const car = P.car ?? g.ride.car; show($.lim, near && !!car); if (near && car) { text($.lim, String(lim)); $.lim.classList.toggle('over', car.kmh > lim + 19); } this.crewbar();
     if (P.car) { const v = P.car; text2($.fuel, `${ic('fuel', 14)}${Math.round(v.fuel * 100)}%`); $.fuel.classList.toggle('warn', v.fuel < 0.12); text2($.chp, `${ic('wrench', 14)}${Math.round(v.hp)}%`); $.chp.classList.toggle('warn', v.hp < 30); }
     if ($.bChat) show($.bChat, g.net.online); const b = this.badges(); show($.badge, b > 0); if (b) text($.badge, String(b));
   }
   /** Сколько дел ждёт в телефоне: подарок, готовые задания, полная касса. */
-  badges(): number { const s = this.g.save, now = this.g.store.now(); return (s.daily.day !== dayOf(now) && s.story > 1 ? 1 : 0) + s.tasks.list.filter((t) => !t.done && t.n >= (TASK_N[t.id] ?? 1e9)).length + (bizIncome(s, now) > 5000 ? 1 : 0); }
+  badges(): number { const asks = this.g.net.social.asks.length; return asks + this.badges0(); }
+  private badges0(): number { const s = this.g.save, now = this.g.store.now(); return (s.daily.day !== dayOf(now) && s.story > 1 ? 1 : 0) + s.tasks.list.filter((t) => !t.done && t.n >= (TASK_N[t.id] ?? 1e9)).length + (bizIncome(s, now) > 5000 ? 1 : 0); }
   district(): string { const g = this.g; let b = 'Прибойск', bd = 130; for (const q of g.city.blocks) { const d = Math.hypot(q.x - g.px, q.z - g.pz); if (d < bd) { bd = d; b = q.name; } } return g.pz > 372 ? 'Пляж' : g.px > 400 && b === 'Прибойск' ? 'Порт' : b; }
 
   private mini() {
-    const c = this.hud.querySelector<HTMLCanvasElement>('.mini canvas')!, px = c.clientWidth, k = Math.min(2, devicePixelRatio || 1), w = Math.round(px * k); if (!px) return; if (c.width !== w) c.width = c.height = w; const x = c.getContext('2d')!; x.setTransform(k, 0, 0, k, 0, 0); const g = this.g, v = g.player.car, sp = v ? v.body.speed : 0, sc = v ? clamp(0.62 - sp * 0.008, 0.36, 0.62) : 0.78; this.zoomK = damp(this.zoomK, sc, 3, 0.05); this.map.draw(x, px, px, g.px, g.pz, this.zoomK, g.cam.yaw + Math.PI, { icons: true, mini: true });
+    const c = this.hud.querySelector<HTMLCanvasElement>('.mini canvas')!, px = c.clientWidth, k = Math.min(2, devicePixelRatio || 1), w = Math.round(px * k); if (!px) return; if (c.width !== w) c.width = c.height = w; const x = c.getContext('2d')!; x.setTransform(k, 0, 0, k, 0, 0); const g = this.g, v = g.player.car ?? g.ride.car, sp = v ? v.body.speed : 0, sc = v ? clamp(0.62 - sp * 0.008, 0.36, 0.62) : 0.78; this.zoomK = damp(this.zoomK, sc, 3, 0.05); this.map.draw(x, px, px, g.px, g.pz, this.zoomK, g.cam.yaw + Math.PI, { icons: true, mini: true });
   }
   private zoomK = 0.78;
 
@@ -138,10 +142,23 @@ export class UI {
     const cam = g.cam.cam, v = this.v3.set(T.x, g.city.ground.height(T.x, T.z) + 2.4 + Math.min(6, d * 0.02), T.z).project(cam), w = innerWidth, h = innerHeight, back = v.z > 1; let x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h; if (back) { x = w - x; y = h; } const mx = 30; let x1 = clamp(x, mx + 6, w - mx - 6), y1 = clamp(y, 40, h - 40); const edge = back || x1 !== x || y1 !== y, side = back || y1 !== y ? 'down' : x1 > x ? 'left' : 'right', [ox, oy] = this.clear(x1, y1); x1 += this.pinX = damp(this.pinX, ox - x1, 9, 0.02); y1 += this.pinY = damp(this.pinY, oy - y1, 9, 0.02);
     show($.pin, true); css($.pin, 'transform', `translate(${x1.toFixed(0)}px,${y1.toFixed(0)}px) translate(-50%,-50%)`); css($.pin, '--c', g.goal ? 'var(--coral)' : 'var(--aqua)'); text2($.pinI, ic(edge ? side : (T.icon ?? 'pin'), 16)); text($.pinD, dist(d));
   }
-  /** Ники живых игроков. */
+  /** Ники живых игроков: команда и друзья своим цветом, команда видна и издалека. */
   private names() {
-    let i = 0; const g = this.g, cam = g.cam.cam; for (const p of g.net.peers.values()) { const d = Math.hypot(p.x - g.px, p.z - g.pz); if (d > 45 || i > 11 || this.modal) continue; const v = this.v3.set(p.x, p.y + (p.car ? 2.3 : 2.05), p.z).project(cam); if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue; const e = (this.nicks[i] ??= this.hud.appendChild(el('div', 'nick'))); i++; show(e, true); const say = p.say && p.sayT > g.time ? `<span class="bub">${esc(p.say)}</span>` : ''; text2(e, `<em>${p.lvl}</em>${esc(p.name)}${say}`); css(e, 'transform', `translate(${((v.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px,${((-v.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%,-100%)`); }
+    const g = this.g, cam = g.cam.cam, S = g.net.social, v = this.v3; let i = 0;
+    const put = (x: number, y: number, z: number, cls: string, col: string, html: string) => { v.set(x, y, z).project(cam); if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) return; const e = (this.nicks[i] ??= this.hud.insertBefore(el('div', 'nick'), this.hud.firstChild)); i++; show(e, true); const c = 'nick ' + cls; if (e.className !== c) e.className = c; css(e, '--c', col); text2(e, html); css(e, 'transform', `translate(${((v.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px,${((-v.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%,-100%)`); };
+    if (!this.modal && !g.cam.cine && g.net.online) {
+      const seen = new Set<number>(); for (const p of g.net.peers.values()) {
+        if (!p.buf.length) continue; const d = Math.hypot(p.x - g.px, p.z - g.pz), m = S.mate(p.pid), f = !m && S.friend(p.pid); if (d > (m ? 300 : f ? 90 : 45) || i > 15) continue; seen.add(p.pid); const ours = p.ride?.[0] === g.net.me || (g.ride.on && (p.id === g.ride.on.id || p.ride?.[0] === g.ride.on.id)); if (ours && d < 3 && !(p.say && p.sayT > g.time)) continue;
+        const say = p.say && p.sayT > g.time ? `<span class="bub">${esc(p.say)}</span>` : '', far = d > 45 ? `<u>${dist(d)}</u>` : ''; put(p.x, p.y + (p.car ? 2.3 : 2.05) + (p.ride ? 0.34 * p.ride[1] + 0.25 : 0) + Math.min(3, d * 0.012), p.z, m ? 'tm' : f ? 'fr' : '', m ? S.color(p.pid) : '#8bd450', `<em>${p.lvl}</em>${esc(p.name)}${far}${say}`);
+      }
+      for (const [id, s] of S.spots) { if (seen.has(id)) continue; const m = S.mate(id); if (!m) continue; put(s.x, g.city.ground.height(s.x, s.z) + 5, s.z, 'tm far', S.color(id), `${esc(m.name)}<u>${dist(Math.hypot(s.x - g.px, s.z - g.pz))}</u>`); }
+    }
     for (; i < this.nicks.length; i++) show(this.nicks[i], false);
+  }
+  /** Команда рядом с миникартой: лица, расстояние, кто на другом сервере. */
+  private crewbar() {
+    const g = this.g, S = g.net.social, $ = this.$, L = S.mates; show($.crew, L.length > 0); this.root.classList.toggle('has-crew', L.length > 0); if (!L.length) return;
+    text2($.crew, L.map((m) => { const p = S.peer(m.id), q = p ?? S.spots.get(m.id), inCar = p && (p.ride?.[0] === g.net.me || p.id === g.ride.on?.id || (g.ride.on && p.ride?.[0] === g.ride.on.id)); return `<span class="${m.on ? '' : 'off'}">${ava(this, m.look, S.color(m.id), 'z2')}<small>${!m.on ? 'нет связи' : m.room !== S.room?.id ? esc(m.roomName) : inCar ? 'рядом' : q ? dist(g.distTo(q.x, q.z)) : ''}</small></span>`; }).join(''));
   }
 
   // ── Цель ──────────────────────────────────────────────────────────────
@@ -223,8 +240,13 @@ export class UI {
     const g = this.g, names: Record<string, [string, string, string]> = { loader: ['ящик', 'ящика', 'ящиков'], courier: ['заказ', 'заказа', 'заказов'], fisher: ['рыба', 'рыбы', 'рыб'], taxi: ['поездка', 'поездки', 'поездок'], mech: ['ремонт', 'ремонта', 'ремонтов'], fire: ['пожар', 'пожара', 'пожаров'], bus: ['остановка', 'остановки', 'остановок'], medic: ['вызов', 'вызова', 'вызовов'], trucker: ['рейс', 'рейса', 'рейсов'], police: ['протокол', 'протокола', 'протоколов'] }, w = names[j.id]; const what = `${count(n, w[0], w[1], w[2])}${sum ? `, ${rub(sum)}` : ''}`; if (this.modal || g.fading || g.player.busy || g.police.stars || !sum) { this.toast(`Смена окончена: ${what}`, 'good', j.icon); return; }
     const cap = Math.min(sum, 3000 + levelOf(g.save.xp).lvl * 700); void this.box(`<h2>Смена окончена</h2><p class="txt">${esc(j.name)}: ${count(n, w[0], w[1], w[2])}</p><div class="gets"><span>${rub(sum)}</span></div>`, this.canAds ? [{ t: 'Готово' }, { t: `${ic('ad', 18)}Ещё ${rub(cap)} за ролик`, c: 'sun' }] : [{ t: 'Готово', c: 'go' }]).then((i) => { if (i === 1) void this.watch('double', cap); });
   }
-  async raceEnd(R: RaceDef, place: number, tm: number, rec: boolean, r: Result | null): Promise<boolean> {
-    const T = place === 0 ? 'Сход с дистанции' : place === 1 ? 'Победа!' : `${place}-е место`, i = await this.box(`<h2>${T}</h2><p class="txt">${esc(R.name)}. ${place ? (R.kind === 'drift' ? `${num(tm)} очков` : `Время ${lap(tm)}`) : 'Ничего страшного, трасса никуда не денется.'}${rec ? ' <b>Личный рекорд!</b>' : ''}</p>${r ? `<div class="gets">${this.gets(r)}</div>` : ''}`, [{ t: `Ещё раз за ${rub(R.fee)}` }, { t: 'Готово', c: 'go' }]); return i === 0;
+  /** Таблица гонки с друзьями: кто уже на финише, кто ещё едет. */
+  private rcs: { l: Racer[]; me: Racer } | null = null;
+  raceMates() { const e = this.root.querySelector('.rtab'); if (e && this.rcs) e.innerHTML = this.rtab(); }
+  private rtab() { const S = this.g.net.social, q = this.rcs!, L = [q.me, ...q.l].sort((a, b) => (a.off ? 1e9 : a.place || 1e6 - a.k) - (b.off ? 1e9 : b.place || 1e6 - b.k)); return L.map((x) => `<div style="--c:${S.color(x.id)}"><i>${x.off ? '—' : x.place || '…'}</i><b>${esc(x.name)}</b><span>${x.off ? 'сход с дистанции' : x.place ? lap(x.ms) : 'ещё едет'}</span></div>`).join(''); }
+  async raceEnd(R: RaceDef, place: number, tm: number, rec: boolean, r: Result | null, crew: Racer[] | null = null): Promise<boolean> {
+    this.rcs = crew ? { l: crew, me: { id: this.g.net.social.pid, name: this.g.save.name, k: 0, place, ms: tm, off: !place } } : null;
+    const T = place === 0 ? 'Сход с дистанции' : place === 1 ? 'Победа!' : `${place}-е место`, i = await this.box(`<h2>${T}</h2><p class="txt">${esc(R.name)}. ${place ? (R.kind === 'drift' ? `${num(tm)} очков` : `Время ${lap(tm)}`) : 'Ничего страшного, трасса никуда не денется.'}${rec ? ' <b>Личный рекорд!</b>' : ''}</p>${r ? `<div class="gets">${this.gets(r)}</div>` : ''}${crew ? `<div class="rtab">${this.rtab()}</div>` : ''}`, [{ t: `Ещё раз за ${rub(R.fee)}` }, { t: 'Готово', c: 'go' }]); return i === 0;
   }
 
   // ── Реклама и покупки ─────────────────────────────────────────────────
@@ -271,12 +293,29 @@ export class UI {
   teach() { if (!this.touchSeen || this.hints.length) return; this.moved = 0; for (const [c, t] of [['l', 'Идти'], ['r', 'Осмотреться']]) { const e = el('div', 'hint sh ' + c, `<i></i><span>${t}</span>`); this.root.insertBefore(e, this.fx.black); this.hints.push(e); } }
 
   // ── Чат ───────────────────────────────────────────────────────────────
-  openChat() {
-    const g = this.g; if (!g.net.online) { if (ONLINE) this.open('online'); return; } if (this.chatEl) { this.closeChat(); return; } const e = (this.chatEl = el('div', 'chat', `<div class="clog"></div><form class="cin"><input type="text" maxlength="120" placeholder="Сообщение" autocomplete="off" enterkeyhint="send"><button class="btn go s" aria-label="Отправить">${ic('send', 18)}</button><button type="button" class="btn s" data-x aria-label="Закрыть">${ic('x', 18)}</button></form>`)); this.root.insertBefore(e, this.fx.black); this.drawChat(); const inp = e.querySelector('input')!; e.querySelector('form')!.addEventListener('submit', (ev) => { ev.preventDefault(); const t = inp.value.trim(); if (t) g.net.chat(t); inp.value = ''; if (!this.touchSeen) this.closeChat(); }); inp.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') this.closeChat(); }); e.querySelector('[data-x]')!.addEventListener('click', () => this.closeChat()); if (!this.touchSeen) setTimeout(() => inp.focus(), 30);
+  openChat(team = this.chatTeam) {
+    const g = this.g; if (!g.net.online) { if (ONLINE) this.open('servers'); return; } if (this.chatEl) { this.closeChat(); return; } this.chatTeam = team && g.net.social.team.length > 0; const e = (this.chatEl = el('div', 'chat', `<div class="ctabs"></div><div class="clog"></div><div class="cph">${PHRASES.map((p) => `<button class="chip">${p}</button>`).join('')}</div><form class="cin"><input type="text" maxlength="120" placeholder="Сообщение" autocomplete="off" enterkeyhint="send"><button class="btn go s" aria-label="Отправить">${ic('send', 18)}</button><button type="button" class="btn s" data-x aria-label="Закрыть">${ic('x', 18)}</button></form>`)); this.root.insertBefore(e, this.fx.black); this.drawChat();
+    const inp = e.querySelector('input')!, say = (t: string) => { if (t) g.net.chat(t, this.chatTeam && g.net.social.team.length > 0); if (!this.touchSeen) this.closeChat(); }; e.querySelector('form')!.addEventListener('submit', (ev) => { ev.preventDefault(); const t = inp.value.trim(); inp.value = ''; say(t); }); inp.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') this.closeChat(); });
+    e.querySelector('.cph')!.addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest('button'); if (b) say(b.textContent ?? ''); }); e.querySelector('.ctabs')!.addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-c]'); if (!b) return; if (b.dataset.c === 'none') { this.closeChat(); this.open('team'); return; } this.chatTeam = b.dataset.c === '1'; g.audio.sfx('click'); this.drawChat(); });
+    e.querySelector('[data-x]')!.addEventListener('click', () => this.closeChat()); if (!this.touchSeen) setTimeout(() => inp.focus(), 30);
   }
   private closeChat() { this.chatEl?.remove(); this.chatEl = null; }
-  private drawChat() { const l = this.chatEl?.querySelector('.clog'); if (!l) return; l.innerHTML = this.g.net.log.map((m) => (m.sys ? `<p class="sys">${esc(m.text)}</p>` : `<p><b style="color:${m.color}">${esc(m.name)}</b> ${esc(m.text)}</p>`)).join('') || '<p class="sys">Напиши первым — город услышит.</p>'; l.scrollTop = 1e6; }
-  chatLine(m: { name: string; text: string; sys?: boolean; color: string }) { this.drawChat(); if (this.chatEl) return; const e = el('p', '', m.sys ? `<b style="color:var(--sun)">${esc(m.text)}</b>` : `<b style="color:${m.color}">${esc(m.name)}</b> ${esc(m.text)}`); this.$.feed.append(e); this.feed.push({ e, until: this.t + 7 }); while (this.feed.length > 4) this.feed.shift()!.e.remove(); }
+  private drawChat() {
+    const e = this.chatEl, l = e?.querySelector('.clog'); if (!e || !l) return; const g = this.g, S = g.net.social, T = S.team.length > 0, on = this.chatTeam && T; e.querySelector('.ctabs')!.innerHTML = `<button class="${on ? '' : 'on'}" data-c="0">${ic('chat', 16)}${esc(S.room?.name ?? 'Сервер')}</button><button class="${on ? 'on' : ''}" data-c="${T ? 1 : 'none'}">${ic('users', 16)}${T ? 'Команда' : 'Собрать команду'}</button>`; e.classList.toggle('tmc', on);
+    l.innerHTML = g.net.log.filter((m) => (on ? m.team : !m.team)).map((m) => (m.sys ? `<p class="sys">${esc(m.text)}</p>` : `<p><b style="color:${m.color}">${esc(m.name)}</b> ${esc(m.text)}</p>`)).join('') || `<p class="sys">${on ? 'Это сообщения только для команды.' : 'Напиши первым — город услышит.'}</p>`; l.scrollTop = 1e6;
+  }
+  chatLine(m: { name: string; text: string; sys?: boolean; color: string; team?: boolean }) { this.drawChat(); if (this.chatEl) return; const e = el('p', m.team ? 'tmc' : '', m.sys ? `<b style="color:var(--sun)">${esc(m.text)}</b>` : `${m.team ? ic('users', 13) : ''}<b style="color:${m.color}">${esc(m.name)}</b> ${esc(m.text)}`); this.$.feed.append(e); this.feed.push({ e, until: this.t + (m.team ? 11 : 7) }); while (this.feed.length > 4) this.feed.shift()!.e.remove(); }
+
+  // ── Приглашения ───────────────────────────────────────────────────────
+  /** Карточка с вопросом поверх игры: игра идёт дальше. true и false — ответ, null — время вышло. */
+  card(o: CardOpts): Promise<boolean | null> { return new Promise((done) => { const i = this.cards.findIndex((c) => c.key === o.key); if (i >= 0) this.cards.splice(i, 1)[0].done(null); if (this.cardOn?.key === o.key) this.cardEnd(null); this.cards.push({ ...o, done, left: o.ttl, e: null }); }); }
+  private cardEnd(v: boolean | null) { const c = this.cardOn; if (!c) return; this.cardOn = null; const e = c.e!; e.classList.add('out'); setTimeout(() => e.remove(), 220); if (v !== null) this.g.audio.sfx(v ? 'ok' : 'click'); c.done(v); }
+  private ask1(dt: number) {
+    const g = this.g; for (let i = this.cards.length - 1; i >= 0; i--) if ((this.cards[i].left -= dt) <= 0) this.cards.splice(i, 1)[0].done(null);
+    const c = this.cardOn; if (c) { c.left -= dt; css(c.e!.querySelector<HTMLElement>('.cd')!, 'transform', `scaleX(${clamp(c.left / c.ttl, 0, 1).toFixed(3)})`); if (c.left <= 0) this.cardEnd(null); return; }
+    if (!this.cards.length || !g.started || this.hold || this.dlg || this.modals || g.fading || g.heist.on || g.races.active) return; const n = (this.cardOn = this.cards.shift()!), k = this.touchSeen ? ['', ''] : ['<kbd>Y</kbd>', '<kbd>N</kbd>'];
+    const e = (n.e = el('div', 'askc', `${n.look ? `<img src="${this.pics.face(n.look, n.color)}" alt="">` : `<span class="tile" style="--t:${n.color}">${ic(n.icon ?? 'users', 28)}</span>`}<div><b>${esc(n.title)}</b><small>${esc(n.text)}</small></div><span class="acs"><button class="btn s" data-v="0">${k[1]}${esc(n.no)}</button><button class="btn s go" data-v="1">${k[0]}${esc(n.yes)}</button></span><i class="cd"></i>`)); e.style.setProperty('--c', n.color); e.setAttribute('role', 'alertdialog'); e.addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-v]'); if (b && this.cardOn === n) this.cardEnd(b.dataset.v === '1'); }); this.root.insertBefore(e, this.fx.black); g.audio.sfx('sms');
+  }
 
   // ── Окна ──────────────────────────────────────────────────────────────
   open(id: string, arg = '') {
@@ -289,15 +328,15 @@ export class UI {
     this.close(true); this.sh = s; const g = this.g, sc = (this.scrim = el('div', 'scrim' + (s.side ? ' clear' : ''))), e = (this.shEl = el('div', `sheet${s.big ? ' big' : ''}${s.side ? ' side' : ''}`)); e.setAttribute('role', 'dialog'); e.setAttribute('aria-label', s.title); sc.append(e); this.root.insertBefore(sc, this.fx.black); this.hideHud(!!s.side || !!s.big || !g.started); g.audio.sfx('open'); g.audio.unlock();
     sc.addEventListener('click', (ev) => { if (ev.target === sc && !s.side) this.close(); });
     e.addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-a]'); if (!b || (b as HTMLButtonElement).disabled) return; const [a, ...r] = b.dataset.a!.split(':'), arg = r.join(':'); if (a === 'close') { this.close(); return; } if (a === 'back') { g.audio.sfx('close'); if (s.back) s.back(); else this.close(); return; } if (a === 'open') { const [p, q] = arg.split('|'); if (g.started) this.open(p, q ?? ''); else this.reopen(p); return; } g.audio.sfx('click', 0.8); s.acts?.[a]?.(arg, b); });
-    e.addEventListener('input', (ev) => { const i = ev.target as HTMLInputElement, a = i.dataset.i; if (a) s.input?.[a]?.(i.value, i); });
+    e.addEventListener('input', (ev) => { const i = ev.target as HTMLInputElement, a = i.dataset.i; if (a) s.input?.[a]?.(i.value, i); }); e.addEventListener('focusout', () => setTimeout(() => { if (this.stale && this.sh === s) this.refresh(); }, 400));
     this.paint(true); s.opened?.(e);
   }
-  /** Перерисовка открытого окна с сохранением прокрутки. */
-  refresh() { if (this.sh && this.sh.live !== false) this.paint(false); }
+  /** Перерисовка открытого окна с сохранением прокрутки. Пока игрок печатает, окно не трогаем. */
+  refresh() { if (!this.sh || this.sh.live === false) return; if (this.shEl?.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement) { this.stale = true; return; } this.stale = false; this.paint(false); }
   repaint() { this.paint(false); }
   private paint(first: boolean) {
     const s = this.sh, e = this.shEl; if (!s || !e) return; const b0 = e.querySelector('.body'), top = b0?.scrollTop ?? 0, side = ['.track', '.tabs', '.cars'].map((k) => [k, e.querySelector(k)?.scrollLeft ?? 0] as const), S = this.g.save, foot = s.foot?.();
-    if (s.big && !first) return; e.innerHTML = `${s.phone ? `<div class="pst"><span>${hm(this.g.gfx.env.hour)}</span><span>${ic(this.g.net.online ? 'users' : 'cloud', 15)}${this.g.net.online ? num(this.g.net.count) : 'офлайн'}</span></div>` : ''}<header>${s.back ? `<button class="ib" data-a="back" aria-label="Назад">${ic('left', 22)}</button>` : `<i class="flag" style="background:${FLAG[s.flag ?? 'K'] ?? FLAG.K}"></i>`}<h2>${esc(s.title)}</h2>${s.bal === false ? '' : `<div class="bal"><span>${rub(S.rub)}</span><span class="p">${ic('pearl', 14)}${num(S.pearl)}</span></div>`}${s.locked ? '' : `<button class="ib" data-a="close" aria-label="Закрыть">${ic('x', 21)}</button>`}</header>${s.big ? s.html() : `<div class="body">${s.html()}</div>`}${foot ? `<footer>${foot}</footer>` : ''}`;
+    if (s.big && !first) return; e.innerHTML = `${s.phone ? `<div class="pst"><span>${hm(this.g.gfx.env.hour)}</span><span>${this.g.net.online ? `${esc(this.g.net.social.room?.name ?? '')} ${ic('users', 15)}${num(this.g.net.count)}` : `${ic('cloud', 15)}офлайн`}</span></div>` : ''}<header>${s.back ? `<button class="ib" data-a="back" aria-label="Назад">${ic('left', 22)}</button>` : `<i class="flag" style="background:${FLAG[s.flag ?? 'K'] ?? FLAG.K}"></i>`}<h2>${esc(s.title)}</h2>${s.bal === false ? '' : `<div class="bal"><span>${rub(S.rub)}</span><span class="p">${ic('pearl', 14)}${num(S.pearl)}</span></div>`}${s.locked ? '' : `<button class="ib" data-a="close" aria-label="Закрыть">${ic('x', 21)}</button>`}</header>${s.big ? s.html() : `<div class="body">${s.html()}</div>`}${foot ? `<footer>${foot}</footer>` : ''}`;
     if (!first) { const b = e.querySelector('.body'); if (b) b.scrollTop = top; for (const [k, x] of side) { const t = e.querySelector(k); if (t) t.scrollLeft = x; } } for (const c of e.querySelectorAll<HTMLElement>('.tabs .chip.on')) { const T = c.parentElement!, a = T.getBoundingClientRect(), b = c.getBoundingClientRect(); if (b.left < a.left || b.right > a.right) T.scrollLeft += b.left - a.left - (a.width - b.width) / 2; } s.drawn?.(e, first);
   }
   close(swap = false) { const s = this.sh; if (!s) return; this.sh = null; this.scrim?.remove(); this.scrim = this.shEl = null; this.hideHud(!this.g.started); s.closed?.(); if (!swap) this.g.audio.sfx('close'); }
@@ -309,6 +348,10 @@ export class UI {
   get coarse() { return this.touchSeen; }
 }
 type Cached = HTMLElement & { _t?: string };
+/** Вопрос поверх игры: заявка в друзья, приглашение в команду или на гонку. */
+export interface CardOpts { key: string; look?: Look; icon?: string; color: string; title: string; text: string; yes: string; no: string; /** сколько секунд ждём ответа */ ttl: number }
+interface Ask extends CardOpts { done: (v: boolean | null) => void; left: number; e: HTMLElement | null }
+const GET_OFF = { label: 'Выйти из машины' };
 const text2 = (e: HTMLElement, html: string) => { const c = e as Cached; if (c._t !== html) { c._t = html; e.innerHTML = html; } };
 import { TASKS } from '../../shared/catalog';
 const TASK_N: Record<string, number> = Object.fromEntries(TASKS.map((t) => [t.id, t.n]));

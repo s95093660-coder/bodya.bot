@@ -16,6 +16,18 @@ export interface Platform {
   pending(): Promise<Paid[]>;
   score(points: number): void; vibrate(ms: number): void;
   userName(): string | null;
+  /** Отправить другу. Возвращает 'share', если открылось системное окно, 'copy', если ссылка скопирована, '' — не вышло. */
+  share(text: string, url: string): Promise<'share' | 'copy' | ''>;
+  copy(text: string): Promise<boolean>;
+}
+/** Копирование: сначала современный способ, потом старый — он работает и без https. */
+async function copyText(t: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(t); return true; } catch { /* нет доступа */ }
+  const e = document.createElement('textarea'); e.value = t; e.style.cssText = 'position:fixed;left:-99px;top:0;opacity:0'; document.body.append(e); e.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { ok = false; } e.remove(); return ok;
+}
+async function shareWeb(text: string, url: string): Promise<'share' | 'copy' | ''> {
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) try { await navigator.share({ text, url }); return 'share'; } catch (e) { if ((e as Error).name === 'AbortError') return 'share'; }
+  return (await copyText(url)) ? 'copy' : '';
 }
 const KEY = 'priboy.save.v1';
 export const localStore = {
@@ -58,6 +70,8 @@ class Web implements Platform {
   score() { /* таблица рекордов — на сервере */ }
   vibrate(ms: number) { try { navigator.vibrate?.(ms); } catch { /* не поддерживается */ } }
   userName() { return null; }
+  share(text: string, url: string) { return shareWeb(text, url); }
+  copy(t: string) { return copyText(t); }
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -98,6 +112,8 @@ class Yandex implements Platform {
   score(n: number) { void (async () => { const L = this.sdk?.leaderboards ?? (await this.sdk?.getLeaderboards?.()); await (L?.setScore ?? L?.setLeaderboardScore)?.call(L, 'respect', Math.floor(n)); })().catch(() => undefined); }
   vibrate(ms: number) { try { navigator.vibrate?.(ms); } catch { /* не поддерживается */ } }
   userName() { try { return this.player?.getName?.() || null; } catch { return null; } }
+  share(text: string, url: string) { return shareWeb(text, url); }
+  copy(t: string) { return copyText(t); }
 }
 
 /** Мост к приложению Android: методы объявлены в MainActivity. */
@@ -117,6 +133,10 @@ class Android implements Platform {
   score() { /* таблица рекордов — на сервере */ }
   vibrate(ms: number) { try { this.b?.vibrate ? this.b.vibrate(ms) : navigator.vibrate?.(ms); } catch { /* не поддерживается */ } }
   userName() { return null; }
+  async share(text: string, url: string): Promise<'share' | 'copy' | ''> { return this.b?.share && (await this.call('share', `${text}: ${url}`)).ok ? 'share' : (await copyText(url)) ? 'copy' : ''; }
+  copy(t: string) { return copyText(t); }
 }
+/** Есть ли в этой сборке игра по сети. В Яндекс Играх и на демо-странице её нет. */
+export const ONLINE = __TARGET__ === 'web' || __TARGET__ === 'android';
 export const platform: Platform = __TARGET__ === 'yandex' ? new Yandex() : __TARGET__ === 'android' ? new Android() : new Web();
 export type { Web };

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, dist, smooth, wrapPi } from '../core/math';
 import { FISH, JOB, rankOf, UNIFORM_POST, type FishDef, type JobId } from '../../shared/catalog';
+import { CREW } from '../../shared/economy';
 import { DEFAULT_LOOK, type Look } from '../../shared/wardrobe';
 import { Human } from '../entities/rig';
 import { B } from '../entities/human';
@@ -32,9 +33,9 @@ export class Jobs {
   get active() { return !!this.run; }
   start(id: JobId) {
     const g = this.g; if (id !== 'fisher' && g.save.work !== id) { g.ui.openJob(id); return; } this.stop(); g.races.abort(); if (g.police.stars) { g.ui.toast('С мигалками на хвосте на смену не выйдешь', 'bad', 'siren'); return; }
-    this.id = id; this.earned = 0; this.count = 0; this.away = 0; if (g.player.car) g.forceOut();
+    this.id = id; this.earned = 0; this.count = 0; this.away = 0; if (g.player.car || g.ride.on) g.forceOut();
     if (id !== 'fisher') this.dress(JOB[id].uni); const make: Record<JobId, () => Run> = { loader: () => this.loader(), courier: () => this.courier(), fisher: () => this.fisher(), taxi: () => this.taxi(), mech: () => mech(this), bus: () => this.bus(), medic: () => this.medic(), fire: () => fire(this), trucker: () => this.trucker(), police: () => this.cop() }; this.run = make[id]();
-    g.ui.banner(JOB[id].name, 'Смена началась', JOB[id].icon as never); g.audio.sfx('start'); g.net.job(id); g.story.on('job', id);
+    g.ui.banner(JOB[id].name, 'Смена началась', JOB[id].icon as never); g.audio.sfx('start'); g.net.job(id); g.net.social.order(); g.story.on('job', id);
   }
   stop(why?: string) {
     const g = this.g; if (!this.run) return; this.run.stop(); this.run = null; const id = this.id!; this.id = null; g.goal = null; g.extra = g.extra.filter((x) => x.pr !== 99); g.ui.objective(null); g.immune = false; this.dress(null); if (this.car) { const c = this.car; this.car = null; if (g.player.car === c) g.forceOut(); setTimeout(() => g.dropVehicle(c), 50); } if (why) g.ui.toast(why, 'bad', 'alert'); if (this.count) g.ui.shift(JOB[id], this.count, this.earned); g.net.job(null); g.store.save();
@@ -45,7 +46,7 @@ export class Jobs {
   far(min: number, max: number, x = this.g.px, z = this.g.pz): Addr { const L = this.addr.filter((a) => { const d = dist(a.x, a.z, x, z); return d > min && d < max; }); return pick(L.length ? L : this.addr); }
   /** Длина дороги от игрока до точки, м. */
   road(x: number, z: number, dir?: [number, number]) { const g = this.g; return g.city.roads.length(g.px, g.pz, x, z, { yaw: g.player.car?.body.yaw, dir }); }
-  pay(q: number, d: number, title: string, note = '') { const g = this.g, r = g.act({ t: 'job', job: this.id!, dist: d, q: clamp(q, 0, 1) }, true); if (!r.ok) { g.ui.toast(r.err ?? 'Не засчитано', 'bad', 'alert'); return; } this.earned += r.rub ?? 0; this.count++; if (this.car && this.car.hp < 90) { this.car.hp = Math.min(100, this.car.hp + 35); this.car.refreshPower(); } g.ui.reward(title, r, note); g.audio.sfx('cash'); g.story.on('paid', this.id!); const j = JOB[this.id!]; if (r.post) { g.audio.sfx('level'); g.ui.banner(j.titles[r.post], `Новая должность. Премия ${g.ui.rub(r.prize ?? 0)}${r.post === UNIFORM_POST && j.id !== 'police' ? ', форма остаётся тебе' : ''}`, 'medal'); } else if (r.rank) g.ui.banner(`Разряд ${r.rank}`, j.name + ': оплата выше на 5%', 'medal'); }
+  pay(q: number, d: number, title: string, note = '') { const g = this.g, S = g.net.social, crew = g.net.online ? S.helpers : 0, r = g.act({ t: 'job', job: this.id!, dist: d, q: clamp(q, 0, 1), ...(crew ? { crew } : {}) }, true); S.order(); if (crew && r.ok) note = `${note ? note + '. ' : ''}С друзьями на ${Math.round(CREW * crew * 100)}% больше`; if (!r.ok) { g.ui.toast(r.err ?? 'Не засчитано', 'bad', 'alert'); return; } this.earned += r.rub ?? 0; this.count++; if (this.car && this.car.hp < 90) { this.car.hp = Math.min(100, this.car.hp + 35); this.car.refreshPower(); } g.ui.reward(title, r, note); g.audio.sfx('cash'); g.story.on('paid', this.id!); const j = JOB[this.id!]; if (r.post) { g.audio.sfx('level'); g.ui.banner(j.titles[r.post], `Новая должность. Премия ${g.ui.rub(r.prize ?? 0)}${r.post === UNIFORM_POST && j.id !== 'police' ? ', форма остаётся тебе' : ''}`, 'medal'); } else if (r.rank) g.ui.banner(`Разряд ${r.rank}`, j.name + ': оплата выше на 5%', 'medal'); }
   impact(v: number) { this.run?.impact?.(v); }
   /** Действие текущей работы: подсечка и заброс у рыбака. */
   use() { this.run?.use?.(); }

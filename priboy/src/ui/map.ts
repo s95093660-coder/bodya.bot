@@ -1,6 +1,6 @@
 // Карта: общий растр города, миникарта с GPS и полноэкранная карта с выбором точки.
 import { clamp, hexLin, type V2 } from '../core/math';
-import type { Game } from '../game/game';
+import type { Game, Goal } from '../game/game';
 import { HALF } from '../world/ground';
 import { drawIcon, KIND_COLOR, type IconName } from './icons';
 void hexLin;
@@ -20,10 +20,12 @@ export class CityMap {
     for (const f of this.g.city.foot) { c.fillStyle = f.kind === 'b' ? '#b59f8d' : '#9db7bd'; c.beginPath(); f.poly.forEach((p, i) => { const q = P(p[0], p[1]); if (i) c.lineTo(...q); else c.moveTo(...q); }); c.closePath(); c.fill(); }
     return cv;
   }
+  /** Пассажир видит, куда едет водитель. */
+  private lead(): Goal | null { const S = this.g.net.social, p = this.g.ride.peer, m = p && S.marks.get(p.pid); return m ? { x: m.x, z: m.z, label: m.name } : null; }
   /** Маршрут по дорогам к цели; пересчитывается, если свернул не туда. */
   gps(dt: number) {
-    const g = this.g, T = g.way ?? g.goal; if (!T || g.races.active) { this.route = []; this.routeLen = 0; return; } const moved = Math.hypot(T.x - this.rgx, T.z - this.rgz) > 6; if ((this.rt -= dt) > 0 && !moved) return; this.rt = 1.1; this.rgx = T.x; this.rgz = T.z; const d = Math.hypot(T.x - g.px, T.z - g.pz); if (d < 26) { this.route = [{ x: g.px, z: g.pz }, { x: T.x, z: T.z }]; this.routeLen = d; return; }
-    const r = g.city.roads.route(g.px, g.pz, T.x, T.z, { yaw: g.player.car?.body.yaw, dir: T.dir }); r.push({ x: T.x, z: T.z }); this.route = r; let L = 0; for (let i = 1; i < r.length; i++) L += Math.hypot(r[i].x - r[i - 1].x, r[i].z - r[i - 1].z); this.routeLen = L + Math.hypot(r[0].x - g.px, r[0].z - g.pz);
+    const g = this.g, T: Goal | null = g.ride.on ? this.lead() : (g.way ?? g.goal); if (!T || g.races.active) { this.route = []; this.routeLen = 0; return; } const moved = Math.hypot(T.x - this.rgx, T.z - this.rgz) > 6; if ((this.rt -= dt) > 0 && !moved) return; this.rt = 1.1; this.rgx = T.x; this.rgz = T.z; const d = Math.hypot(T.x - g.px, T.z - g.pz); if (d < 26) { this.route = [{ x: g.px, z: g.pz }, { x: T.x, z: T.z }]; this.routeLen = d; return; }
+    const r = g.city.roads.route(g.px, g.pz, T.x, T.z, { yaw: (g.player.car ?? g.ride.car)?.body.yaw, dir: T.dir }); r.push({ x: T.x, z: T.z }); this.route = r; let L = 0; for (let i = 1; i < r.length; i++) L += Math.hypot(r[i].x - r[i - 1].x, r[i].z - r[i - 1].z); this.routeLen = L + Math.hypot(r[0].x - g.px, r[0].z - g.pz);
   }
   /** Рисует карту вокруг точки: scale — пикселей на метр, rot — поворот. */
   draw(c: CanvasRenderingContext2D, w: number, h: number, cx: number, cz: number, scale: number, rot: number, o: { icons: boolean; mini: boolean; filter?: Set<string> }) {
@@ -34,9 +36,12 @@ export class CityMap {
     if (o.icons) for (const p of Object.values(g.city.poi)) { if (!p.icon || (o.filter && !o.filter.has(p.kind))) continue; if (o.mini && Math.hypot(p.x - cx, p.z - cz) * scale > w * 0.75) continue; if (p.kind === 'crime' ? !g.thief.known : o.mini && !['job', 'gas', 'shop', 'service'].includes(p.kind)) continue; pin(p.x, p.z, p.icon === 'eye' ? 'camera' : p.icon, KIND_COLOR[p.kind] ?? '#fff', false, o.mini ? 0.85 : 1); }
     if (o.icons && g.thief.on && (o.mini || o.filter?.has('crime'))) for (const q of g.thief.open()) { if (o.mini && Math.hypot(q.x - cx, q.z - cz) * scale > w * 0.6) continue; const [X, Y] = pos(q.x, q.z); if (X < -9 || Y < -9 || X > w + 9 || Y > h + 9) continue; const r = o.mini ? 3 : 5.5; c.beginPath(); c.moveTo(X, Y - r); c.lineTo(X + r, Y); c.lineTo(X, Y + r); c.lineTo(X - r, Y); c.closePath(); c.fillStyle = q.k === 2 ? '#ffc44d' : q.k ? '#25c2b7' : '#b06cff'; c.strokeStyle = '#0b2730'; c.lineWidth = 1.6; c.stroke(); c.fill(); }
     const wave = g.thief.has('radio'); for (const u of g.police.units) { if (!wave && Math.hypot(u.v.x - g.px, u.v.z - g.pz) > 95) continue; const [X, Y] = pos(u.v.x, u.v.z); c.fillStyle = Math.floor(g.time * 4) % 2 ? '#ff4030' : '#3c8cff'; c.beginPath(); c.arc(X, Y, o.mini ? 4 : 6, 0, 6.3); c.fill(); } for (const r of g.races.rivals) { const [X, Y] = pos(r.v.x, r.v.z); c.fillStyle = '#ffc44d'; c.beginPath(); c.arc(X, Y, o.mini ? 4 : 6, 0, 6.3); c.fill(); }
-    for (const p of g.net.peers.values()) { const [X, Y] = pos(p.x, p.z); c.fillStyle = '#8bd450'; c.beginPath(); c.arc(X, Y, o.mini ? 3.6 : 6, 0, 6.3); c.fill(); } if (g.own && g.player.car !== g.own) pin(g.own.x, g.own.z, 'car', '#ffffff', false);
+    const S = g.net.social; for (const p of g.net.peers.values()) { if (!p.buf.length || S.mate(p.pid)) continue; const [X, Y] = pos(p.x, p.z), f = !!S.friend(p.pid); c.fillStyle = f ? '#8bd450' : '#d5e4e6'; c.beginPath(); c.arc(X, Y, (o.mini ? 3.6 : 6) * (f ? 1.25 : 1), 0, 6.3); c.fill(); if (f) { c.strokeStyle = '#0b2730'; c.lineWidth = 1.6; c.stroke(); } }
+    for (const [id, k] of S.marks) if (S.mate(id)) pin(k.x, k.z, 'flag', S.color(id), !o.mini, o.mini ? 0.8 : 0.95);
+    let up = 1; for (const [id, q] of S.spots) { if (!S.mate(id)) continue; let [X, Y] = pos(q.x, q.z), out = false; const dx = X - w / 2, dy = Y - h / 2, R = Math.min(w, h) / 2 - 7, d = Math.hypot(dx, dy); if (o.mini && d > R) { X = w / 2 + (dx / d) * R; Y = h / 2 + (dy / d) * R; out = true; } const s = (o.mini ? 6.2 : 10.5) * (out ? 0.82 : 1), a = Math.PI - q.yaw + rot; c.save(); c.translate(X, Y); if (out) { c.beginPath(); c.arc(0, 0, s * 0.8, 0, 6.3); } else { c.rotate(a); c.beginPath(); c.moveTo(0, -s); c.lineTo(s * 0.78, s * 0.8); c.lineTo(0, s * 0.42); c.lineTo(-s * 0.78, s * 0.8); c.closePath(); } c.fillStyle = S.color(id); c.strokeStyle = '#0b2730'; c.lineWidth = o.mini ? 1.8 : 2.4; c.stroke(); c.fill(); c.restore(); if (!o.mini) { const n = S.mate(id)!.name; c.font = "700 12.5px 'Golos Text', sans-serif"; c.textAlign = 'center'; c.lineWidth = 3.5; c.strokeStyle = 'rgba(8,34,42,.9)'; const ty = Y + (up > 0 ? -15 : 24); up = -up; c.strokeText(n, X, ty); c.fillStyle = S.color(id); c.fillText(n, X, ty); } }
+    if (g.own && g.player.car !== g.own) pin(g.own.x, g.own.z, 'car', '#ffffff', false);
     if (g.goal) pin(g.goal.x, g.goal.z, g.goal.icon ?? 'star', '#ff5a3c', true, 1.15); if (g.way) pin(g.way.x, g.way.z, g.way.icon ?? 'pin', '#25c2b7', true, 1.15);
-    const [X, Y] = pos(g.px, g.pz), a = (g.player.car ? g.player.car.body.yaw : g.player.yaw); c.save(); c.translate(X, Y); c.rotate(Math.PI - a + rot); const s = o.mini ? 7.5 : 12; c.beginPath(); c.moveTo(0, -s); c.lineTo(s * 0.72, s * 0.8); c.lineTo(0, s * 0.42); c.lineTo(-s * 0.72, s * 0.8); c.closePath(); c.fillStyle = '#fff'; c.strokeStyle = '#0b2730'; c.lineWidth = 2.4; c.stroke(); c.fill(); c.restore();
+    const [X, Y] = pos(g.px, g.pz), a = (g.player.car ? g.player.car.body.yaw : g.player.yaw), me = S.team.length ? S.color(S.pid) : '#fff'; c.save(); c.translate(X, Y); c.rotate(Math.PI - a + rot); const s = o.mini ? 7.5 : 12; c.beginPath(); c.moveTo(0, -s); c.lineTo(s * 0.72, s * 0.8); c.lineTo(0, s * 0.42); c.lineTo(-s * 0.72, s * 0.8); c.closePath(); c.fillStyle = me; c.strokeStyle = '#0b2730'; c.lineWidth = 2.4; c.stroke(); c.fill(); c.restore();
   }
 }
 

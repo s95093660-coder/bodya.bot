@@ -198,7 +198,7 @@ export class Hub {
     this.exit(c);
     this.enter(c, r);
     c.send({ t: 'room', room: r.info(), ...(why ? { why } : {}) });
-    if (r.owner) for (const o of r.live.values()) if (o !== c) o.send({ t: 'sys', m: `${c.save!.name} зашёл на сервер` });
+    if (r.owner) for (const o of r.live.values()) if (o !== c) o.send({ t: 'sys', m: `${c.save!.name} теперь на сервере` });
     this.social.moved(c);
   }
 

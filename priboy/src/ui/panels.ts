@@ -10,11 +10,12 @@ import type { Mode } from '../entities/rig';
 import { perf } from '../game/carbody';
 import type { Quality } from '../game/gfx';
 import { HOME } from '../net/net';
-import { install, platform } from '../platform/platform';
+import { install, platform, ONLINE } from '../platform/platform';
 import { bar, clock, count, dist, esc, ic, lap, num, pearls, price, rub } from './dom';
 import { KIND_COLOR } from './icons';
 import { BigMap } from './map';
 import type { UI } from './ui';
+import { friendsSheet, ownSheet, playerSheet, serversSheet, teamSheet, widgets } from './social';
 import { chopSheet, thiefSheet } from './thief';
 import { bookSheet, jobSheet, jobsSheet, workSheet } from './work';
 
@@ -56,7 +57,7 @@ const CLASSES: [string, string, string[]][] = [['all', 'Все', []], ['city', '
 const APPS: [string, string, string, string][] = [
   ['map', 'Карта', 'map', '#6cb8ff'], ['jobs', 'Работа', 'box', '#ffc44d'], ['garage', 'Гараж', 'car', '#ff5a3c'], ['tasks', 'Задания', 'calendar', '#25c2b7'],
   ['bizs', 'Бизнес', 'coffee', '#8bd450'], ['homes', 'Жильё', 'home', '#b49cff'], ['races', 'Гонки', 'flag', '#ff9a4d'], ['season', 'Сезон', 'trophy', '#ffd3dc'],
-  ['store', 'Жемчуг', 'pearl', '#ffd3dc'], ['online', 'Онлайн', 'users', '#8bd450'], ['radio', 'Радио', 'radio', '#25c2b7'], ['photo', 'Камера', 'camera', '#f7fbf8'],
+  ['store', 'Жемчуг', 'pearl', '#ffd3dc'], ['team', 'Команда', 'users', '#8bd450'], ['radio', 'Радио', 'radio', '#25c2b7'], ['photo', 'Камера', 'camera', '#f7fbf8'],
   ['sms', 'Сообщения', 'chat', '#6cb8ff'], ['promo', 'Промокод', 'gift', '#ff5a3c'], ['profile', 'Профиль', 'user', '#ffc44d'], ['settings', 'Настройки', 'gear', '#a9c4c8'],
 ];
 
@@ -68,8 +69,8 @@ const tuneView = (s: CarSpec, tab: string): View => (tab === 'rim' ? { h: s.R + 
 const near = (a: string, b: string) => { const f = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), x = f(a), y = f(b); return x.reduce((q, v, i) => q + (v - y[i]) ** 2, 0); };
 
 /** В архиве для Яндекс Игр и в демо-файле своего сервера нет. */
-export const ONLINE = __TARGET__ === 'web' || __TARGET__ === 'android';
-if (!ONLINE) APPS.splice(APPS.findIndex((a) => a[0] === 'online'), 1);
+export { ONLINE };
+if (!ONLINE) APPS.splice(APPS.findIndex((a) => a[0] === 'team'), 1);
 
 export const panels: Record<string, Make> = {
   // ── Телефон ──────────────────────────────────────────────────────────────
@@ -80,7 +81,7 @@ export const panels: Record<string, Make> = {
       html() {
         const s = g.save, now = g.store.now(), L = levelOf(s.xp), inc = bizIncome(s, now), ready = s.tasks.list.filter((t) => !t.done && t.n >= (TASKS.find((x) => x.id === t.id)?.n ?? 1e9)).length, gift = s.daily.day !== dayOf(now) && s.story > 1;
         return `<div style="display:flex;align-items:center;gap:9px;margin-top:9px;font-size:12.5px;font-weight:600"><span>${L.lvl} уровень, ${rankName(L.lvl).toLowerCase()}</span>${bar(L.cur / L.need, 'var(--sun)')}<span style="color:var(--dim)">${num(L.cur)}/${num(L.need)}</span></div>
-          ${gift ? `<button class="call" data-a="open:tasks">${ic('gift')}<span>Подарок дня готов</span><em>Забрать</em></button>` : ''}${ready ? `<button class="call" data-a="open:tasks">${ic('check')}<span>Выполнено: ${count(ready, 'задание', 'задания', 'заданий')}</span><em>Награда</em></button>` : ''}${inc > 5000 ? `<button class="call" data-a="collect">${ic('coins')}<span>Касса бизнеса</span><em>${rub(inc)}</em></button>` : ''}
+          ${widgets(ui)}${gift ? `<button class="call" data-a="open:tasks">${ic('gift')}<span>Подарок дня готов</span><em>Забрать</em></button>` : ''}${ready ? `<button class="call" data-a="open:tasks">${ic('check')}<span>Выполнено: ${count(ready, 'задание', 'задания', 'заданий')}</span><em>Награда</em></button>` : ''}${inc > 5000 ? `<button class="call" data-a="collect">${ic('coins')}<span>Касса бизнеса</span><em>${rub(inc)}</em></button>` : ''}
           <div class="apps">${(g.thief.known ? [...APPS.slice(0, 2), ['thief', 'Шмель', 'mask', '#b06cff'], ...APPS.slice(2)] : APPS).map(([id, n, i, c]) => `<button class="app" data-a="open:${id}">${tile(i, c, 25)}${n}${id === 'sms' && ui.log.length && !seenSms(ui) ? '<span class="dot">1</span>' : ''}</button>`).join('')}</div>`;
       },
       foot: () => btn('call', `${ic('car', 18)}Вызвать машину`, 'wide') + btn('mech', `${ic('wrench', 18)}Механик`, 'wide'),
@@ -105,7 +106,7 @@ export const panels: Record<string, Make> = {
   },
 
   // ── Работа ───────────────────────────────────────────────────────────────
-  jobs: jobsSheet, job: jobSheet, work: workSheet, book: bookSheet, thief: thiefSheet, chop: chopSheet,
+  ...(ONLINE ? { servers: serversSheet, friends: friendsSheet, team: teamSheet, player: playerSheet, own: ownSheet } : {}), jobs: jobsSheet, job: jobSheet, work: workSheet, book: bookSheet, thief: thiefSheet, chop: chopSheet,
 
   // ── Гараж ────────────────────────────────────────────────────────────────
   garage: (ui) => {
@@ -294,11 +295,11 @@ export const panels: Record<string, Make> = {
   online: (ui) => {
     const g = ui.g, S = g.store.set; let url = S.server || HOME, code = '', give = '', other = !HOME || !!S.server;
     return {
-      id: 'online', title: 'Онлайн', flag: 'H', live: false, back: toPhone(ui),
+      id: 'online', title: 'Аккаунт', flag: 'H', live: false, back: () => (g.started ? ui.open('servers') : ui.reopen('servers')),
       html() {
         const N = g.net; if (!N.online) return `<p class="txt">${esc(N.status) || 'Сейчас ты играешь один. В онлайне по тем же улицам ездят живые игроки: видно их машины и ники, работает общий чат.'}</p>${other ? `<div class="sec">Адрес сервера</div><input type="text" data-i="url" value="${esc(url)}" placeholder="play.example.ru" autocomplete="off" inputmode="url">` : ''}<div class="sec">Профиль с другого телефона</div><input type="text" data-i="code" value="${esc(code)}" maxlength="8" placeholder="Код переноса, если есть" autocomplete="off" autocapitalize="characters"><p class="note">Прогресс онлайна хранится на сервере отдельно от одиночной игры: деньги там считает сервер, поэтому накрутить их нельзя.</p>${other ? '' : btn('other', 'Указать другой сервер', 'wide')}`;
         const L = [...N.peers.values()].sort((p, q) => g.distTo(p.x, p.z) - g.distTo(q.x, q.z)).slice(0, 30);
-        return `${row(tile('users', 'var(--green)'), `В городе ${count(N.count, 'игрок', 'игрока', 'игроков')}`, `Задержка ${N.ping} мс`)}<div class="sec">Рядом</div>${L.map((p) => row(tile('user', p.vip ? 'var(--sun)' : 'var(--sky)'), esc(p.name), `${p.lvl} уровень, ${dist(g.distTo(p.x, p.z))}`, btn('rep:' + p.id, 'Жалоба', 's'))).join('') || '<p class="note">Поблизости никого.</p>'}<div class="sec">Перенести профиль</div>${give ? `<p class="disp" style="font-size:26px;letter-spacing:.12em;margin:8px 0 2px">${esc(give)}</p><p class="note">Введи этот код на новом телефоне: Онлайн, поле «Код переноса». Действует десять минут, на этом телефоне профиль закроется.</p>` : row(tile('phone', 'var(--aqua)'), 'На другой телефон', 'Машины, деньги и покупки переедут с тобой', btn('link', 'Дать код', 's'))}<div class="sec">Удаление</div>${row(tile('x', 'var(--coral)'), 'Стереть профиль', 'Прогресс и имя на этом сервере исчезнут навсегда', btn('erase', 'Стереть', 's'))}`;
+        return `${row(tile('users', 'var(--green)'), `В городе ${count(N.count, 'игрок', 'игрока', 'игроков')}`, `Задержка ${N.ping} мс`)}<div class="sec">Рядом</div>${L.map((p) => row(tile('user', p.vip ? 'var(--sun)' : 'var(--sky)'), esc(p.name), `${p.lvl} уровень, ${dist(g.distTo(p.x, p.z))}`, btn('rep:' + p.id, 'Жалоба', 's'))).join('') || '<p class="note">Поблизости никого.</p>'}<div class="sec">Перенести профиль</div>${give ? `<p class="disp" style="font-size:26px;letter-spacing:.12em;margin:8px 0 2px">${esc(give)}</p><p class="note">Введи этот код на новом телефоне: Серверы, Аккаунт, поле «Код переноса». Действует десять минут, на этом телефоне профиль закроется.</p>` : row(tile('phone', 'var(--aqua)'), 'На другой телефон', 'Машины, деньги и покупки переедут с тобой', btn('link', 'Дать код', 's'))}<div class="sec">Удаление</div>${row(tile('x', 'var(--coral)'), 'Стереть профиль', 'Прогресс и имя на этом сервере исчезнут навсегда', btn('erase', 'Стереть', 's'))}`;
       },
       foot: () => (g.net.online ? btn('top', 'Рейтинг', 'wide') + btn('off', 'Отключиться', 'wide') : btn('on', g.net.busy ? 'Подключаемся…' : 'Подключиться', 'go wide', g.net.busy)),
       input: { url: (v) => { url = v.trim(); }, code: (v) => { code = v; } },

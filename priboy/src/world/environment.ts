@@ -101,7 +101,6 @@ export class Environment {
 
   setWeather(w: Weather, instant = false) {
     this.weather = w;
-    this.weatherT = 140 + Math.random() * 200;
     if (instant) {
       this.rainK = w === 'rain' ? 1 : 0;
       this.wet = w === 'rain' ? 1 : 0;
@@ -114,11 +113,6 @@ export class Environment {
   update(dt: number, cam: THREE.Camera, freeze = false) {
     U.uTime.value += dt;
     if (!freeze) this.hour = (this.hour + dt * this.rate) % 24;
-    this.weatherT -= dt;
-    if (this.weatherT < 0) {
-      const r = Math.random();
-      this.setWeather(r < 0.52 ? 'clear' : r < 0.78 ? 'clouds' : r < 0.93 ? 'rain' : 'fog');
-    }
     const w = this.weather;
     this.rainK = damp(this.rainK, w === 'rain' ? 1 : 0, 0.35, dt);
     this.wet = damp(this.wet, w === 'rain' ? 1 : 0, w === 'rain' ? 0.12 : 0.03, dt);

@@ -29,6 +29,8 @@ export class Pics {
       const url = this.shoot(h.root, 168, 168, bg); h.dispose(); return url;
     });
   }
+  /** Готовый портрет из запаса; пустая строка — ещё не рисовали. */
+  ready(l: Look, bg: string) { return this.cache.get('f' + JSON.stringify(l) + bg) ?? ''; }
   /** Снимок для отдела: прямо в камеру, за спиной ростомер. */
   mug(l: Look): string {
     return this.get('m' + JSON.stringify(l), () => {
@@ -55,12 +57,12 @@ export class Pics {
   /** Место под снимок машины в разметке окна: сам снимок появится в ближайших кадрах. */
   slot(id: string, st: Partial<CarStyle>, bg = '#0b2630'): string { const k = JSON.stringify([id, st, bg]); return `<span class="pic" data-cp="${k.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></span>`; }
   /** Дорисовывает по одному снимку за раз, чтобы окно открывалось сразу. */
-  fill(root: HTMLElement) { const e = [...root.querySelectorAll<HTMLElement>('[data-cp]:empty')].find((x) => { const [id] = JSON.parse(x.dataset.cp!) as [string]; return mapReady(id); }); if (!e) return; const [id, st, bg] = JSON.parse(e.dataset.cp!) as [string, Partial<CarStyle>, string], u = this.car(id, st, bg); if (u) e.innerHTML = `<img src="${u}" alt="">`; else e.innerHTML = '<i></i>'; }
+  fill(root: HTMLElement) { const f = root.querySelector<HTMLElement>('[data-fc]:empty'); if (f) { const [l, bg] = JSON.parse(f.dataset.fc!) as [Look, string]; f.innerHTML = `<img src="${this.face(l, bg)}" alt="">`; return; } const e = [...root.querySelectorAll<HTMLElement>('[data-cp]:empty')].find((x) => { const [id] = JSON.parse(x.dataset.cp!) as [string]; return mapReady(id); }); if (!e) return; const [id, st, bg] = JSON.parse(e.dataset.cp!) as [string, Partial<CarStyle>, string], u = this.car(id, st, bg); if (u) e.innerHTML = `<img src="${u}" alt="">`; else e.innerHTML = '<i></i>'; }
 
   private get(key: string, make: () => string): string {
     let u = this.cache.get(key); if (u) return u;
     try { u = make(); } catch { u = ''; }
-    if (this.cache.size > 160) this.cache.delete(this.cache.keys().next().value!);
+    if (this.cache.size > 220) this.cache.delete(this.cache.keys().next().value!);
     this.cache.set(key, u); return u;
   }
   /** Снимает объект в угол основного холста и сразу копирует пиксели: следующий кадр игры их закроет. */

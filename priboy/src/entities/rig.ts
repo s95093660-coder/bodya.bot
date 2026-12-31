@@ -5,7 +5,7 @@ import { makeCharMaterial } from '../world/materials';
 import type { Look } from '../../shared/wardrobe';
 import { B, humanGeometry, PARENT, people, rigOf, UNIT, type Rig } from './human';
 
-export type Mode = 'free' | 'moto' | 'seat' | 'carry' | 'fish' | 'swim' | 'down' | 'talk' | 'phone' | 'wave' | 'dance' | 'cheer' | 'bench' | 'work' | 'handsup' | 'sit' | 'lie' | 'sleep' | 'crack';
+export type Mode = 'free' | 'moto' | 'seat' | 'carry' | 'fish' | 'swim' | 'down' | 'talk' | 'phone' | 'wave' | 'dance' | 'cheer' | 'bench' | 'work' | 'handsup' | 'sit' | 'lie' | 'sleep' | 'crack' | 'ride';
 
 const N = PARENT.length;
 /** Сетка хранится в целых числах; масштаб возвращает метры до расчёта костей. */
@@ -120,6 +120,9 @@ export class Human {
       case 'seat': { // чем ниже сидит, тем прямее вперёд ноги
         const [L1, L2] = this.rig.leg, h = this.seatH - 0.09, up = lerp(0.3, 0.02, smooth(0.16, 0.42, h)), dn = Math.asin(clamp((L1 * Math.sin(up) + h) / L2, 0.05, 0.96));
         both((s, a, f, l, k, o) => { this.s(a, -0.92, 0, s * 0.02); this.s(f, -0.62, -0.12 * s, 0); this.s(l, 0.3 - Math.PI / 2 - up, 0, s * 0.09); this.s(k, up + dn); this.s(o, Math.PI / 2 - dn - 0.45); }); this.s(B.hips, -0.3); this.s(B.spine, 0.02, 0, this.lean); this.s(B.neck, 0.14, this.headYaw * 0.4); this.s(B.head, 0.12, this.headYaw * 0.6); break; }
+      case 'ride': { // пассажир: руки на коленях, смотрит по сторонам
+        const [L1, L2] = this.rig.leg, h = this.seatH - 0.09, up = lerp(0.3, 0.02, smooth(0.16, 0.42, h)), dn = Math.asin(clamp((L1 * Math.sin(up) + h) / L2, 0.05, 0.96)), w = Math.sin(t * 0.31) * 0.5 + Math.sin(t * 0.83) * 0.22;
+        both((s, a, f, l, k, o) => { this.s(a, -0.42, 0, s * 0.1); this.s(f, -0.86, -0.34 * s, 0); this.s(l, 0.3 - Math.PI / 2 - up, 0, s * 0.07); this.s(k, up + dn); this.s(o, Math.PI / 2 - dn - 0.45); }); this.s(B.hips, -0.3); this.s(B.spine, 0, 0, this.lean); this.s(B.neck, 0.13, w * 0.4 + this.headYaw * 0.4); this.s(B.head, 0.11, w * 0.6 + this.headYaw * 0.6); break; }
       case 'bench': both((s, a, f, l, k) => { this.s(a, -0.35, 0, s * 0.1); this.s(f, -0.75, 0, 0); this.s(l, -1.5, 0, s * 0.08); this.s(k, 1.45); }); this.s(B.head, Math.sin(t * 0.6) * 0.08, Math.sin(t * 0.37) * 0.4); this.offT[1] = 0.035 - this.rig.leg[0]; break;
       case 'sit': both((s, a, f, l, k, o) => { this.s(a, 0.62, 0, s * 0.3); this.s(f, -0.12); this.s(l, -1.9 - (s > 0 ? 0.35 : 0), 0, s * 0.16); this.s(k, 0.82 + (s > 0 ? 0.62 : 0)); this.s(o, 0.1); }); this.s(B.spine, -0.16); this.s(B.head, 0.14 + Math.sin(t * 0.5) * 0.06, Math.sin(t * 0.33) * 0.45); this.offT[1] = 0.105 - this.rig.local[0][1]; break;
       case 'lie': both((s, a, f, l, k) => { this.s(a, 0.1, 0, s * 0.22); this.s(f, -1.15, -0.75 * s, 0); this.s(l, -0.72 - (s > 0 ? 0.62 : 0), 0, s * 0.05); this.s(k, s > 0 ? 1.18 : 0.04); }); this.s(B.hips, -0.86); this.s(B.neck, 0.2); this.s(B.head, 0.12, Math.sin(t * 0.21) * 0.3); this.offT[1] = 0.11 - this.rig.local[0][1]; break;
