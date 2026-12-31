@@ -3,7 +3,7 @@
 (() => {
   const g = dbg.g, I = g.input, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const D = Math.hypot, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-  const B = (window.BOT = { sim: 0, log: [], trace: false, crashes: 0, repaths: 0 });
+  const B = (window.BOT = { sim: 0, log: [], trace: false, crashes: 0, repaths: 0, tows: 0 });
   const t0 = Date.now(), clock = g.store.now.bind(g.store); g.store.now = () => (B.real ? clock() : t0 + B.sim * 1000);
   /** Онлайн-режим: время идёт как настоящее, иначе сервер справедливо не поверит скорости. */
   B.live = () => { B.real = performance.now() - B.sim * 1000; };
@@ -42,6 +42,8 @@
   function ride(dt, x, z, r, fast = 1) {
     const v = g.player.car, b = v.body; idle(); I.steerSmooth = false; if (g.player.busy) return; const d = D(x - b.x, z - b.z);
     if (d < r * 0.75) { I.vBrk = b.vf > 0.25 ? 0.9 : 0; I.vHand = b.speed < 1; return; }
+    // минуту топчемся на пятачке (кружим во дворе): человек бы вырулил, автопилота ставим на дорогу
+    if (!B.spot || D(b.x - B.spot.x, b.z - B.spot.z) > 16) B.spot = { x: b.x, z: b.z, t: 0 }; else if ((B.spot.t += dt) > 60) { const c = g.curb(b.x, b.z, 4); B.spot = null; if (c) { B.tows++; B.say(`ЭВАКУАТОР с ${b.x | 0},${b.z | 0} топливо ${v.fuel.toFixed(2)} hp ${v.hp | 0} рядом ${g.allCars().filter((o) => o !== v && D(o.x - v.x, o.z - v.z) < 12).map((o) => `${o.spec.id}/${o.role} ${(o.x - v.x).toFixed(1)},${(o.z - v.z).toFixed(1)}`).join("; ")} путь ${way?.p.slice(0, 4).map((q) => `${q.x.toFixed(0)},${q.z.toFixed(0)}`).join(" ")}`); b.x = c.x; b.z = c.z; b.yaw = c.yaw; b.y = g.city.ground.height(c.x, c.z) + 0.4; b.vx = b.vz = b.vy = 0; way = null; return; } }
     if (!way || !way.car || D(tgt.x - x, tgt.z - z) > 1.5) { tgt = { x, z }; const G = g.goal && D(g.goal.x - x, g.goal.z - z) < 2 ? g.goal : null, rt = g.city.roads.route(b.x, b.z, x, z, { yaw: b.yaw, dir: G?.dir }), p = dbg.lanePath(g.city.roads, rt); if (D(p[p.length - 1].x - x, p[p.length - 1].z - z) > 2) p.push({ x, z }); { const nr = g.city.roads.nearest(b.x, b.z); if (nr.d > nr.e.w / 2 + 3 && g.city.col.ray(b.x, b.y + 0.8, b.z, p[0].x, b.y + 0.8, p[0].z) < 1) { const q = B.path(b.x, b.z, p[0].x, p[0].z, 5, true); if (q) p.unshift(...q.filter((_, i) => i % 3 === 0)); } } way = { p, car: true }; drv = new dbg.Driver(); drv.skill = 0.62; drv.setPath(p); drv.max = 40; ghost = 0; }
     drv.max = Math.min(v.spec.top * 0.9, 15.5 * fast); if (drv.done && d > r) { way = null; return; }
     // держим дистанцию, а если стоим слишком долго — объезжаем

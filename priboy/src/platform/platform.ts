@@ -54,15 +54,20 @@ interface InstallEvent extends Event { prompt(): Promise<void>; userChoice: Prom
 
 class Web implements Platform {
   id: Platform['id'] = __TARGET__ === 'single' ? 'single' : 'web';
-  realAds = false; realPay = false;
+  realAds = false; realPay = false; private last = ''; private kept: string | null = null;
   async init() {
-    if (this.id !== 'web') return;
+    if (this.id !== 'web') {
+      // демо-страница: когда выходит новая версия, она перезагружается сама; прогресс передаём из старой в новую
+      const hot = (window as { claude?: { hot?: { snapshot?(f: () => unknown): void; ready?(f: (d?: { s?: string }) => void): void; data?: { s?: string } } } }).claude?.hot; if (!hot) return;
+      try { hot.snapshot?.(() => ({ s: this.last })); await Promise.race([new Promise<void>((r) => { if (hot.ready) hot.ready((d) => { this.kept = d?.s || null; r(); }); else { this.kept = hot.data?.s || null; r(); } }), new Promise((r) => setTimeout(r, 900))]); } catch { /* страница открыта сама по себе */ }
+      return;
+    }
     addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); const ev = e as InstallEvent; install.ask = async () => { install.ask = null; await ev.prompt(); return (await ev.userChoice).outcome === 'accepted'; }; });
     if ('serviceWorker' in navigator && isSecureContext && !__DEMO__) navigator.serviceWorker.register('./sw.js').catch(() => undefined);
   }
   ready() { /* не требуется */ } gameplay() { /* не требуется */ }
-  async load() { return localStore.get(KEY); }
-  async save(j: string) { localStore.set(KEY, j); }
+  async load() { return localStore.get(KEY) ?? this.kept; }
+  async save(j: string) { this.last = j; localStore.set(KEY, j); }
   rewarded() { return demoAd(); }
   async interstitial() { /* на своём сайте полноэкранной рекламы нет */ }
   buy(sku: string) { return demoPay(sku); }

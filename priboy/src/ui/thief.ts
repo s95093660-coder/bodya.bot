@@ -50,7 +50,7 @@ let last = 'bag';
 export function thiefSheet(ui: UI, arg: string): Sheet | null {
   const g = ui.g, c = CAST.shmel, ST = g.studio, T = () => g.save.thief; let tab = TABS.some((t) => t[0] === arg) ? arg : last; const near = () => { const n = g.places.npc('shmel'); return g.distTo(n.x, n.z) < 9; }, back = near() ? undefined : () => ui.open('phone'), desk = prop(g, stash);
   ST.crew(c.look, FULL, V, desk, [0.2, -1.72, 0.22], [1.9, 0.6]); ST.night(true); const day = () => dayOf(g.store.now()), sum = () => T().bag.reduce((q, id) => q + fencePrice(id, g.thief.r, day()), 0);
-  const say = () => { const t = T(), h = CAT[hot(day())]; if (!t.on) return 'Мы ещё не знакомы. Приходи к гаражам один.'; if (t.bag.length) return near() ? 'Показывай, что принёс. Плачу сразу.' : 'Вижу, сумка не пустая. Жду у гаражей.'; return `Сегодня в цене ${h}. Плачу в полтора раза больше.`; };
+  const say = () => { const t = T(), h = CAT[hot(day())]; if (!t.on) return 'Мы ещё не знакомы. Приходи к гаражам без компании.'; if (t.bag.length) return near() ? 'Показывай, что принёс. Плачу сразу.' : 'Вижу, сумка не пустая. Жду у гаражей.'; return `Сегодня в цене ${h}. Плачу в полтора раза больше.`; };
   const lock = (r: number) => `<span class="lock">${ic('lock', 14)}ранг ${r}</span>`;
   const V1: Record<string, () => string> = {
     bag: () => {

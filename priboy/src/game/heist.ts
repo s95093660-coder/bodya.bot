@@ -141,7 +141,7 @@ export class Heist {
   /** Вышел сам. */
   private async leave() {
     const g = this.g, s = this.s, T = g.city.targets[this.h], clean = !s.alarm && !this.why, name = PLACES[this.k].name, time = s.t, got = [...this.gone]; this.over = true; s.leave(); g.audio.sfx('door'); const r0 = thiefRank(g.save.thief), d = dayOf(g.store.now()), k = this.k; await g.fade(() => { this.close(); g.teleport(T.x, T.z, T.yaw); }); g.act({ t: 'out', clean }, true); if (!clean) g.police.add(k === 2 ? 3 : 2, 'Сработала тревога: ищут вора');
-    if (clean && got.length) g.audio.sfx('win'); const sum = got.reduce((q, id) => q + fencePrice(id, r0, d), 0); if (!clean) { if (got.length) g.ui.banner('Ушёл с добычей', `В сумке ${got.length}, Шмель даст около ${rub(sum)}. Оторвись от патруля!`, 'run'); return; }
+    if (clean && got.length) g.audio.sfx('win'); const sum = got.reduce((q, id) => q + fencePrice(id, r0, d), 0); if (!clean) { if (got.length) g.ui.banner('Добыча при тебе', `В сумке ${got.length}, Шмель даст около ${rub(sum)}. Оторвись от патруля!`, 'run'); return; }
     const go = await resultCard(g.ui, { name, got, rub: sum, clean, xp: 0, time, note: got.length ? 'Патруль ничего не знает. Но с сумкой лучше не гулять у отдела.' : 'Этот дом остынет через пятнадцать минут.' }); if (go) { const p = g.city.poi.shmel; g.waypoint(p.x, p.z, 'Шмель', 'mask'); }
   }
   /** Поймали: сумка пустеет, штраф, отдел полиции. */

@@ -21,7 +21,12 @@ function htmlFor(target: Target): Plugin {
             ? // priboy-server и полный адрес обложки вписывает игровой сервер, когда раздаёт страницу
               '<link rel="manifest" href="./manifest.webmanifest" /><link rel="apple-touch-icon" href="./apple-touch-icon.png" /><link rel="icon" href="./icon-192.png" /><meta name="priboy-server" content="" /><meta property="og:type" content="website" /><meta property="og:title" content="ПРИБОЙ — открытый город" /><meta property="og:description" content="Работай, гоняй, строй своё дело. Играй сразу в браузере, без скачивания." /><meta property="og:image" content="./cover.jpg" /><meta name="twitter:card" content="summary_large_image" />'
             : '';
-        return html.replace('<!--platform-head-->', sdk + pwa);
+        // описание для страницы-демо: по нему её находит поиск там, где она выложена одним файлом
+        const about =
+          target === 'single'
+            ? '<meta name="claude:search" content="Прибой — браузерная 3D-игра с открытым городом для телефона и компьютера: ходьба и вождение, работы с начальником и формой, ночные кражи и угоны, полиция, гонки, магазины одежды и машин, сюжет. Яркий южный портовый город у моря. Симулятор жизни в духе ролевых городских игр, песочница. Играет один человек, сохранение остаётся в браузере." />'
+            : '';
+        return html.replace('<!--platform-head-->', sdk + pwa).replace('</title>', '</title>' + about);
       },
     },
   };
