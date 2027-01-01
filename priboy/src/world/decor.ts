@@ -9,6 +9,14 @@ import { KIND } from './materials';
 import { shopSeed } from './surfaces';
 
 const M = KIND.matte, G = KIND.gloss;
+
+/** Флаг Прибойска: коралловое солнце встаёт из белой волны. Ни на чей настоящий флаг не похож. */
+export function townFlag(b: MeshBuilder, F: Frame, x: number, top: number, z: number, size: number) {
+  const H = size * 0.64, top1 = (q: number) => 0.645 + 0.06 * Math.sin(q * TAU * 1.5), top2 = (q: number) => top1(q) + 0.15, R = 0.4, V = (q: number, e: number, s: number, o: number) => { const p = F.v(x + q * size, top - H * e, z + o * s); return b.vert(p[0], p[1], p[2], F.s * s, 0, F.c * s, q, e, s > 0 ? 1 : 0.84, q * 0.6); };
+  const strip = (color: string, n: number, q0: number, q1: number, up: (q: number) => number, dn: (q: number) => number, o = 0) => { b.set({ layer: 'white', kind: M, color }); for (const s of [1, -1]) for (let i = 0; i < n; i++) { const q = q0 + ((q1 - q0) * i) / n, r = q0 + ((q1 - q0) * (i + 1)) / n, A = V(q, dn(q), s, o), B = V(r, dn(r), s, o), C = V(r, up(r), s, o), D = V(q, up(q), s, o); if (s > 0) { b.tri(A, B, C); b.tri(A, C, D); } else { b.tri(B, A, D); b.tri(B, D, C); } } };
+  strip('#1fb5a9', 8, 0, 1, () => 0, top1); strip('#fffaf0', 8, 0, 1, top1, top2); strip('#1fb5a9', 8, 0, 1, top2, () => 1);
+  const w = R * 0.64, mid = 0.42; strip('#ff6a45', 12, mid - w, mid + w, (q) => Math.min(top1(q), 0.65 - R * Math.sqrt(Math.max(0, 1 - ((q - mid) / w) ** 2))), top1, 0.02);
+}
 type Look = { layer?: Parameters<MeshBuilder['set']>[0]['layer']; kind?: number; bottom?: boolean; top?: boolean; s0?: number; s1?: number; uv?: number; sway?: number };
 export type SignName = keyof typeof SIGN;
 const FABRIC = ['#ff6a45', '#25a79c', '#ffc44d', '#3f7fae', '#e8486a', '#7a9a55', '#8a5ad0'];
@@ -155,6 +163,7 @@ export class Decor {
   /** Флаг на мачте: полосы полощет ветер, у древка ткань неподвижна. */
   flag(lx: number, lz: number, h: number, colors: string[], size = 1.7) {
     const y = this.ground(lx, lz), F = this.F, H = size * 0.64, top = y + h - 0.12, n = colors.length, b = this.b; this.cyl(lx, y - 0.1, lz, 0.065, 0.035, h + 0.1, '#e9efec', 6, { kind: G }); this.ball(lx, y + h + 0.05, lz, 0.08, '#e8c46a', { kind: G });
+    if (!n) { townFlag(b, F, lx + 0.05, top, lz, size); this.post(lx, lz, 0.1, h); return; }
     colors.forEach((c, i) => { this.paint(c); for (let j = 0; j < 4; j++) for (const s of [1, -1]) { const v = (q: number, e: number) => { const p = F.v(lx + 0.05 + (q / 4) * size, top - (H * (i + e)) / n, lz); return b.vert(p[0], p[1], p[2], F.s * s, 0, F.c * s, q / 4, e, s > 0 ? 1 : 0.82, (q / 4) * 0.6); }, a = v(j, 1), c1 = v(j + 1, 1), d = v(j + 1, 0), e = v(j, 0); if (s > 0) { b.tri(a, c1, d); b.tri(a, d, e); } else { b.tri(c1, a, e); b.tri(c1, e, d); } } }); this.post(lx, lz, 0.1, h);
   }
   pigeon(lx: number, lz: number, yaw: number) { const q = this.at(lx, lz, yaw), y = this.ground(lx, lz), c = pick(this.r, ['#7d8894', '#8f979e', '#5f6a76', '#c9c4ba', '#6d7480']), low = this.r() < 0.45; q.box(0, y + 0.07, 0, 0.11, 0.1, 0.19, c, { bottom: true, s0: 0.7 }); q.box(0, y + 0.09, -0.14, 0.08, 0.035, 0.13, '#4a525c', { bottom: true }); q.ball(0, low ? y + 0.07 : y + 0.21, low ? 0.15 : 0.1, 0.04, '#4f6a66', { seg: 5 }); q.beam([0, y + 0.13, 0.08], [0, low ? y + 0.08 : y + 0.2, low ? 0.14 : 0.1], 0.05, '#5f7a74'); for (const s of [-0.03, 0.03]) q.beam([s, y, 0], [s, y + 0.08, 0], 0.012, '#c8604a'); }

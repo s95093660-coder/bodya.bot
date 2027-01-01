@@ -10,7 +10,8 @@ import type { RoadNet } from './roads';
 import { beside, yawTo, type Stop } from './street';
 import type { Block, Poi } from './city';
 
-const TOWN = ['#157a8c', '#157a8c', '#ffffff', '#ffc44d'], GUEST = ['#ff6a45', '#ffc44d', '#fff6e4', '#25a79c'];
+/** Пустой список полос — флаг города. */
+const TOWN: string[] = [], GUEST = ['#ff6a45', '#ffc44d', '#fff6e4', '#25a79c'];
 const LIGHTS = ['#ffd98f', '#ffe9b8'], FEST = ['#ffd98f', '#ff8a6a', '#7fe0d0', '#ffe9b8', '#f2a0d8'];
 const FOOD = ['КОФЕ', 'ШАУРМА', 'ПЕКАРНЯ', 'МОРОЖЕНОЕ'];
 

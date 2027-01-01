@@ -4,7 +4,7 @@ import { TAU, lerp, noise2, pick, rand, randInt, smooth } from '../core/math';
 import { SIGN } from './atlas';
 import { MeshBuilder, type P3 } from './builder';
 import { KIND } from './materials';
-import { dress } from './decor';
+import { dress, townFlag } from './decor';
 import { Frame, Kit } from './kit';
 import { SURF } from './ground';
 import { LIGHTHOUSE, PIER, QUAY, WHEEL } from './layout';
@@ -28,9 +28,7 @@ function pediment(k: Kit, b: MeshBuilder, F: Frame, w: number, z0: number, z1: n
 }
 function flag(b: MeshBuilder, F: Frame, lx: number, y: number, lz: number, h: number) {
   b.set({ layer: 'white', kind: G, color: '#dfe5e4' }); b.beam(F.v(lx, y, lz), F.v(lx, y + h, lz), 0.12);
-  // городской флаг: море, пена, песок
-  const cs = ['#ffc44d', '#ffffff', '#157a8c'];
-  for (let i = 0; i < 3; i++) for (let q = 0; q < 4; q++) { b.set({ layer: 'white', kind: KIND.leaf, color: cs[i], sway: 0.25 + q * 0.25 }); const y0 = y + h - 2 + i * 0.62, x0 = lx + 0.06 + q * 0.75, x1 = x0 + 0.75; b.quad(F.v(x0, y0, lz), F.v(x1, y0, lz), F.v(x1, y0 + 0.62, lz), F.v(x0, y0 + 0.62, lz)); b.quad(F.v(x1, y0, lz), F.v(x0, y0, lz), F.v(x0, y0 + 0.62, lz), F.v(x1, y0 + 0.62, lz)); }
+  townFlag(b, F, lx + 0.06, y + h - 0.1, lz, 3);
 }
 /** Стены с окнами по периметру прямоугольника. */
 function walls(k: Kit, b: MeshBuilder, F: Frame, cx: number, cz: number, w: number, d: number, y0: number, y1: number, layer: any, bw: number, floors: number, color: string, seed: number, s0 = 1, s1 = s0) {
