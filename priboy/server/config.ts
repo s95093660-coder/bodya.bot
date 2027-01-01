@@ -15,6 +15,8 @@ export interface Config {
   url: string;
   /** Сервер стоит за nginx, Caddy или хостингом: настоящий адрес игрока берём из заголовка. */
   proxy: boolean;
+  /** В каком заголовке лежит этот адрес. */
+  ipHeader: string;
   /** Мест на всей машине. */
   max: number;
   /** Общие серверы, которые видят все: имя и число мест. */
@@ -40,7 +42,10 @@ export interface Config {
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const here = fileURLToPath(new URL('.', import.meta.url));
   const root = existsSync(join(here, '../package.json')) ? join(here, '..') : join(here, '../..');
-  const data = env.DATA_DIR || join(root, 'server/data');
+  // Хостинг Railway сам сообщает, где диск и какой у игры адрес: там сервер работает без настройки.
+  const railway = !!env.RAILWAY_ENVIRONMENT_ID;
+  const site = env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : '';
+  const data = env.RAILWAY_VOLUME_MOUNT_PATH || env.DATA_DIR || join(root, 'server/data');
   mkdirSync(data, { recursive: true });
   const max = Number(env.MAX_PLAYERS) || 400;
   return {
@@ -48,8 +53,9 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     host: env.HOST || '0.0.0.0',
     data,
     web: env.WEB_DIR || join(root, 'dist/web'),
-    url: (env.PUBLIC_URL || '').replace(/\/+$/, ''),
-    proxy: env.TRUST_PROXY === '1',
+    url: (env.PUBLIC_URL || site).replace(/\/+$/, ''),
+    proxy: env.TRUST_PROXY === '1' || railway,
+    ipHeader: railway ? 'x-real-ip' : 'x-forwarded-for',
     max,
     rooms: roomList(env.SERVERS || 'Бриз, Маяк, Шторм, Коралл', max),
     own: env.OWN_SERVERS === undefined || env.OWN_SERVERS === '' ? 60 : Math.max(0, Number(env.OWN_SERVERS) || 0),

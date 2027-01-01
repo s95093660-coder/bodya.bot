@@ -5,7 +5,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { JOB, PACKS } from '../shared/catalog';
 import type { Action } from '../shared/economy';
 import { Bot as Client, wait } from './bot';
+import { readConfig } from '../server/config';
 import { start } from '../server/index';
+import { clientIp } from '../server/web';
 import { POI, SHELL_AT } from '../server/world';
 
 const KEY = 'test-key-test-key-1234';
@@ -16,6 +18,17 @@ afterAll(async () => { await S.close(); rmSync(dir, { recursive: true, force: tr
 const admin = async (what: string, o = {}, key = KEY) => { const r = await fetch(`http://127.0.0.1:${S.port}/admin/api`, { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: JSON.stringify({ do: what, ...o }) }); return { code: r.status, ...((await r.json()) as { ok?: any; err?: string }) }; };
 
 class Bot extends Client { constructor() { super(18099); } }
+
+describe('адрес игрока', () => {
+  const ask = (env: NodeJS.ProcessEnv, headers: Record<string, string>) => clientIp({ headers, socket: { remoteAddress: '10.0.0.1' } } as never, readConfig({ DATA_DIR: dir, ...env }));
+  it('без прокси заголовкам не верим, за прокси берём последний адрес', () => {
+    const h = { 'x-forwarded-for': '1.1.1.1, 2.2.2.2', 'x-real-ip': '3.3.3.3' }; expect(ask({}, h)).toBe('10.0.0.1'); expect(ask({ TRUST_PROXY: '1' }, h)).toBe('2.2.2.2'); expect(ask({ TRUST_PROXY: '1' }, {})).toBe('10.0.0.1');
+  });
+  it('на Railway всё определяется само: адрес игрока, диск и ссылка на игру', () => {
+    const env = { RAILWAY_ENVIRONMENT_ID: 'x', RAILWAY_PUBLIC_DOMAIN: 'priboy.up.railway.app', RAILWAY_VOLUME_MOUNT_PATH: dir }, c = readConfig(env); expect(c.proxy).toBe(true); expect(c.data).toBe(dir); expect(c.url).toBe('https://priboy.up.railway.app');
+    expect(ask(env, { 'x-forwarded-for': '1.1.1.1', 'x-real-ip': '3.3.3.3' })).toBe('3.3.3.3'); expect(readConfig({ ...env, PUBLIC_URL: 'https://play.example.ru/' }).url).toBe('https://play.example.ru');
+  });
+});
 
 describe.concurrent('сервер', () => {
   it('новый профиль: имя свободное, сюжет засчитан честными наградами, ключ открывает его снова', async () => {

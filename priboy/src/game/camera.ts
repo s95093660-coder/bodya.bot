@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, damp, dampAngle, lerp, smooth, wrapPi } from '../core/math';
 import type { Colliders } from '../world/colliders';
+import { U } from '../world/materials';
 import type { Terrain } from './carbody';
 
 export interface CamTarget { x: number; y: number; z: number; yaw: number; speed: number; car: null | { L: number; H: number; vyaw: number; rev: boolean }; moving: boolean }
@@ -22,7 +23,7 @@ export class CamRig {
   /** Высокие машины вокруг пешехода, сквозь которые камера не проходит. */
   tall: Tall[] = [];
   update(dt: number, T: CamTarget, lookX: number, lookY: number, zoom: number, col: Colliders, g: Terrain) {
-    this.t += dt; this.shake = damp(this.shake, 0, 5, dt);
+    this.t += dt; this.shake = damp(this.shake, 0, 5, dt); U.uFocus.value.w = 0;
     if (this.cine) { this.cam.position.copy(this.cine.p); this.cam.lookAt(this.cine.t); this.setFov(this.cine.fov); this.first = true; return; }
     this.zoom = clamp(this.zoom + zoom * 0.12, 0.62, 1.9);
     const k = 0.0052 * this.sens, tall = 1 - smooth(0.5, 1.1, this.cam.aspect); // телефон держат вертикально: отъезжаем и берём угол шире
@@ -52,7 +53,7 @@ export class CamRig {
     const want = dist * f; this.cur = this.first ? want : want < this.cur ? damp(this.cur, want, 26, dt) : damp(this.cur, want, 4.5, dt);
     const q = this.cur / dist; let px = lerp(ax, bx, q), py = lerp(ay, by, q), pz = lerp(az, bz, q); py = Math.max(py, g.height(px, pz) + 0.3, 0.35);
     if (this.shake > 0.004) { const s = this.shake * 0.24; px += Math.sin(this.t * 61) * s; py += Math.sin(this.t * 73 + 1) * s; pz += Math.cos(this.t * 67) * s; }
-    this.cam.position.set(px, py, pz); this.look.set(ax, ay, az); this.cam.lookAt(this.look);
+    this.cam.position.set(px, py, pz); this.look.set(ax, ay, az); this.cam.lookAt(this.look); U.uFocus.value.set(ax, ay, az, 1);
     this.setFov(fov); this.first = false;
   }
   private setFov(f: number) { this.fov = this.first ? f : lerp(this.fov, f, 0.07); if (Math.abs(this.cam.fov - this.fov) > 0.02) { this.cam.fov = this.fov; this.cam.updateProjectionMatrix(); } }

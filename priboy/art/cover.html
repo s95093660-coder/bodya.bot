@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8"><title>Обложки «Прибой»</title>
-<!-- Из этого листа scripts/covers.cjs делает обложки для магазинов и сайта: ?bg=картинка&pos=сдвиг -->
+<!-- Из этого листа scripts/covers.cjs делает обложки для магазинов и сайта: ?bg=картинка&pos=сдвиг&t=вторая строка подписи -->
 <style>
 @font-face { font-family: Unbounded; font-weight: 800; src: url(../node_modules/@fontsource/unbounded/files/unbounded-cyrillic-800-normal.woff2); }
 @font-face { font-family: Golos; font-weight: 600; src: url(../node_modules/@fontsource/golos-text/files/golos-text-cyrillic-600-normal.woff2); }
@@ -7,9 +7,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c2630; }
 .bg { position: absolute; inset: 0; background-size: cover; }
 .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(8, 27, 35, .86) 0%, rgba(8, 27, 35, .62) 30%, rgba(8, 27, 35, .12) 58%, transparent 74%); }
 .box { position: absolute; left: 6.2vw; top: 50%; transform: translateY(-50%); color: #f6fbfa; }
-h1 { margin: 0; font: 800 9.2vw/.95 Unbounded; letter-spacing: -.045em; } svg { display: block; width: 100%; margin-top: .9vw; }
-p { margin: 2.1vw 0 0; font: 600 2.35vw/1.28 Golos; max-width: 43vw; text-shadow: 0 1px 10px rgba(0, 0, 0, .5); }
+h1 { margin: 0; font: 800 8.5vw/.95 Unbounded; letter-spacing: -.045em; } svg { display: block; width: 100%; margin-top: .9vw; }
+p { margin: 2.1vw 0 0; font: 600 2.2vw/1.3 Golos; max-width: 43vw; text-shadow: 0 1px 10px rgba(0, 0, 0, .5); }
+@media (orientation: portrait) { .shade { background: linear-gradient(0deg, rgba(8, 27, 35, .9) 0%, rgba(8, 27, 35, .6) 26%, rgba(8, 27, 35, .1) 48%, transparent 60%); } .box { left: 0; right: 0; top: auto; bottom: 13vh; transform: none; text-align: center; } h1 { display: inline-block; font-size: 15.5vw; } p { margin-top: 4.4vw; font-size: 5vw; max-width: none; } }
 </style>
 <div class="bg"></div><div class="shade"></div>
-<div class="box"><h1>ПРИБОЙ<svg viewBox="0 0 300 16"><path d="M2 9c12.500 0 12.500-7 25-7s12.500 7 25 7 12.500-7 25-7 12.500 7 25 7 12.500-7 25-7 12.500 7 25 7 12.500-7 25-7 12.500 7 25 7 12.500-7 25-7 12.500 7 25 7 12.500-7 25-7 12.500 7 23 7" fill="none" stroke="#ff5a3c" stroke-width="4.500" stroke-linecap="round"/></svg></h1><p>Открытый город у моря.<br>Работай, гоняй, играй с друзьями.</p></div>
-<script>const q = new URLSearchParams(location.search), b = document.querySelector('.bg'); b.style.backgroundImage = `url(${q.get('bg')})`; b.style.backgroundPosition = q.get('pos') || '50% 50%';</script>
+<div class="box"><h1>ПРИБОЙ<svg viewBox="0 0 300 16"><path d="M2 9c12.500 0 12.500-7 25-7s12.500 7 25 7 12.500-7 25-7 12.500 7 25 7 12.500-7 25-7 12.500 7 25 7 12.500-7 25-7 12.500 7 25 7 12.500-7 25-7 12.500 7 25 7 12.500-7 25-7 12.500 7 23 7" fill="none" stroke="#ff5a3c" stroke-width="4.500" stroke-linecap="round"/></svg></h1><p>Открытый город у моря.<br><span>Работай, гоняй, играй с друзьями.</span></p></div>
+<script>const q = new URLSearchParams(location.search), b = document.querySelector('.bg'); b.style.backgroundImage = `url(${q.get('bg')})`; b.style.backgroundPosition = q.get('pos') || '50% 50%'; if (q.get('t')) document.querySelector('p span').textContent = q.get('t');</script>

@@ -41,17 +41,19 @@ const SWAY = `{ vec3 iw=vec3(0.);
 export function makeFloraMaterial(): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), cover = GFX.level > 0; m.alphaToCoverage = cover;
   return patch(m, {
-    key: 'flora' + (cover ? 'c' : ''), noFlip: true, replaceColor: true, uniforms: { uLeaf: U.uLeaf, uPhoto: U.uPhoto },
+    key: 'flora' + (cover ? 'c' : ''), noFlip: true, replaceColor: true, uniforms: { uLeaf: U.uLeaf, uPhoto: U.uPhoto, uFocus: U.uFocus },
     vertHead: VERT_HEAD,
     vertBegin: `vL=aL.xy; vTuv=uv; vT=aC.rgb*(aL.y>.5?1.85:1.35); vPet=vec3(1.);
       #ifdef USE_INSTANCING_COLOR
       if(aL.y>.5){ if(abs(aL.x-${LEAF.bougain}.)<.5) vPet=instanceColor; else vT*=instanceColor; }
       #endif
       ${SWAY}`,
-    fragHead: 'uniform highp sampler2DArray uLeaf,uPhoto;flat varying vec2 vL;varying vec2 vTuv;varying vec3 vT;varying vec3 vPet;float gCov=1.;',
+    fragHead: 'uniform highp sampler2DArray uLeaf,uPhoto;flat varying vec2 vL;varying vec2 vTuv;varying vec3 vT;varying vec3 vPet;float gCov=1.;uniform vec4 uFocus;'
+      // крона между камерой и героем не закрывает дорогу: тают только ветки выше головы и рядом с лучом взгляда
+      + 'float veil(){ if(uFocus.w<.5) return 1.; vec3 f=uFocus.xyz-cameraPosition,r=vWPos-cameraPosition; float L=length(f),k=dot(r,f)/L; return 1.-.9*(1.-smoothstep(.55,1.,k/L))*(1.-smoothstep(.45,.85,length(r-f/L*k)/max(k,.05)))*smoothstep(.2,1.2,vWPos.y-uFocus.y); }',
     fragColor: `{ vec2 gx=dFdx(vTuv),gy=dFdy(vTuv); vec3 c;
         if(vL.y<.5) c=textureGrad(uPhoto,vec3(vTuv,vL.x),gx,gy).rgb*3.333;
-        else { vec4 t=textureGrad(uLeaf,vec3(vTuv,vL.x),gx,gy); ${cover ? 'float a=clamp((t.a-.45)/max(fwidth(t.a),.04)+.5,0.,1.); if(a<.06) discard; gCov=a;' : 'if(t.a<.45) discard;'} c=t.rgb;
+        else { vec4 t=textureGrad(uLeaf,vec3(vTuv,vL.x),gx,gy); ${cover ? 'float a=clamp((t.a-.45)/max(fwidth(t.a),.04)+.5,0.,1.)*veil(); if(a<.06) discard; gCov=a;' : 'if(t.a<.45||fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))>veil()) discard;'} c=t.rgb;
           // цвет прицветников бугенвиллеи у каждого куста свой
           if(abs(vL.x-${LEAF.bougain}.)<.5) c=mix(c,t.r*vPet*1.1,smoothstep(.05,.18,t.r-t.g*1.5)); }
         diffuseColor.rgb*=c*vT; }`,

@@ -238,8 +238,9 @@ export class Game {
 
   private interact() {
     if (this.ride.on) { this.prompt = null; return; } const P = this.player; let best: Interact | null = null, bs = 1e9; const inCar = !!P.car; if (!P.busy && !this.doing && !this.fadeP && P.down <= 0 && !this.races.active) for (const L of [this.extra, this.places.list]) for (const i of L) { if (inCar ? !i.car : i.foot === false) continue; const d = Math.hypot(i.x - this.px, i.z - this.pz); if (d > i.r || Math.abs(i.y - this.py) > 4 || (inCar && P.car!.body.speed > 4) || (i.on && !i.on())) continue; const s = d - (i.pr ?? 0) * 10 - (L === this.extra ? 5 : 0); if (s < bs) { bs = s; best = i; } }
-    if (!inCar && !best && !P.busy && !this.doing && !this.fadeP && P.down <= 0 && !P.swim) best = this.thief.pocket();
-    if (!inCar && !best && !P.busy && !this.doing && !P.swim) { const v = this.nearCar(2.1); if (v && !v.locked && v.driver !== -9) best = { x: v.x, z: v.z, y: v.y, r: 3, label: v === this.own || v.role === 'job' || v.hot ? 'Сесть' : v.role === 'parked' && v.owned < 0 ? 'Угнать' : v.role === 'traffic' ? 'Высадить' : 'Сесть', icon: 'car', run: () => this.enterAny(v) }; }
+    const free = !P.prop && P.h.mode !== 'carry'; // руки заняты ящиком, деталью или рукавом: не до чужих карманов и машин
+    if (!inCar && !best && free && !P.busy && !this.doing && !this.fadeP && P.down <= 0 && !P.swim) best = this.thief.pocket();
+    if (!inCar && !best && free && !P.busy && !this.doing && !P.swim) { const v = this.nearCar(2.1); if (v && !v.locked && v.driver !== -9) best = { x: v.x, z: v.z, y: v.y, r: 3, label: v === this.own || v.role === 'job' || v.hot ? 'Сесть' : v.role === 'parked' && v.owned < 0 ? 'Угнать' : v.role === 'traffic' ? 'Высадить' : 'Сесть', icon: 'car', run: () => this.enterAny(v) }; }
     if (!inCar && !best && !P.busy && !this.doing && !this.fadeP && P.down <= 0 && !P.swim && this.net.online) best = this.ride.near() ?? this.ride.meet();
     this.prompt = best;
   }

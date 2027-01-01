@@ -56,8 +56,8 @@ export class Pics {
       const url = this.shoot(v.mesh, 276, 150, bg, false); v.dispose(); return url;
     });
   }
-  /** Место под снимок машины в разметке окна: сам снимок появится в ближайших кадрах. */
-  slot(id: string, st: Partial<CarStyle>, bg = '#0b2630'): string { const k = JSON.stringify([id, st, bg]); return `<span class="pic" data-cp="${k.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></span>`; }
+  /** Место под снимок машины в разметке окна: готовый снимок встаёт сразу, новый появится в ближайших кадрах. */
+  slot(id: string, st: Partial<CarStyle>, bg = '#0b2630'): string { const { plate: _p, ...k0 } = st, u = this.cache.get('c' + id + JSON.stringify(k0) + bg); if (u) return `<span class="pic"><img src="${u}" alt=""></span>`; const k = JSON.stringify([id, st, bg]); return `<span class="pic" data-cp="${k.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></span>`; }
   /** Дорисовывает по одному снимку за раз, чтобы окно открывалось сразу. */
   fill(root: HTMLElement) { const f = root.querySelector<HTMLElement>('[data-fc]:empty'); if (f) { const [l, bg] = JSON.parse(f.dataset.fc!) as [Look, string]; const u = this.face(l, bg); f.innerHTML = `<img src="${u}" alt="">`; if (f.dataset.k) this.last.set(f.dataset.k, u); return; } const e = [...root.querySelectorAll<HTMLElement>('[data-cp]:empty')].find((x) => { const [id] = JSON.parse(x.dataset.cp!) as [string]; return mapReady(id); }); if (!e) return; const [id, st, bg] = JSON.parse(e.dataset.cp!) as [string, Partial<CarStyle>, string], u = this.car(id, st, bg); if (u) e.innerHTML = `<img src="${u}" alt="">`; else e.innerHTML = '<i></i>'; }
 

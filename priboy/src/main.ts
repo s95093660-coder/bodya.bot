@@ -59,7 +59,7 @@ async function main() {
   await title(g, TITLE); await g.ui.fade(1);
   if (link) { if (g.net.busy) await Promise.race([link, wait(5000)]); while (!g.net.online && mine && !(await alone(g))) await (link = enter(g, net)); }
   const back = store.s.made; g.cam.cine = null;
-  if (!back) { await wait(120); void g.ui.fade(0); await creator(g); await g.ui.fade(1); if (net) link = g.net.connect(net); await intro(g, [INTRO, garage(g), arrival(g)]); } else { g.cam.snap(); g.ui.hideHud(false); await wait(80); await g.ui.fade(0); }
+  if (!back) { await wait(120); void g.ui.fade(0); await creator(g); await g.ui.fade(1); if (net) { apart(g); link = g.net.connect(net); } await intro(g, [INTRO, garage(g), arrival(g)]); } else { g.cam.snap(); g.ui.hideHud(false); await wait(80); await g.ui.fade(0); }
   g.started = true; g.ui.mode('foot'); if (net) void Promise.resolve(link).then(() => { if (!g.net.online) g.ui.toast('Сервер не ответил, пока играешь без сети. Войти можно в телефоне', 'info', 'cloud'); }); if (!back) g.ui.teach(); else if (store.s.daily.day !== dayOf(store.now()) && store.s.story > 1) g.ui.toast('Подарок дня ждёт в телефоне', 'info', 'gift');
 }
 /** Вход на сервер до начала игры: герой сразу встаёт туда, где живёт его онлайн-профиль. */
@@ -68,6 +68,8 @@ async function enter(g: Game, net: string) { const ok = await g.net.connect(net)
 async function alone(g: Game) { void g.ui.fade(0); const y = (await g.ui.box(`<h2>Сервер не отвечает</h2><p class="txt">Твой онлайн-профиль цел и ждёт на сервере. Можно попробовать ещё раз или пока поиграть одному: это отдельная игра со своим прогрессом.</p>`, [{ t: 'Играть одному' }, { t: 'Повторить', c: 'go' }])) === 0; await g.ui.fade(1); return y; }
 /** Вернувшийся игрок просыпается дома, у гаража или на вокзале. */
 function home(g: Game) { const s = g.save, H = ['homePent', 'homeLoft', 'homeHouse', 'homeFlat', 'homeRoom'], I = ['penthouse', 'loft', 'house', 'flat', 'room'], i = I.findIndex((h) => s.homes.includes(h)), p = g.city.poi[i >= 0 ? H[i] : s.story > 3 ? 'garage' : 'station'], k = 2.4; const x = p.x + Math.sin(p.yaw) * k, z = p.z + Math.cos(p.yaw) * k; g.teleport(g.city.col.free(x, z, 0.4) ? x : p.x, g.city.col.free(x, z, 0.4) ? z : p.z, p.yaw); if (s.cars.length) { const c = g.curb(g.px, g.pz, 4); if (c) g.spawnOwn(c.x, c.z, c.yaw); } }
+/** Все новички выходят из одной двери вокзала: расставляем их, чтобы они не стояли друг в друге. */
+function apart(g: Game) { const P = g.player, y = P.yaw; for (let i = 0; i < 9; i++) { const r = (Math.random() - 0.5) * 11, f = Math.random() * 3.5, x = P.x + Math.sin(y) * f - Math.cos(y) * r, z = P.z + Math.cos(y) * f + Math.sin(y) * r; if (g.city.col.free(x, z, 0.7)) { g.teleport(x, z, y); return; } } }
 /** Второй план вступления: ряд гаражей и та самая дверь. */
 function garage(g: Game): Shot { const P = g.city.poi.garage, s = Math.sin(P.yaw), c = Math.cos(P.yaw), at = (f: number, r: number, h: number): [number, number, number] => [P.x + s * f - c * r, h, P.z + c * f + s * r]; return { a: at(15, -9, 4.2), b: at(9, 2, 2.2), ta: at(-2, 0, P.y + 1.9), tb: at(-2, 0.4, P.y + 1.7), T: 5.2, fov: 50, text: 'Дед оставил тебе гараж №17 и то, что в нём стоит.' }; }
 /** Последний план вступления: герой выходит с вокзала. На вертикальном экране кадр узкий, поэтому камера держит героя в середине. */

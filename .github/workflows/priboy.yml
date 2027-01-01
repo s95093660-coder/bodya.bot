@@ -27,6 +27,25 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+  server:
+    name: Сервер в Docker
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t priboy .
+      # Хостинги подключают диск от имени root: сервер должен взять его себе и работать без прав администратора.
+      - name: Запуск с чужим диском
+        run: |
+          mkdir -p "$RUNNER_TEMP/data" && sudo chown root:root "$RUNNER_TEMP/data"
+          docker run -d --name game -p 8080:8080 -v "$RUNNER_TEMP/data:/data" priboy
+          for i in $(seq 30); do curl -fs http://localhost:8080/health && break; sleep 1; done
+          curl -fs http://localhost:8080/servers
+          curl -fs http://localhost:8080/ | grep -q 'ПРИБОЙ'
+          docker top game -eo user,args | tee top.txt && ! grep -E '^root' top.txt
+          docker stop game
+          docker logs game 2>&1 | tee log.txt && grep -q 'Сохраняем игроков' log.txt
+
   build:
     name: Сборка
     needs: check

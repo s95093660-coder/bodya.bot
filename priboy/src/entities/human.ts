@@ -35,7 +35,15 @@ const parts = new Map<string, Part>();
 function part(name: string, q: number): Part | null {
   const lods = H!.parts[name]; if (!lods) return null; while (q > 0 && !lods[q]) q--; const key = name + q, had = parts.get(key); if (had) return had;
   const r = lods[q], n = r.n; let o = base + r.o; const pad = (k: number) => (k + 3) & ~3, i16 = (k: number) => { const a = new Int16Array(raw, o, k); o += pad(k * 2); return a; }, i8 = (k: number) => { const a = new Int8Array(raw, o, k); o += pad(k); return a; }, u8 = (k: number) => { const a = new Uint8Array(raw, o, k); o += pad(k); return a; };
-  const pm = i16(n * 3), pf = i16(n * 3), uv = new Uint16Array(raw, o, n * 2); o += pad(n * 4); const nm = i8(n * 3), nf = i8(n * 3), si = u8(n * 4), sw = u8(n * 4), ao = u8(n), zone = u8(n), idx = new Uint16Array(raw, o, r.i), p: Part = { n, pos: [pm, pf], uv, nrm: [nm, nf], si, sw, ao, zone, idx, c: r.c ?? 0 }; if (r.a) p.alt = new Int8Array(raw, o + pad(r.i * 2), n * 6 * H!.alt.length); parts.set(key, p); return p;
+  const pm = i16(n * 3), pf = i16(n * 3), uv = new Uint16Array(raw, o, n * 2); o += pad(n * 4); const nm = i8(n * 3), nf = i8(n * 3), si = u8(n * 4), sw = u8(n * 4), ao = u8(n), zone = u8(n), idx = new Uint16Array(raw, o, r.i), p: Part = { n, pos: [pm, pf], uv, nrm: [nm, nf], si, sw, ao, zone, idx, c: r.c ?? 0 }; if (r.a) p.alt = new Int8Array(raw, o + pad(r.i * 2), n * 6 * H!.alt.length); if (SEAT.test(name)) seat(p); parts.set(key, p); return p;
+}
+/** Между ног сетка смотрит вниз, где света нет: на светлых брюках это выглядело тёмным пятном. Разворачиваем нормали к зрителю. */
+const SEAT = /^(jeans|jogger|pants|shorts)$/;
+function seat(p: Part) {
+  for (const s of [0, 1]) { const P = p.pos[s], N = p.nrm[s]; for (let i = 0; i < p.n * 3; i += 3) {
+    const d = -N[i + 1] / 127, y = P[i + 1]; if (d < 0.1 || y < 6800 || y > 9500 || Math.abs(P[i]) > 1000) continue;
+    const t = Math.min(1, (d - 0.1) / 0.45), w = t * t * (3 - 2 * t), x = N[i], v = N[i + 1] * (1 - 0.78 * w), z = N[i + 2] + 48 * w * Math.max(-1, Math.min(1, (P[i + 2] - 100) / 300)), l = 127 / (Math.hypot(x, v, z) || 1); N[i] = x * l; N[i + 1] = v * l; N[i + 2] = z * l;
+  } }
 }
 
 // ---------- скелет: сетка стоит с разведёнными руками, анимация считает от рук вдоль тела ----------

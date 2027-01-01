@@ -41,7 +41,7 @@ interface Entry {
 
 /** Адрес игрока. За обратным прокси он приходит в заголовке, без прокси заголовку не верим. */
 export function clientIp(req: IncomingMessage, cfg: Config): string {
-  const f = cfg.proxy ? String(req.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim() : '';
+  const f = cfg.proxy ? String(req.headers[cfg.ipHeader] ?? '').split(',').pop()?.trim() : '';
   return f || req.socket.remoteAddress || '';
 }
 /** Адрес сервера, каким его видит игрок. */

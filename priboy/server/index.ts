@@ -95,6 +95,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   console.log(`Панель управления: http://localhost:${s.port}/admin`);
   console.log(process.env.ADMIN_KEY ? 'Ключ панели взят из ADMIN_KEY' : `Ключ панели лежит в файле ${s.cfg.data}/admin-key.txt`);
   console.log(`Касса: ${s.cfg.shop ? 'ЮKassa' : s.cfg.payTest ? 'тестовая, без денег' : 'не подключена'}. Google Play: ${s.cfg.play ? `подключён, ${s.cfg.play.app}` : 'не подключён'}. Реклама: ${s.cfg.ads ? 'засчитывается' : 'выключена'}.`);
+  if (process.env.RAILWAY_ENVIRONMENT_ID && !process.env.RAILWAY_VOLUME_MOUNT_PATH) {
+    console.warn('Диск не подключён: после каждого обновления прогресс игроков пропадёт. Добавь Volume, путь /data');
+  }
   let off = false;
   const stop = () => {
     if (off) return;

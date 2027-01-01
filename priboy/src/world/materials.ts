@@ -51,6 +51,8 @@ export const U = {
   uFarM: { value: new THREE.Matrix4() },
   /** 1 — предмет стоит в студии: в отражениях видны лампы-полосы вместо неба, свет только студийный. */
   uStudio: { value: 0 },
+  /** Куда смотрит камера (xyz): ветки между ней и героем тают. w — включено. */
+  uFocus: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
 
 /** Уровень картинки: 0 низкий … 3 максимальный. Читается при создании материалов. */
@@ -442,6 +444,8 @@ export function makeCharMaterial(tex: { color: { value: THREE.Texture | null }; 
       diffuseColor.rgb*=col;`,
     fragOut: (house ? (s: string) => s.replaceAll('skyCol(', 'hSky(').replaceAll('envCol(', 'hSky(') + 'houseLight(vWPos,N,V,vC1.a<.25?gGloss:.25,diffuseColor.rgb,outgoingLight);' : (s: string) => s)(`
       N=inverseTransformDirection(normal,viewMatrix); float nv=clamp(dot(-V,N),0.,1.), day=(1.-uNight)*gSh, nl=dot(N,uSunDir); vec3 hv=normalize(uSunDir-V); float nh=max(dot(N,hv),0.);
+      // в тени небо красит всё в синий; коже и ткани возвращаем их собственный тон, иначе лица сиреневые
+      { const vec3 W=vec3(.2126,.7152,.0722); vec3 own=diffuseColor.rgb*(dot(outgoingLight,W)/max(dot(diffuseColor.rgb,W),.002)); bool sk=vC1.a>.25&&vC1.a<.75; outgoingLight=mix(outgoingLight,own*(sk?vec3(1.07,.995,.90):vec3(1.)),(sk?.78:.42)*(1.-uNight)*(1.-.75*day*smoothstep(0.,.45,nl))); }
       float rim=pow(1.-nv,3.4); outgoingLight+=diffuseColor.rgb*mix(skyCol(vec3(0.,1.,0.)),uSunCol,.35*gSh)*rim*(vC1.a>.25&&vC1.a<.75?.2:.42)*smoothstep(-.35,.5,N.y);
       if(vC1.a<.25){ vec3 R=reflect(V,N); float f=gGloss*(.10+.55*pow(1.-nv,4.)); outgoingLight=mix(outgoingLight,envCol(R),f*.55)+uSunCol*(pow(nh,mix(12.,90.,gGloss))*gGloss*gGloss*.9)*day; }
       else if(vC1.a<.75){ float w=smoothstep(-.42,.10,nl)*(1.-smoothstep(.02,.55,nl)); outgoingLight+=diffuseColor.rgb*vec3(.50,.13,.07)*w*uSunCol*.20*day; outgoingLight+=uSunCol*pow(nh,26.)*.055*day+skyCol(reflect(V,N))*pow(1.-nv,4.)*.05; }
