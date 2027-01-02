@@ -1,13 +1,17 @@
 import asyncio  
 import logging  
+import os
 from aiogram import Bot, Dispatcher, F, types  
 from aiogram.filters import CommandStart  
 from aiogram.fsm.context import FSMContext  
 from aiogram.fsm.state import State, StatesGroup  
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup  
   
-# Твой токен от @BotFather  
-TOKEN = "8964095085:AAH5V052SGbTA8m0jwD9US3P9MP16Wry6KQ"  
+# Токен от @BotFather берётся из переменной окружения BOT_TOKEN.
+# Никогда не вписывай его прямо в код.
+TOKEN = os.getenv("BOT_TOKEN", "").strip()
+if not TOKEN:
+  raise SystemExit("Не задана переменная окружения BOT_TOKEN")
   
 # Твой Telegram ID для получения заявок  
 ADMIN_ID = 5887982303  
