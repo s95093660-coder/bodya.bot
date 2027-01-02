@@ -1,0 +1,21 @@
+# One-tap deploy of the "Хук" bot to Render's free plan.
+services:
+  - type: web
+    name: huk-bot
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: claude/nice-mayer-tlr1n9
+    rootDir: huk-bot
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.4
+      - key: ADMIN_ID
+        value: "5887982303"
+      - key: BOT_TOKEN
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
