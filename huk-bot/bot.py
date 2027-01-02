@@ -245,7 +245,7 @@ class App:
     # --- handlers ---
     def register(self):
         r = self.router
-        r.message.filter(F.chat.type == "private")
+        r.message.filter(F.chat.type == "private", ~F.from_user.is_bot)  # skips our own "pinned" notices
         r.callback_query.filter(F.message.chat.type == "private")
         admin = F.from_user.id == self.admin_id
 

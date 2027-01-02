@@ -180,3 +180,10 @@ def test_daily_free_cap_and_chunks():
     assert store.take(2, "ideas") == (None, "busy")
     parts = list(chunks("\n".join(["x" * 100] * 100)))
     assert len(parts) > 1 and all(len(p) <= 4096 for p in parts)
+
+
+def test_own_service_messages_are_ignored():
+    app, session, send = make(FakeWriter())
+    bot_user = {"id": 99, "is_bot": True, "first_name": "B"}
+    send(text="x", **{"from": bot_user})
+    assert not session.calls and not app.store.stats()["users"]
